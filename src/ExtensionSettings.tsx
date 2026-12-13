@@ -6,7 +6,7 @@ import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable } from './FeedbackPressable';
 import { connectKavita, defaultKavitaServer, disconnectKavita } from './kavita';
 import { ModalHeader } from './ModalHeader';
-import { useNavigationSwipe } from './navigation-motion';
+import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import { refreshSavedNovel, removeSourceRepository, savedNovel, saveSourceRepository } from './reader-state';
 import { fetchRoyalRoadNovel, royalRoadHome, royalRoadName, saveFollowedRoyalRoad } from './royal-road';
@@ -41,7 +41,7 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
     if (!working.current) close();
   }
 
-  const swipe = useNavigationSwipe('horizontal', goBack, !busy);
+  const swipe = useModalSwipe('horizontal', goBack, !busy);
 
   async function run(label: string, work: () => void | Promise<void>) {
     if (working.current) return;

@@ -175,7 +175,7 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
 
   const libraryIndex = Math.max(0, groups.findIndex(({ id }) => id === (selectedGroup ?? allBooksLibraryId)));
   const libraryMotion = useNavigationMotion(libraryIndex, reduceMotion);
-  const librarySwipe = useNavigationSwipe('horizontal', (direction) => {
+  const librarySwipe = useNavigationSwipe((direction) => {
     const next = groups[libraryIndex + direction];
     if (next) {
       selectLibrary(next.id === allBooksLibraryId ? undefined : next.id);

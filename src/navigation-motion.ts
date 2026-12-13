@@ -31,7 +31,6 @@ export function useNavigationMotion(index: number, reduceMotion: boolean) {
 }
 
 export function useNavigationSwipe(
-  axis: 'horizontal' | 'down',
   onSwipe: (direction: SwipeDirection) => void,
   enabled = true,
   capture = true,
@@ -40,22 +39,43 @@ export function useNavigationSwipe(
   useLayoutEffect(() => { action.current = onSwipe; }, [onSwipe]);
 
   return useMemo(() => {
-    function motion({ dx, dy }: { dx: number; dy: number }) {
-      return axis === 'down' ? { distance: dy, cross: dx } : { distance: Math.abs(dx), cross: dy };
-    }
     const responder = PanResponder.create({
       [capture ? 'onMoveShouldSetPanResponderCapture' : 'onMoveShouldSetPanResponder']: (
         _event: GestureResponderEvent, gesture: PanResponderGestureState,
       ) => {
-        const { distance, cross } = motion(gesture);
-        return enabled && gesture.numberActiveTouches === 1 && distance >= 16 && distance > Math.abs(cross) * 1.5;
+        const distance = Math.abs(gesture.dx);
+        return enabled && gesture.numberActiveTouches === 1 && distance >= 16 && distance > Math.abs(gesture.dy) * 1.5;
       },
       onPanResponderRelease: (_, gesture) => {
-        const { distance, cross } = motion(gesture);
-        if (!enabled || distance < 58 || distance < Math.abs(cross) * 1.25) return;
-        action.current(axis === 'down' || gesture.dx < 0 ? 1 : -1);
+        const distance = Math.abs(gesture.dx);
+        if (!enabled || distance < 58 || distance < Math.abs(gesture.dy) * 1.25) return;
+        action.current(gesture.dx < 0 ? 1 : -1);
       },
     });
     return responder.panHandlers;
-  }, [axis, capture, enabled]);
+  }, [capture, enabled]);
+}
+
+// Native modals keep the responder at their host. Observe touches inside the
+// modal without taking the responder away from its scroll views and controls.
+export function useModalSwipe(axis: 'horizontal' | 'down', onSwipe: () => void, enabled = true) {
+  const start = useRef<{ x: number; y: number; id: number } | undefined>(undefined);
+  return {
+    onTouchStart(event: GestureResponderEvent) {
+      const { touches, pageX, pageY, identifier } = event.nativeEvent;
+      start.current = enabled && touches.length === 1 ? { x: pageX, y: pageY, id: identifier } : undefined;
+    },
+    onTouchCancel() { start.current = undefined; },
+    onTouchEnd(event: GestureResponderEvent) {
+      const origin = start.current;
+      start.current = undefined;
+      const touch = event.nativeEvent.changedTouches.find(({ identifier }) => identifier === origin?.id);
+      if (!enabled || !origin || !touch) return;
+      const dx = touch.pageX - origin.x;
+      const dy = touch.pageY - origin.y;
+      const distance = axis === 'down' ? dy : Math.abs(dx);
+      const cross = axis === 'down' ? dx : dy;
+      if (distance >= 58 && distance >= Math.abs(cross) * 1.25) onSwipe();
+    },
+  };
 }

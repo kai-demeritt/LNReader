@@ -8,7 +8,7 @@ import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { columnOptions, optionalTabs, type HomeSettings } from './home-settings';
 import { type Format } from './library';
 import { ModalHeader } from './ModalHeader';
-import { useNavigationMotion, useNavigationSwipe } from './navigation-motion';
+import { useNavigationMotion, useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import { type ReadingSettings, textSize } from './reading-settings';
 import { actionText, control, layout } from './ui';
@@ -137,7 +137,7 @@ export function SettingsScreen({ settings, change, preferences, changePreference
   }
 
   const motion = useNavigationMotion(section ? 1 : 0, reduceMotion || !visible);
-  const swipe = useNavigationSwipe('horizontal', goBack, visible);
+  const swipe = useModalSwipe('horizontal', goBack, visible);
   const content = (
     <ModalScrollView key={sheet ? 'book' : section ?? 'settings'} contentContainerStyle={styles.content}>
       {sheet ? <>

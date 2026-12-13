@@ -52,7 +52,7 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
   }
 
   // The Library grid handles its own swipes; the Browse source rail keeps native horizontal scrolling.
-  const tabSwipe = useNavigationSwipe('horizontal', swipeTab, active && !details && !downloadsOpen && current.id !== 'library',
+  const tabSwipe = useNavigationSwipe(swipeTab, active && !details && !downloadsOpen && current.id !== 'library',
     current.id !== 'browse');
 
   useEffect(() => {

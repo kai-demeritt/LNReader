@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 import { isLegacyKavitaSeries, kavitaSeriesBooks } from './kavita';
 import { type Book, onlineBook, readingPosition, removeBook } from './library';
 import { ModalHeader } from './ModalHeader';
-import { useNavigationSwipe, type SwipeDirection } from './navigation-motion';
+import { useModalSwipe, useNavigationSwipe, type SwipeDirection } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import { openRoyalRoad } from './royal-road';
 import {
@@ -71,7 +71,7 @@ export function BookDetails(props: BookDetailsProps) {
     });
     return () => listener.remove();
   }, [props.active]);
-  const swipe = useNavigationSwipe('horizontal', closeDetails, props.active && !leaving);
+  const swipe = useNavigationSwipe(closeDetails, props.active && !leaving);
 
   return (
     <Animated.View {...swipe} style={[StyleSheet.absoluteFill, { opacity, transform: [{ translateX: offset }] }]}
@@ -98,7 +98,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
   const [chapterStates, setChapterStates] = useState(() => chapterReadStates(book.id));
   const [chapterMenu, setChapterMenu] = useState<number>();
   const [coverOpen, setCoverOpen] = useState(false);
-  const coverSwipe = useNavigationSwipe('down', () => setCoverOpen(false), active && coverOpen);
+  const coverSwipe = useModalSwipe('down', () => setCoverOpen(false), active && coverOpen);
   const [fileBytes, setFileBytes] = useState<number>();
   const [localCount, setLocalCount] = useState(0);
   const [loadError, setLoadError] = useState<string>();
