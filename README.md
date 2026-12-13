@@ -4,7 +4,12 @@ LNReader is the working name for an offline-first light novel reader for iOS and
 
 ## Local development
 
-Use Node.js 24 and npm. For iOS development, install Xcode and an iOS simulator. For Android development, install Android Studio and the Android SDK, then start an emulator or connect a device.
+Use Node.js 24 and npm.
+
+- iOS requires Xcode 26.4 or later and an iOS simulator.
+- Android requires Android Studio with Android SDK Platform 37 and a running emulator or connected device.
+
+See [Expo SDK 58 platform requirements](https://docs.expo.dev/versions/v58.0.0/#support-for-android-and-ios-versions).
 
 ```sh
 npm ci
