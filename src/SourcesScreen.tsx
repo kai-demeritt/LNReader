@@ -181,6 +181,20 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
     </FeedbackPressable>;
   }
 
+  function sourceFilter(label: string, filter?: string) {
+    const selected = sourceUrl === filter;
+    return (
+      <FeedbackPressable key={filter ?? 'all'} accessibilityRole="radio" accessibilityLabel={label}
+        accessibilityState={{ checked: selected }} disabled={!!busy} onPress={() => setSourceUrl(filter)}
+        style={[styles.sourceFilter, busy && styles.disabled]}>
+        <View style={[styles.sourcePill, selected && styles.sourcePillSelected]}>
+          {selected && <View style={styles.sourceCheck} />}
+          <Text numberOfLines={1} style={[styles.sourceLabel, selected && styles.sourceLabelSelected]}>{label}</Text>
+        </View>
+      </FeedbackPressable>
+    );
+  }
+
   const atBrowseRoot = embedded && !novel && !showDownloads;
   const ContentScroll = embedded ? ScrollView : ModalScrollView;
   const content = (
@@ -290,15 +304,14 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
             </FeedbackPressable>
           ))}
         </> : <>
-          <TextInput accessibilityLabel="Search novels"  value={query} onChangeText={setQuery} style={styles.input}
+          <TextInput accessibilityLabel="Search novels" value={query} onChangeText={setQuery} style={styles.input}
             placeholder="Search titles or authors" placeholderTextColor={colors.muted} autoCorrect={false} />
-          <View style={styles.actions}>
-            {button('All sources', () => setSourceUrl(undefined), { primary: sourceUrl === undefined })}
-            {button('Project Gutenberg', () => setSourceUrl('gutenberg'), { primary: sourceUrl === 'gutenberg' })}
-            {repositories.map((repository) => <View key={repository.url}>
-              {button(repository.name, () => setSourceUrl(repository.url), { primary: sourceUrl === repository.url })}
-            </View>)}
-          </View>
+          <ScrollView horizontal style={styles.sourceRail} contentContainerStyle={styles.sourceRailContent}
+            showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {sourceFilter('All sources')}
+            {sourceFilter('Project Gutenberg', 'gutenberg')}
+            {repositories.map((repository) => sourceFilter(repository.name, repository.url))}
+          </ScrollView>
           <View style={styles.actions}>
             {button('Downloads', () => setShowDownloads(true))}
             {button('Source repositories', () => setSection('Extensions'))}
@@ -338,6 +351,17 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { ...control, color: colors.ink, backgroundColor: colors.surface, borderColor: colors.border,
     borderWidth: 1, paddingHorizontal: 14, fontSize: 16 },
+  sourceRail: { flexGrow: 0, backgroundColor: colors.surface, borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth, borderRadius: 16 },
+  sourceRailContent: { paddingHorizontal: 5, gap: 2 },
+  sourceFilter: { minHeight: layout.controlSize, justifyContent: 'center' },
+  sourcePill: { minHeight: 34, maxWidth: 236, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 5,
+    flexDirection: 'row', alignItems: 'center', gap: 7 },
+  sourcePillSelected: { backgroundColor: colors.indicator },
+  sourceLabel: { ...actionText, flexShrink: 1, color: colors.muted },
+  sourceLabelSelected: { color: colors.onIndicator, fontWeight: '700' },
+  sourceCheck: { width: 6, height: 10, flexShrink: 0, borderColor: colors.onIndicator,
+    borderRightWidth: 2, borderBottomWidth: 2, transform: [{ rotate: '45deg' }, { translateY: -1 }] },
   countInput: { minWidth: 90 },
   button: { ...control, backgroundColor: colors.surface, alignSelf: 'flex-start', padding: 10, paddingHorizontal: 14 },
   primary: { backgroundColor: colors.accent },
