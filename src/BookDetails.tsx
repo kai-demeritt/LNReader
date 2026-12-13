@@ -482,7 +482,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
           onRequestClose={() => setCoverOpen(false)}>
           <View style={[styles.screen, { paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}
             onAccessibilityEscape={() => setCoverOpen(false)}>
-            <ModalHeader title="Cover" close={() => setCoverOpen(false)} sheet />
+            <ModalHeader close={() => setCoverOpen(false)} sheet />
             <View style={styles.coverPreview}><BookCover cover={shown.cover} fullscreen /></View>
           </View>
         </EdgeModal>}
