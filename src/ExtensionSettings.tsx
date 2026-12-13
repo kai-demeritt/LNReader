@@ -1,28 +1,31 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable } from './FeedbackPressable';
 import { connectKavita, defaultKavitaServer, disconnectKavita } from './kavita';
 import { ModalHeader } from './ModalHeader';
-import { day, night, usePalette } from './palette';
-import { removeSourceRepository, saveSourceRepository } from './reader-state';
-import { fetchRepository, type Repository } from './sources';
+import { day, ePaper, night, usePalette } from './palette';
+import { refreshSavedNovel, removeSourceRepository, savedNovel, saveSourceRepository } from './reader-state';
+import { fetchRoyalRoadNovel, royalRoadHome, royalRoadName, saveFollowedRoyalRoad } from './royal-road';
+import { fetchRepository, type Novel, type Repository } from './sources';
 import { actionText, control, layout } from './ui';
 
-export type Extension = { kind: 'kavita' } | { kind: 'repository'; repository?: Repository };
+export type Extension = { kind: 'kavita' } | { kind: 'repository'; repository?: Repository } | { kind: 'royal-road' };
 
 export function ExtensionSettings({ extension, server, reduceMotion, close, onKavitaConnected, onKavitaDisconnected,
-  onRepositoryChanged }: {
+  onRepositoryChanged, royalRoad, onRoyalRoadChanged, onRoyalRoadBrowse }: {
   extension: Extension; server?: string; reduceMotion: boolean; close: () => void;
   onKavitaConnected: (server: string) => void; onKavitaDisconnected: () => void;
   onRepositoryChanged: (removedUrl?: string) => void;
+  royalRoad: Novel[]; onRoyalRoadChanged: (novels: Novel[]) => void; onRoyalRoadBrowse: () => void;
 }) {
   const colors = usePalette();
-  const styles = colors.night ? nightStyles : dayStyles;
+  const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const { top, left, right } = useSafeAreaInsets();
   const isKavita = extension.kind === 'kavita';
+  const isRoyalRoad = extension.kind === 'royal-road';
   const repository = extension.kind === 'repository' ? extension.repository : undefined;
   const [draftAddress, setDraftAddress] = useState<string>();
   const address = draftAddress ?? (isKavita ? server ?? defaultKavitaServer : repository?.url ?? '');
@@ -31,7 +34,7 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const working = useRef(false);
-  const title = isKavita ? 'Kavita' : repository?.name ?? 'Add catalog repository';
+  const title = isKavita ? 'Kavita' : isRoyalRoad ? royalRoadName : repository?.name ?? 'Add catalog repository';
 
   function goBack() {
     if (!working.current) close();
@@ -58,6 +61,25 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
       style={[styles.button, primary && styles.primary, busy && styles.disabled]}>
       <Text style={[styles.buttonText, primary && styles.primaryText]}>{label}</Text>
     </FeedbackPressable>;
+  }
+
+  function saveRoyalRoad(novels: Novel[]) {
+    saveFollowedRoyalRoad(novels);
+    onRoyalRoadChanged(novels);
+  }
+
+  async function followRoyalRoad(input: string) {
+    const latest = await fetchRoyalRoadNovel(input);
+    const existing = royalRoad.find(({ id }) => id === latest.id);
+    const chapters = new Map(existing?.chapters.map((chapter) => [chapter.id, chapter]));
+    for (const chapter of latest.chapters) chapters.set(chapter.id, chapter);
+    const updated = { ...latest, chapters: Array.from(chapters.values()) };
+    const saved = savedNovel(latest.id);
+    if (saved) refreshSavedNovel(saved, updated);
+    saveRoyalRoad(existing ? royalRoad.map((entry) => entry.id === latest.id ? updated : entry) : [...royalRoad, updated]);
+    Keyboard.dismiss();
+    setDraftAddress('');
+    setNotice(existing ? 'Feed refreshed.' : 'Fiction followed.');
   }
 
   return (
@@ -99,7 +121,28 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
               }))}
             </View>
           </>}
-          {!isKavita && <>
+          {isRoyalRoad && <>
+            <Text style={styles.statusText}>Follow a fiction’s RSS feed to see recent chapters and open them on Royal Road.</Text>
+            <TextInput accessibilityLabel="Royal Road fiction link or ID" value={address} onChangeText={setDraftAddress}
+              style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
+              placeholder="Royal Road fiction link or ID" placeholderTextColor={colors.muted} />
+            <View style={styles.actions}>
+              {button('Follow fiction', () => void run('Loading feed…', () => followRoyalRoad(address)), true)}
+              {button('Visit Royal Road', () => void run('Opening Royal Road…', () => Linking.openURL(royalRoadHome)))}
+              {!!royalRoad.length && button('Browse followed fiction', onRoyalRoadBrowse)}
+            </View>
+            {royalRoad.map((novel) => <View key={novel.id} style={styles.field}>
+              <Text style={styles.label}>{novel.title}</Text>
+              <View style={styles.actions}>
+                {button('Refresh feed', () => void run('Refreshing feed…', () => followRoyalRoad(novel.royalRoad!.url)))}
+                {button('Unfollow', () => void run('Unfollowing fiction…', () => {
+                  saveRoyalRoad(royalRoad.filter(({ id }) => id !== novel.id));
+                  setNotice('Fiction unfollowed.');
+                }))}
+              </View>
+            </View>)}
+          </>}
+          {extension.kind === 'repository' && <>
             <View style={styles.field}>
               <Text style={styles.label}>Repository address</Text>
               {repository ? <Text selectable style={styles.statusText}>{repository.url}</Text>
@@ -123,7 +166,7 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
             </View>
           </>}
           {busy && <View style={styles.progress} accessibilityLiveRegion="polite">
-            <ActivityIndicator color={colors.accent} />
+            {!reduceMotion && <ActivityIndicator color={colors.accent} />}
             <Text style={styles.statusText}>{busy}</Text>
           </View>}
           {notice && <Text accessibilityLiveRegion="polite" style={styles.statusText}>{notice}</Text>}
@@ -154,3 +197,4 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
 
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
+const paperStyles = makeStyles(ePaper);

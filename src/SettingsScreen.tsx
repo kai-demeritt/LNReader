@@ -8,7 +8,7 @@ import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { columnOptions, optionalTabs, type HomeSettings } from './home-settings';
 import { type Format } from './library';
 import { ModalHeader } from './ModalHeader';
-import { day, night, usePalette } from './palette';
+import { day, ePaper, night, usePalette } from './palette';
 import { type ReadingSettings, textSize } from './reading-settings';
 import { actionText, control, layout } from './ui';
 
@@ -88,7 +88,7 @@ function Typography({ settings, change }: { settings: ReadingSettings; change: C
 type HomeChange = <K extends keyof HomeSettings>(key: K, value: HomeSettings[K]) => void;
 
 const sections = [
-  { title: 'Appearance', subtitle: 'App style, night mode, and navigation tabs' },
+  { title: 'Appearance', subtitle: 'App style, night mode, e-paper, and motion' },
   { title: 'Library', subtitle: 'Cover grid and reading progress' },
   { title: 'Reader', subtitle: 'Default page layout, gestures, and typography' },
 ] as const;
@@ -153,6 +153,12 @@ export function SettingsScreen({ settings, change, preferences, changePreference
                 <Text accessibilityRole="header" style={styles.label}>App style</Text>
                 <AppearanceOptions value={appearance.selection ?? 'classic'} onSelect={appearance.select} />
               </View>
+              <SwitchRow label="E-paper mode" value={preferences.ePaper}
+                onChange={(value) => changePreference('ePaper', value)} />
+              <Text style={styles.subtitle}>Uses high-contrast colors and still page turns. Your reading layout returns when e-paper mode is off.</Text>
+              <SwitchRow label="Reduce motion" value={preferences.reduceMotion}
+                onChange={(value) => changePreference('reduceMotion', value)} />
+              <Text style={styles.subtitle}>Turns off page and screen animations. The device’s setting also applies.</Text>
               <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
                 select={(value) => change('appearance', value)} />
               <Text accessibilityRole="header" style={styles.subheading}>Navigation tabs</Text>
@@ -230,4 +236,8 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
 
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
-const useStyles = () => usePalette().night ? nightStyles : dayStyles;
+const paperStyles = makeStyles(ePaper);
+function useStyles() {
+  const colors = usePalette();
+  return colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
+}

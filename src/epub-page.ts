@@ -1,11 +1,10 @@
-import { day, night } from './palette';
+import { type day } from './palette';
 import { fontFamilies, lineHeights, type ReadingSettings } from './reading-settings';
 
 export type Location = { index: number; fraction: number };
 
-export function epubPage(body: string, settings: ReadingSettings, location: Location, isNight: boolean, online = false) {
-  const theme = isNight ? night : day;
-  const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, online, ...location });
+export function epubPage(body: string, settings: ReadingSettings, location: Location, theme: typeof day, online = false, reduceMotion = false) {
+  const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, online, reduceMotion, ...location });
   // Book HTML is rebuilt from an allowlist. Only this app-owned script receives the CSP nonce.
   return `<!doctype html>
 <html class="${settings.layout}"><head>
@@ -16,6 +15,9 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   body { margin: 0; font: ${settings.fontSize}px/${lineHeights[settings.lineSpacing]} ${fontFamilies[settings.fontFamily]}; overflow-wrap: anywhere; }
   .continuous main { max-width: 42em; margin: auto; padding: 0 22px; }
   .continuous { overflow-anchor: none; }
+  #chapter-scroll { position: fixed; right: 3px; top: 8%; height: 84%; width: 3px; pointer-events: none; }
+  #chapter-scroll-thumb { position: absolute; width: 100%; border-radius: 2px; background: ${theme.muted}; opacity: 0.65; }
+  .horizontal #chapter-scroll { display: none; }
   .ln-section { display: flow-root; padding: 22px 0; position: relative; box-sizing: border-box; }
   .continuous .ln-page-group + .ln-page-group .ln-section { border-top: 1px solid currentColor; }
   .continuous .ln-page-group:last-child .ln-section { min-height: 100vh; }
@@ -29,11 +31,12 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   img { display: block; max-width: 100%; height: auto; margin: 18px auto; }
   pre { white-space: pre-wrap; }
   table { display: block; overflow-x: auto; }
-</style></head><body><main>${body}</main>
+</style></head><body><main>${body}</main><div id="chapter-scroll" aria-hidden="true"><div id="chapter-scroll-thumb"></div></div>
 <script nonce="lnreader">
   const prefs = ${navigation};
   const horizontal = prefs.layout === 'horizontal';
   const main = document.querySelector('main');
+  const thumb = document.getElementById('chapter-scroll-thumb');
   let sections = Array.from(main.querySelectorAll('.ln-section'));
   // Use the rendered column stride. Android's visual viewport can differ from the layout width.
   const pageWidth = () => horizontal ? sections[0].offsetWidth : innerWidth;
@@ -53,7 +56,7 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   function scrollToOffset(target, smooth = false) {
     const value = clamp(target, 0, limit());
     window.scrollTo({ left: horizontal ? value : 0, top: horizontal ? 0 : value,
-      behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+      behavior: smooth && !prefs.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
   }
 
   function measure() {
@@ -76,30 +79,51 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
 
   let turnTarget = 0;
   let turnTime = -Infinity;
+  let boundaryTime = -Infinity;
+  let pageAnimation;
   window.lnTurn = (delta) => {
-    const base = Date.now() - turnTime < 380 ? turnTarget : offset();
+    const time = Date.now();
+    const elapsed = time - turnTime;
+    const base = elapsed < 380 ? turnTarget : offset();
     const end = limit();
     if (delta > 0 ? end - base <= 1 : base <= 1) {
-      if (prefs.online || delta > 0) send({ type: 'chapter-boundary', delta });
+      if ((prefs.online || delta > 0) && time - boundaryTime >= 350) {
+        boundaryTime = time;
+        send({ type: 'chapter-boundary', delta });
+      }
       return;
     }
     const distance = step();
     const target = horizontal ? (Math.round(base / distance) + delta) * distance : base + delta * distance;
     turnTarget = clamp(target, 0, end);
-    turnTime = Date.now();
-    scrollToOffset(turnTarget, true);
+    turnTime = time;
+    scrollToOffset(turnTarget, !horizontal);
+    if (horizontal) {
+      pageAnimation?.cancel();
+      if (elapsed >= 180 && !prefs.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        pageAnimation = main.animate([{ opacity: 0.84 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' });
+      }
+    }
   };
 
   function report() {
     const end = limit();
     const current = clamp(offset(), 0, end);
-    const total = 1 + Math.ceil(Math.max(0, end - 1) / step());
-    const page = end - current <= 1 ? total : clamp(1 + Math.round(current / step()), 1, total);
+    const documentPages = 1 + Math.ceil(Math.max(0, end - 1) / step());
+    const documentPage = end - current <= 1 ? documentPages : clamp(1 + Math.round(current / step()), 1, documentPages);
     let index = 0;
-    const chapterOffset = horizontal ? (page - 1) * pageWidth() : current;
+    const chapterOffset = horizontal ? (documentPage - 1) * pageWidth() : current;
     while (index + 1 < starts.length && chapterOffset + 2 >= starts[index + 1]) index++;
     const length = span(index);
     const fraction = length ? clamp((chapterOffset - starts[index]) / length, 0, 1) : 0;
+    const total = horizontal ? documentPages : 1 + Math.ceil(Math.max(0, length - 1) / step());
+    const page = horizontal ? documentPage : clamp(1 + Math.round(fraction * (total - 1)), 1, total);
+    if (!horizontal) {
+      const size = clamp(innerHeight / sections[index].offsetHeight, 0.08, 1);
+      thumb.style.height = 100 * size + '%';
+      thumb.style.top = 100 * (1 - size) * fraction + '%';
+      thumb.hidden = total === 1;
+    }
     last = { index, fraction };
     send({ type: 'position', index, fraction, page, total, atStart: current <= 1, atEnd: end - current <= 1 });
   }

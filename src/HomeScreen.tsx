@@ -10,8 +10,10 @@ import { BookDetails } from './BookDetails';
 import { onlineBook, type Book } from './library';
 import { type LibraryGroup } from './reader-state';
 import { LibraryScreen } from './LibraryScreen';
+import { HistoryScreen } from './HistoryScreen';
+import { DownloadsScreen } from './DownloadsScreen';
 import { SourcesScreen } from './SourcesScreen';
-import { day, night, usePalette } from './palette';
+import { day, ePaper, night, usePalette } from './palette';
 import { actionText, layout } from './ui';
 
 type Tab = 'library' | OptionalTab | 'more';
@@ -23,17 +25,19 @@ const tabs: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: 'more', label: 'More' },
 ];
 
-export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMotion }: {
-  active: boolean; onOpen: (book: Book, chapter?: { index: number; total: number }) => void; onSettings: () => void;
+export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, reduceMotion }: {
+  active: boolean; onOpen: (book: Book, chapter?: { index: number; total: number }) => void;
+  onResume: (book: Book) => void; onSettings: () => void;
   preferences: HomeSettings; reduceMotion: boolean;
 }) {
   const colors = usePalette();
-  const styles = colors.night ? nightStyles : dayStyles;
-  const glass = useAppAppearance().selection === 'glass';
+  const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
+  const glass = useAppAppearance().selection === 'glass' && colors !== ePaper;
   const { top, bottom, left, right } = useSafeAreaInsets();
   const libraryList = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selectedTab, setSelectedTab] = useState<Tab>('library');
   const [details, setDetails] = useState<DetailsRoute>();
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
   const visibleTabs = tabs.filter(({ id }) => id === 'library' || id === 'more' || preferences[id]);
   const current = visibleTabs.find(({ id }) => id === selectedTab) ?? visibleTabs[0];
 
@@ -42,13 +46,13 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
   }, [current.id, selectedTab]);
 
   useEffect(() => {
-    if (!active || details || current.id === 'library' || current.id === 'browse') return;
+    if (!active || details || downloadsOpen || current.id === 'library' || current.id === 'browse') return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       setSelectedTab('library');
       return true;
     });
     return () => listener.remove();
-  }, [active, current.id, details]);
+  }, [active, current.id, details, downloadsOpen]);
 
   return (
     <>
@@ -68,17 +72,21 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
               setDetails({ book: onlineBook(novel), fromBrowse: true });
             }} />
         </View>}
-        {current.id !== 'library' && current.id !== 'browse' && <View style={styles.screen}>
-          <Text accessibilityRole="header" style={styles.title}>{current.label}</Text>
-          {current.id === 'more' ? <Pressable accessibilityRole="button" onPress={onSettings} style={styles.moreRow}>
+        {current.id === 'history' && <HistoryScreen active={active && !details}
+          onDetails={(book) => {
+            Keyboard.dismiss();
+            setDetails({ book, fromBrowse: !!book.online });
+          }} onResume={onResume} />}
+        {current.id === 'more' && <View style={styles.screen}>
+          <Text accessibilityRole="header" style={styles.title}>More</Text>
+          <Pressable accessibilityRole="button" onPress={() => setDownloadsOpen(true)} style={styles.moreRow}>
+            <Text style={styles.moreLabel}>Downloads</Text>
+            <View style={styles.chevron} />
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={onSettings} style={styles.moreRow}>
             <Text style={styles.moreLabel}>Settings</Text>
             <View style={styles.chevron} />
-          </Pressable> : <View style={styles.emptyState}>
-            <Icon name={current.id} color={colors.muted} />
-            <Text style={styles.emptyLabel}>
-              {current.id === 'updates' ? 'No updates' : 'No recent activity'}
-            </Text>
-          </View>}
+          </Pressable>
         </View>}
       </View>
       <View accessibilityElementsHidden={!!details} importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}
@@ -104,6 +112,8 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
           })}
         </View>
       </View>
+      {active && downloadsOpen && !details && <DownloadsScreen reduceMotion={reduceMotion}
+        close={() => setDownloadsOpen(false)} onDetails={(novel) => setDetails({ book: onlineBook(novel), fromBrowse: true })} />}
       {details && <BookDetails active={active} book={details.book} group={details.group} fromBrowse={details.fromBrowse}
         reduceMotion={reduceMotion} close={() => setDetails(details.parent)}
         onSelectBook={(book, fromSeriesList) => setDetails({
@@ -121,8 +131,6 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   hidden: { display: 'none' },
   title: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center', padding: layout.gutter,
     minHeight: 56, fontSize: 22, color: colors.ink },
-  emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: layout.gutter, gap: 10 },
-  emptyLabel: { fontSize: 15, color: colors.muted },
   moreRow: { width: '100%', maxWidth: layout.contentWidth, minHeight: 60, alignSelf: 'center',
     paddingHorizontal: layout.gutter, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   moreLabel: { fontSize: 16, color: colors.ink },
@@ -146,3 +154,4 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
 
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
+const paperStyles = makeStyles(ePaper);

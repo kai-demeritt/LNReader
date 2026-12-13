@@ -3,6 +3,7 @@
     "name": "LNReader",
     "slug": "lnreader",
     "version": "0.1.0",
+    "icon": "./assets/app-icon.png",
     "userInterfaceStyle": "automatic",
     "platforms": [
       "ios",
@@ -13,7 +14,12 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.kaidemeritt.lnreader"
+      "package": "com.kaidemeritt.lnreader",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/app-icon-foreground.png",
+        "monochromeImage": "./assets/app-icon-monochrome.png",
+        "backgroundColor": "#17233B"
+      }
     },
     "plugins": [
       "@config-plugins/react-native-pdf",

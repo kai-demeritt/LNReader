@@ -16,7 +16,7 @@ import {
   libraryMemberships, librarySortKey, moveLibrary, progressFor, renameLibrary, saveSetting, setBookLibrary, setting,
 } from './reader-state';
 
-import { day, night, usePalette } from './palette';
+import { day, ePaper, night, usePalette } from './palette';
 
 export function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -437,4 +437,8 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
 
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
-const useStyles = () => usePalette().night ? nightStyles : dayStyles;
+const paperStyles = makeStyles(ePaper);
+function useStyles() {
+  const colors = usePalette();
+  return colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
+}

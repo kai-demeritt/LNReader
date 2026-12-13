@@ -1,7 +1,6 @@
 import { saveSetting, setting } from './reader-state';
 
 export const optionalTabs = [
-  { id: 'updates', label: 'Updates' },
   { id: 'history', label: 'History' },
   { id: 'browse', label: 'Browse' },
 ] as const;
@@ -18,6 +17,8 @@ export const columnOptions = [
 export type HomeSettings = Record<OptionalTab, boolean> & {
   columns: (typeof columnOptions)[number]['value'];
   coverProgress: boolean;
+  ePaper: boolean;
+  reduceMotion: boolean;
 };
 
 function settingKey(key: keyof HomeSettings) {
@@ -27,11 +28,12 @@ function settingKey(key: keyof HomeSettings) {
 export function homeSettings(): HomeSettings {
   const columns = setting(settingKey('columns'));
   return {
-    updates: setting(settingKey('updates')) !== 'false',
     history: setting(settingKey('history')) !== 'false',
     browse: setting(settingKey('browse')) !== 'false',
     columns: columnOptions.find(({ value }) => value === columns)?.value ?? 'auto',
     coverProgress: setting(settingKey('coverProgress')) !== 'false',
+    ePaper: setting(settingKey('ePaper')) === 'true',
+    reduceMotion: setting(settingKey('reduceMotion')) === 'true',
   };
 }
 

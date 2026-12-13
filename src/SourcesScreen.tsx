@@ -1,20 +1,18 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { formatBytes } from './downloads';
 import { ExtensionSettings, type Extension } from './ExtensionSettings';
 import { FeedbackPressable } from './FeedbackPressable';
 import { Icon } from './Icon';
 import { configuredKavitaServer, kavitaSource } from './kavita';
-import { ModalHeader } from './ModalHeader';
-import { day, night, usePalette } from './palette';
-import {
-  downloadStorage, savedNovels, sourceRepositories,
-} from './reader-state';
+import { day, ePaper, night, usePalette } from './palette';
+import { sourceRepositories } from './reader-state';
+import { followedRoyalRoad, royalRoadName } from './royal-road';
 import { catalogSource, gutenbergSource, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
 
 const kavitaFilter = 'kavita';
+const royalRoadFilter = 'royal-road';
 const browseTabs = ['Sources', 'Extensions', 'Migrate'] as const;
 type BrowseTab = (typeof browseTabs)[number];
 
@@ -22,20 +20,17 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   close: () => void; onSelect: (novel: Novel) => void; active: boolean; reduceMotion: boolean;
 }) {
   const colors = usePalette();
-  const styles = colors.night ? nightStyles : dayStyles;
+  const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const [repositories, setRepositories] = useState(sourceRepositories);
+  const [royalRoad, setRoyalRoad] = useState(followedRoyalRoad);
   const [kavitaServer, setKavitaServer] = useState<string>();
   const [extension, setExtension] = useState<Extension>();
   const [catalogError, setCatalogError] = useState<string>();
   const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [section, setSection] = useState<BrowseTab>('Sources');
-  const [showDownloads, setShowDownloads] = useState(false);
   const [query, setQuery] = useState('');
   const [sourceUrl, setSourceUrl] = useState<string>();
   const [results, setResults] = useState<Novel[]>([]);
-  const downloadedBooks = showDownloads
-    ? savedNovels().map(({ novel: book }) => ({ book, storage: downloadStorage(book.id) }))
-      .filter(({ storage }) => storage.count > 0) : [];
   useEffect(() => {
     let current = true;
     void configuredKavitaServer().then((server) => {
@@ -46,19 +41,21 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   }, []);
 
   useEffect(() => {
-    if (!active || section !== 'Sources' || showDownloads) return;
+    if (!active || section !== 'Sources') return;
     setCatalogError(undefined);
     const controller = new AbortController();
     const selected = repositories.find((entry) => entry.url === sourceUrl);
     const sources = selected ? [catalogSource(selected)]
-      : sourceUrl === 'gutenberg' ? [gutenbergSource] : sourceUrl === kavitaFilter ? []
+      : sourceUrl === 'gutenberg' ? [gutenbergSource] : sourceUrl === kavitaFilter || sourceUrl === royalRoadFilter ? []
         : [gutenbergSource, ...repositories.map(catalogSource)];
+    const followed = !sourceUrl || sourceUrl === royalRoadFilter
+      ? royalRoad.filter(({ title }) => title.toLowerCase().includes(query.trim().toLowerCase())) : [];
     if (sourceUrl === kavitaFilter) {
       setResults([]);
       setLoadingCatalog(true);
     } else setLoadingCatalog(false);
     void Promise.all(sources.map((source) => source.search(query))).then((books) => {
-      if (!controller.signal.aborted && sourceUrl !== kavitaFilter) setResults(books.flat());
+      if (!controller.signal.aborted && sourceUrl !== kavitaFilter) setResults([...books.flat(), ...followed]);
     });
     const timer = kavitaServer && sourceUrl === kavitaFilter ? setTimeout(() => {
         void kavitaSource(kavitaServer, controller.signal).search(query).then((books) => {
@@ -70,22 +67,16 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
         });
     }, 300) : undefined;
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [active, kavitaServer, query, repositories, section, showDownloads, sourceUrl]);
+  }, [active, kavitaServer, query, repositories, royalRoad, section, sourceUrl]);
 
-  function back() {
-    if (showDownloads) setShowDownloads(false);
-    else close();
-  }
-
-  const backFromBrowse = useEffectEvent(back);
   useEffect(() => {
     if (!active || extension) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      backFromBrowse();
+      close();
       return true;
     });
     return () => listener.remove();
-  }, [active, extension]);
+  }, [active, close, extension]);
 
   function button(label: string, action: () => void) {
     return <FeedbackPressable accessibilityRole="button" onPress={action} style={styles.button}>
@@ -119,42 +110,30 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     );
   }
 
-  const atBrowseRoot = !showDownloads;
   return (
     <View style={styles.screen}>
-      {atBrowseRoot ? <>
-        <Text accessibilityRole="header" style={styles.browseTitle}>Browse</Text>
-        <View style={styles.tabStrip}>
-          {browseTabs.map((tab) => (
-            <FeedbackPressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: section === tab }}
-              onPress={() => setSection(tab)} style={styles.browseTab}>
-              <Text style={[styles.tabLabel, section === tab && styles.activeBrowse]}>{tab}</Text>
-              {section === tab && <View style={styles.underline} />}
-            </FeedbackPressable>
-          ))}
-        </View>
-      </> : <ModalHeader title="Downloads" close={back} />}
-      {atBrowseRoot && section === 'Migrate' ? <View style={styles.emptyState}>
+      <Text accessibilityRole="header" style={styles.browseTitle}>Browse</Text>
+      <View style={styles.tabStrip}>
+        {browseTabs.map((tab) => (
+          <FeedbackPressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: section === tab }}
+            onPress={() => setSection(tab)} style={styles.browseTab}>
+            <Text style={[styles.tabLabel, section === tab && styles.activeBrowse]}>{tab}</Text>
+            {section === tab && <View style={styles.underline} />}
+          </FeedbackPressable>
+        ))}
+      </View>
+      {section === 'Migrate' ? <View style={styles.emptyState}>
         <Icon name="browse" color={colors.muted} />
         <Text style={styles.secondary}>No sources to migrate</Text>
-      </View> : <ScrollView key={showDownloads ? 'downloads' : section}
+      </View> : <ScrollView key={section}
         contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {atBrowseRoot && section === 'Extensions' ? <>
+        {section === 'Extensions' ? <>
           {extensionRow('Kavita', kavitaServer ?? 'Connect to a Kavita library', { kind: 'kavita' })}
+          {extensionRow(royalRoadName, 'Follow fiction with RSS', { kind: 'royal-road' })}
           {repositories.map((repository) => <View key={repository.url}>
             {extensionRow(repository.name, repository.url, { kind: 'repository', repository })}
           </View>)}
           {extensionRow('Add catalog repository', 'Connect to an HTTPS book catalog', { kind: 'repository' })}
-        </> : showDownloads ? <>
-          <Text style={styles.secondary}>
-            {formatBytes(downloadedBooks.reduce((total, { storage }) => total + storage.bytes, 0))} downloaded across {downloadedBooks.length} {downloadedBooks.length === 1 ? 'book' : 'books'}
-          </Text>
-          {downloadedBooks.map(({ book, storage }) => (
-            <FeedbackPressable key={book.id} accessibilityRole="button" onPress={() => onSelect(book)} style={styles.entry}>
-              <Text style={styles.title}>{book.title}</Text>
-              <Text style={styles.secondary}>{storage.count} {storage.count === 1 ? 'chapter' : 'chapters'} · {formatBytes(storage.bytes)}</Text>
-            </FeedbackPressable>
-          ))}
         </> : <>
           <TextInput accessibilityLabel="Search novels" value={query} onChangeText={setQuery} style={styles.input}
             placeholder="Search titles or authors" placeholderTextColor={colors.muted} autoCorrect={false} />
@@ -163,11 +142,13 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
             {sourceFilter('All sources')}
             {sourceFilter('Project Gutenberg', 'gutenberg')}
             {kavitaServer && sourceFilter('Kavita', kavitaFilter)}
+            {sourceFilter(royalRoadName, royalRoadFilter)}
             {repositories.map((repository) => sourceFilter(repository.name, repository.url))}
           </ScrollView>
           <View style={styles.actions}>
-            {button('Downloads', () => setShowDownloads(true))}
-            {button('Source repositories', () => setSection('Extensions'))}
+            {sourceUrl === royalRoadFilter
+              ? button('Manage Royal Road feeds', () => setExtension({ kind: 'royal-road' }))
+              : button('Source repositories', () => setSection('Extensions'))}
           </View>
           {results.map((item) => (
             <FeedbackPressable key={item.id} accessibilityRole="button" accessibilityLabel={`Browse ${item.title}`}
@@ -176,12 +157,20 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
               <Text style={styles.secondary}>{[item.author, item.source].filter(Boolean).join(' · ')}</Text>
             </FeedbackPressable>
           ))}
-          {loadingCatalog && <ActivityIndicator accessibilityLabel="Searching Kavita" color={colors.accent} />}
+          {loadingCatalog && (reduceMotion ? <Text style={styles.secondary}>Searching Kavita…</Text>
+            : <ActivityIndicator accessibilityLabel="Searching Kavita" color={colors.accent} />)}
           {catalogError && <Text accessibilityRole="alert" style={styles.error}>{catalogError}</Text>}
           {!loadingCatalog && !catalogError && !results.length && <Text style={styles.secondary}>No matches.</Text>}
         </>}
       </ScrollView>}
       {extension && <ExtensionSettings extension={extension} server={kavitaServer} reduceMotion={reduceMotion}
+        royalRoad={royalRoad} onRoyalRoadChanged={setRoyalRoad}
+        onRoyalRoadBrowse={() => {
+          setExtension(undefined);
+          setSection('Sources');
+          setSourceUrl(royalRoadFilter);
+          setQuery('');
+        }}
         close={() => setExtension(undefined)}
         onKavitaConnected={(server) => {
           setKavitaServer(server);
@@ -247,3 +236,4 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
 });
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
+const paperStyles = makeStyles(ePaper);
