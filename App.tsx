@@ -8,9 +8,9 @@ import { CenteredBar } from './src/CenteredBar';
 import { type Location, epubPage } from './src/epub-page';
 import { maxEpubBytes, openEpub } from './src/epub';
 import { FeedbackPressable as Pressable } from './src/FeedbackPressable';
-import { type Book } from './src/library';
+import { type Book, localBooks, samples } from './src/library';
 import { LibraryScreen, errorMessage as message } from './src/LibraryScreen';
-import { progressFor, recordBookOpened, saveProgress } from './src/reader-state';
+import { progressFor, recordBookOpened, saveProgress, saveSetting, setting } from './src/reader-state';
 import { type ReadingSettings, readingSettings, readingSettingsFor, saveBookSettings, saveReadingSetting } from './src/reading-settings';
 import { SettingsScreen } from './src/SettingsScreen';
 import { day, night, PaletteContext, usePalette } from './src/palette';
@@ -333,11 +333,21 @@ function Reader({ book, close, settings, onSettings, reduceMotion }: {
 }
 
 function AppContent() {
-  const [session, setSession] = useState<{ book: Book; settings: ReadingSettings }>();
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [defaults, setDefaults] = useState(readingSettings);
+  const [session, setSession] = useState<{ book: Book; settings: ReadingSettings } | undefined>(() => {
+    const id = setting('last-open-book');
+    if (!id) return;
+    try {
+      const book = samples.find((sample) => sample.id === id) ?? localBooks().find((entry) => entry.id === id);
+      if (book) return { book, settings: readingSettingsFor(id, defaults) };
+      saveSetting('last-open-book', '');
+    } catch {
+      // The library can still open if the stored file is temporarily unavailable.
+    }
+  });
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
-  const readerTransition = useRef(new Animated.Value(0)).current;
+  const readerTransition = useRef(new Animated.Value(session ? 1 : 0)).current;
   const closingReader = useRef(false);
   const book = session?.book;
   const settings = session?.settings ?? defaults;
@@ -358,12 +368,15 @@ function AppContent() {
   }
 
   function openBook(selected: Book) {
+    const preferences = readingSettingsFor(selected.id, defaults);
+    saveSetting('last-open-book', selected.id);
     readerTransition.setValue(reduceMotion ? 1 : 0);
-    setSession({ book: selected, settings: readingSettingsFor(selected.id, defaults) });
+    setSession({ book: selected, settings: preferences });
   }
 
   function closeBook() {
     if (closingReader.current) return;
+    saveSetting('last-open-book', '');
     closingReader.current = true;
     animateReader(0, () => {
       setSession(undefined);

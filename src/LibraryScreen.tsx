@@ -142,10 +142,13 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
   const [metadata, setMetadata] = useState<Record<string, BookMetadata>>({});
   const [positions, setPositions] = useState<Record<string, Progress | undefined>>({});
   const [opened, setOpened] = useState(() => new Map<string, number>());
-  const [groups, setGroups] = useState<LibraryGroup[]>([]);
+  const [groups, setGroups] = useState(libraryGroups);
   const [memberships, setMemberships] = useState<ReturnType<typeof libraryMemberships>>([]);
-  const [selectedGroup, setSelectedGroup] = useState<number>();
-  const [sort, setSort] = useState(() => readSort());
+  const [selectedGroup, setSelectedGroup] = useState(() => {
+    const stored = Number(setting('last-library'));
+    return groups.find(({ id }) => id === stored)?.id;
+  });
+  const [sort, setSort] = useState(() => readSort(selectedGroup));
   const [menu, setMenu] = useState<'sort' | 'create'>();
   const [name, setName] = useState('');
   const [menuError, setMenuError] = useState<string>();
@@ -217,6 +220,7 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
   }
 
   function selectLibrary(id?: number) {
+    saveSetting('last-library', id === undefined ? '' : String(id));
     setSort(readSort(id));
     setSelectedGroup(id);
   }
