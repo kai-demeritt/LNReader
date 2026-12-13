@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, BackHandler, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from './BookCover';
@@ -23,25 +23,46 @@ import { actionText, control, layout } from './ui';
 type DetailAction = { primary?: boolean; disabled?: boolean; destructive?: boolean; whileBusy?: boolean };
 
 type BookDetailsProps = {
-  book: Book; group?: LibraryGroup; fromBrowse?: boolean; close: () => void; reduceMotion: boolean;
+  active: boolean; book: Book; group?: LibraryGroup; fromBrowse?: boolean; close: () => void; reduceMotion: boolean;
   onSelectBook: (book: Book, fromSeriesList: boolean) => void;
   onRead: (book: Book, chapter?: { index: number; total: number }) => void;
 };
 
 export function BookDetails(props: BookDetailsProps) {
   const activeWork = useRef(false);
+  const opacity = useRef(new Animated.Value(props.reduceMotion ? 1 : 0)).current;
+  useEffect(() => {
+    if (props.reduceMotion) {
+      opacity.setValue(1);
+      return;
+    }
+    const transition = Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true });
+    transition.start();
+    return () => transition.stop();
+  }, [opacity, props.reduceMotion]);
+
   function closeDetails() {
     if (!activeWork.current) props.close();
   }
+  const onBack = useEffectEvent(closeDetails);
+  useEffect(() => {
+    if (!props.active) return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack();
+      return true;
+    });
+    return () => listener.remove();
+  }, [props.active]);
+
   return (
-    <EdgeModal onRequestClose={closeDetails} animationType={props.reduceMotion ? 'none' : 'slide'}>
+    <Animated.View style={[StyleSheet.absoluteFill, { opacity }]} pointerEvents={props.active ? 'auto' : 'none'}>
       <BookDetailsContent key={`${props.book.id}:${props.book.online?.kavita?.bookId ?? ''}`}
         {...props} onRequestClose={closeDetails} activeWork={activeWork} />
-    </EdgeModal>
+    </Animated.View>
   );
 }
 
-function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, onSelectBook, onRead, activeWork, reduceMotion }: BookDetailsProps & {
+function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestClose, onSelectBook, onRead, activeWork, reduceMotion }: BookDetailsProps & {
   onRequestClose: () => void;
   activeWork: RefObject<boolean>;
 }) {
@@ -56,6 +77,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
   const [available, setAvailable] = useState(() => downloadedChapterIds(book.id));
   const [chapterStates, setChapterStates] = useState(() => chapterReadStates(book.id));
   const [chapterMenu, setChapterMenu] = useState<number>();
+  const [coverOpen, setCoverOpen] = useState(false);
   const [fileBytes, setFileBytes] = useState<number>();
   const [localCount, setLocalCount] = useState(0);
   const [loadError, setLoadError] = useState<string>();
@@ -89,6 +111,10 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
     ? memberships.some(({ libraryId, bookId }) => libraryId === group.id && bookId === book.id)
     : inLibrary;
   const openOnlyBook = useEffectEvent((novel: Novel) => onSelectBook(onlineBook(novel), false));
+
+  useEffect(() => {
+    if (active) setChapterStates(chapterReadStates(book.id));
+  }, [active, book.id]);
 
   useEffect(() => () => batch.current?.abort(), []);
 
@@ -274,7 +300,10 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
         <ModalHeader title={series ? 'Series' : 'Book Details'} close={onRequestClose} disabled={!!busy} />
         <ModalScrollView contentContainerStyle={styles.content}>
           <View style={styles.hero}>
-            <BookCover cover={shown.cover} large />
+            {shown.cover ? <Pressable accessibilityRole="button" accessibilityLabel="View full-screen cover"
+              onPress={() => setCoverOpen(true)}>
+              <BookCover cover={shown.cover} large />
+            </Pressable> : <BookCover large />}
             <View style={styles.heroCopy}>
               <Text accessibilityRole="header" style={styles.title}>{shown.title}</Text>
               {shown.author && <Text style={styles.secondary}>{shown.author}</Text>}
@@ -442,7 +471,15 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
           {busy ? <ActivityIndicator size="small" color={colors.selectedText} /> : <View style={styles.play} />}
           <Text style={styles.primaryText}>{progress || chapterStates.size ? 'Resume Reading' : 'Start Reading'}</Text>
         </Pressable>}
-        <EdgeModal visible={chapterMenu !== undefined} transparent animationType={reduceMotion ? 'none' : 'fade'}
+        {active && coverOpen && shown.cover && <EdgeModal animationType={reduceMotion ? 'none' : 'fade'}
+          onRequestClose={() => setCoverOpen(false)}>
+          <View style={[styles.screen, { paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}
+            onAccessibilityEscape={() => setCoverOpen(false)}>
+            <ModalHeader title="Cover" close={() => setCoverOpen(false)} sheet />
+            <View style={styles.coverPreview}><BookCover cover={shown.cover} fullscreen /></View>
+          </View>
+        </EdgeModal>}
+        <EdgeModal visible={active && chapterMenu !== undefined} transparent animationType={reduceMotion ? 'none' : 'fade'}
           onRequestClose={() => setChapterMenu(undefined)}>
           <View style={styles.menuOverlay}>
             <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setChapterMenu(undefined)} />
@@ -466,6 +503,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
 
 const makeStyles = (colors: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
+  coverPreview: { flex: 1 },
   menuOverlay: { flex: 1, backgroundColor: '#0006', justifyContent: 'flex-end' },
   menuSheet: { backgroundColor: colors.paper, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '80%' },
   menuContent: { paddingHorizontal: layout.gutter, paddingTop: 12, gap: 10 },

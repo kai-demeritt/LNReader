@@ -30,7 +30,7 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
   const colors = usePalette();
   const styles = colors.night ? nightStyles : dayStyles;
   const glass = useAppAppearance().selection === 'glass';
-  const { bottom, left, right } = useSafeAreaInsets();
+  const { top, bottom, left, right } = useSafeAreaInsets();
   const libraryList = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selectedTab, setSelectedTab] = useState<Tab>('library');
   const [details, setDetails] = useState<DetailsRoute>();
@@ -42,20 +42,24 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
   }, [current.id, selectedTab]);
 
   useEffect(() => {
-    if (!active || current.id === 'library' || current.id === 'browse') return;
+    if (!active || details || current.id === 'library' || current.id === 'browse') return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       setSelectedTab('library');
       return true;
     });
     return () => listener.remove();
-  }, [active, current.id]);
+  }, [active, current.id, details]);
 
   return (
     <>
-      <View style={[styles.screen, { paddingLeft: left, paddingRight: right }]}>
+      <View style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}
+        accessibilityElementsHidden={!!details} importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}>
         <View style={current.id === 'library' ? styles.screen : styles.hidden}>
           <LibraryScreen active={active && current.id === 'library' && !details} reduceMotion={reduceMotion}
-            onDetails={(book, group) => setDetails({ book, group })} preferences={preferences} listRef={libraryList} />
+            onDetails={(book, group) => {
+              Keyboard.dismiss();
+              setDetails({ book, group });
+            }} preferences={preferences} listRef={libraryList} />
         </View>
         {preferences.browse && <View style={current.id === 'browse' ? styles.screen : styles.hidden}>
           <SourcesScreen active={active && current.id === 'browse' && !details} reduceMotion={reduceMotion}
@@ -77,7 +81,8 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
           </View>}
         </View>}
       </View>
-      <View style={[styles.navigationInset, { paddingLeft: left, paddingRight: right,
+      <View accessibilityElementsHidden={!!details} importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}
+        style={[styles.navigationInset, { paddingLeft: left, paddingRight: right,
         paddingBottom: Platform.OS === 'ios' ? Math.max(2, bottom - 6) : bottom },
         glass && styles.glassNavigationInset]}>
         <View style={[styles.navigation, glass && styles.glassNavigation]}>
@@ -99,11 +104,14 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
           })}
         </View>
       </View>
-      {active && details && <BookDetails book={details.book} group={details.group} fromBrowse={details.fromBrowse}
+      {details && <BookDetails active={active} book={details.book} group={details.group} fromBrowse={details.fromBrowse}
         reduceMotion={reduceMotion} close={() => setDetails(details.parent)}
         onSelectBook={(book, fromSeriesList) => setDetails({
           book, fromBrowse: true, parent: fromSeriesList ? details : details.parent,
-        })} onRead={onOpen} />}
+        })} onRead={(book, chapter) => {
+          Keyboard.dismiss();
+          onOpen(book, chapter);
+        }} />}
     </>
   );
 }
