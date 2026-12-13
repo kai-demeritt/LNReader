@@ -1,5 +1,7 @@
 import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 
+import { type Novel, type Repository } from './sources';
+
 export type BookMetadata = { title?: string; author?: string; cover?: string; summary?: string };
 export type Progress = { position: number; total: number; fraction: number };
 export type LibraryGroup = { id: number; name: string };
@@ -32,6 +34,14 @@ function db() {
     );
     CREATE TABLE IF NOT EXISTS book_activity (id TEXT PRIMARY KEY, opened_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS hidden_samples (id TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS online_books (
+      id TEXT PRIMARY KEY, novel TEXT NOT NULL, added_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS online_chapters (
+      book_id TEXT NOT NULL REFERENCES online_books(id) ON DELETE CASCADE,
+      chapter_id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (book_id, chapter_id)
+    );
+    CREATE TABLE IF NOT EXISTS source_repositories (url TEXT PRIMARY KEY, manifest TEXT NOT NULL);
   `);
   const version = connection.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
   if (version < 1) {
@@ -182,7 +192,8 @@ export function hiddenSampleIds() {
 export function removeBookData(id: string, deleteFile?: () => void) {
   const connection = db();
   connection.withTransactionSync(() => {
-    if (!deleteFile) connection.runSync('INSERT OR IGNORE INTO hidden_samples (id) VALUES (?)', id);
+    const online = connection.runSync('DELETE FROM online_books WHERE id = ?', id).changes;
+    if (!deleteFile && !online) connection.runSync('INSERT OR IGNORE INTO hidden_samples (id) VALUES (?)', id);
     connection.runSync('DELETE FROM library_books WHERE book_id = ?', id);
     connection.runSync('DELETE FROM metadata WHERE id = ?', id);
     connection.runSync('DELETE FROM progress WHERE id = ?', id);
@@ -205,4 +216,52 @@ export function lastOpenedBooks() {
     'SELECT id, opened_at AS openedAt FROM book_activity',
   );
   return new Map(entries.map(({ id, openedAt }) => [id, openedAt]));
+}
+
+
+export function savedNovels() {
+  return db().getAllSync<{ novel: string; added_at: number }>('SELECT novel, added_at FROM online_books')
+    .map(({ novel, added_at }) => ({ novel: JSON.parse(novel) as Novel, addedAt: added_at }));
+}
+
+export function saveNovel(novel: Novel) {
+  db().runSync('INSERT INTO online_books (id, novel, added_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING',
+    novel.id, JSON.stringify(novel), Date.now());
+}
+
+export function refreshSavedNovel(saved: Novel, latest: Novel) {
+  const incoming = new Map(latest.chapters.map((chapter) => [chapter.id, chapter]));
+  const existing = new Set(saved.chapters.map(({ id }) => id));
+  // Keep cached and bookmarked chapter positions stable even if a feed reorders or drops an entry.
+  const novel = { ...latest, chapters: [
+    ...saved.chapters.map((chapter) => incoming.get(chapter.id) ?? chapter),
+    ...latest.chapters.filter(({ id }) => !existing.has(id)),
+  ] };
+  db().runSync('UPDATE online_books SET novel = ? WHERE id = ?', JSON.stringify(novel), saved.id);
+  return novel;
+}
+
+export function downloadedChapters(id: string) {
+  return new Map(db().getAllSync<{ chapter_id: string; body: string }>(
+    'SELECT chapter_id, body FROM online_chapters WHERE book_id = ?', id,
+  ).map(({ chapter_id, body }) => [chapter_id, body]));
+}
+
+export function saveDownloadedChapter(id: string, chapter: string, body: string) {
+  db().runSync(`INSERT INTO online_chapters (book_id, chapter_id, body) VALUES (?, ?, ?)
+    ON CONFLICT(book_id, chapter_id) DO UPDATE SET body = excluded.body`, id, chapter, body);
+}
+
+export function sourceRepositories() {
+  return db().getAllSync<{ manifest: string }>('SELECT manifest FROM source_repositories ORDER BY url')
+    .map(({ manifest }) => JSON.parse(manifest) as Repository);
+}
+
+export function saveSourceRepository(repository: Repository) {
+  db().runSync(`INSERT INTO source_repositories (url, manifest) VALUES (?, ?)
+    ON CONFLICT(url) DO UPDATE SET manifest = excluded.manifest`, repository.url, JSON.stringify(repository));
+}
+
+export function removeSourceRepository(url: string) {
+  db().runSync('DELETE FROM source_repositories WHERE url = ?', url);
 }
