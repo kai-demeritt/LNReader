@@ -124,6 +124,15 @@ const sortOptions = [
 ] as const;
 type Sort = (typeof sortOptions)[number]['id'];
 
+function sortSettingKey(libraryId?: number) {
+  return libraryId === undefined ? 'library-sort' : `library-sort:${libraryId}`;
+}
+
+function readSort(libraryId?: number): Sort {
+  const saved = setting(sortSettingKey(libraryId));
+  return sortOptions.find((option) => option.id === saved)?.id ?? 'recently-added';
+}
+
 export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
   active: boolean; onOpen: (book: Book) => void; onSettings: () => void; reduceMotion: boolean;
 }) {
@@ -135,10 +144,7 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
   const [groups, setGroups] = useState<LibraryGroup[]>([]);
   const [memberships, setMemberships] = useState<ReturnType<typeof libraryMemberships>>([]);
   const [selectedGroup, setSelectedGroup] = useState<number>();
-  const [sort, setSort] = useState<Sort>(() => {
-    const selected = setting('library-sort');
-    return sortOptions.find((option) => option.id === selected)?.id ?? 'recently-added';
-  });
+  const [sort, setSort] = useState(() => readSort());
   const [menu, setMenu] = useState<'sort' | 'create'>();
   const [name, setName] = useState('');
   const [menuError, setMenuError] = useState<string>();
@@ -209,11 +215,16 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
     setMenu(next);
   }
 
+  function selectLibrary(id?: number) {
+    setSort(readSort(id));
+    setSelectedGroup(id);
+  }
+
   function addLibrary() {
     try {
       const group = createLibrary(name);
       setGroups((current) => [...current, group]);
-      setSelectedGroup(group.id);
+      selectLibrary(group.id);
       setMenu(undefined);
     } catch (cause) {
       setMenuError(errorMessage(cause, 'Could not create the library.'));
@@ -268,7 +279,7 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
         <ScrollView horizontal style={styles.tabs} contentContainerStyle={styles.tabStrip} showsHorizontalScrollIndicator={false}>
           {[{ id: undefined, name: 'All books' }, ...groups].map((item) => (
             <Pressable key={item.id ?? 'all'} accessibilityRole="tab" accessibilityState={{ selected: item.id === group?.id }}
-              onPress={() => setSelectedGroup(item.id)} style={[styles.tab, item.id === group?.id && styles.selectedTab]}>
+              onPress={() => selectLibrary(item.id)} style={[styles.tab, item.id === group?.id && styles.selectedTab]}>
               <Text numberOfLines={1} style={[styles.link, item.id === group?.id && styles.selectedTabText]}>{item.name}</Text>
             </Pressable>
           ))}
@@ -306,7 +317,7 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
             </> : sortOptions.map((option) => (
               <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: option.id === sort }}
                 accessibilityLabel={option.label} style={styles.option} onPress={() => {
-                  saveSetting('library-sort', option.id);
+                  saveSetting(sortSettingKey(selectedGroup), option.id);
                   setSort(option.id);
                   setMenu(undefined);
                 }}>
