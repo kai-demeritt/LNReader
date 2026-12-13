@@ -102,7 +102,7 @@ function chapterSection(body: string) {
   return `<section class="ln-page-group"><div class="ln-section">${body}</div></section>`;
 }
 
-function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins, chapter, stream }: {
+function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins, chapter, stream, reduceMotion }: {
   epub: Pick<Epub, 'count' | 'chapterBody'>; id: string; settings: ReadingSettings; chapter?: OnlineChapter; stream?: ChapterStream;
 } & ReaderControls) {
   const styles = useStyles();
@@ -217,7 +217,8 @@ function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins, 
   }, [epub]);
   const online = !!chapter;
   const source = useMemo(() => contents.body === undefined ? undefined
-    : { html: epubPage(contents.body, settings, location.current, theme.night, online) }, [contents, settings, theme.night, online]);
+    : { html: epubPage(contents.body, settings, location.current, theme.night, online, reduceMotion) },
+  [contents, settings, theme.night, online, reduceMotion]);
 
   return (
     <>
@@ -232,6 +233,7 @@ function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins, 
           automaticallyAdjustContentInsets={false}
           contentInsetAdjustmentBehavior="never"
           scalesPageToFit={settings.layout === 'continuous'}
+          showsVerticalScrollIndicator={false}
           originWhitelist={['about:blank']}
           onShouldStartLoadWithRequest={({ url }) => url === 'about:blank'}
           onLoadStart={() => {
@@ -247,8 +249,8 @@ function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins, 
       <ReaderProgress overlay={overlay} position={pagination}
         chapter={chapter && { index: chapterOffset + (pagination?.index ?? 0), total: chapterCount }}
         previous={pagination ? () => move(-1) : undefined} next={pagination ? () => move(1) : undefined}
-        first={chapter ? pagination?.atStart && chapter.index === 0 : pagination?.page === 1}
-        last={chapter ? pagination?.atEnd && chapterOffset + pagination.index === chapterCount - 1 : pagination?.page === pagination?.total} />
+        first={pagination?.atStart && chapterOffset === 0}
+        last={pagination?.atEnd && chapterOffset + pagination.index === chapterCount - 1} />
     </>
   );
 }
@@ -272,6 +274,7 @@ function OnlineReader({ novel, settings, setControlsVisible, ...controls }: Onli
   const total = novel.chapters.length;
   const [location, setLocation] = useState(() => onlineLocation(novel));
   const [attempt, setAttempt] = useState(0);
+  const turning = useRef(false);
   const [result, setResult] = useState<{ epub: Pick<Epub, 'count' | 'chapterBody'> } | { error: string }>();
   const chapter = novel.chapters[location.index];
 
@@ -282,10 +285,12 @@ function OnlineReader({ novel, settings, setControlsVisible, ...controls }: Onli
       try {
         const body = await readOnlineChapter(novel, chapter, controller.signal);
         if (controller.signal.aborted) return;
+        turning.current = false;
         recordBookOpened(novel.id);
         setResult({ epub: { count: 1, chapterBody: () => body } });
       } catch (cause) {
         if (controller.signal.aborted) return;
+        turning.current = false;
         setControlsVisible(true);
         setResult({ error: message(cause, 'Could not load this chapter.') });
       }
@@ -296,7 +301,8 @@ function OnlineReader({ novel, settings, setControlsVisible, ...controls }: Onli
 
   function turn(delta: -1 | 1) {
     const index = location.index + delta;
-    if (index < 0 || index >= total) return;
+    if (turning.current || index < 0 || index >= total) return;
+    turning.current = true;
     setResult(undefined);
     setLocation({ index, fraction: delta < 0 ? 1 : 0 });
   }
