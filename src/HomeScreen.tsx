@@ -1,5 +1,5 @@
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, BackHandler, Keyboard, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassBackdrop, useAppAppearance } from './AppAppearance';
@@ -14,6 +14,7 @@ import { HistoryScreen } from './HistoryScreen';
 import { DownloadsScreen } from './DownloadsScreen';
 import { SourcesScreen } from './SourcesScreen';
 import { day, ePaper, night, usePalette } from './palette';
+import { useNavigationMotion, useNavigationSwipe, type SwipeDirection } from './navigation-motion';
 import { actionText, layout } from './ui';
 
 type Tab = 'library' | OptionalTab | 'more';
@@ -39,7 +40,20 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
   const [details, setDetails] = useState<DetailsRoute>();
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   const visibleTabs = tabs.filter(({ id }) => id === 'library' || id === 'more' || preferences[id]);
-  const current = visibleTabs.find(({ id }) => id === selectedTab) ?? visibleTabs[0];
+  const currentIndex = Math.max(0, visibleTabs.findIndex(({ id }) => id === selectedTab));
+  const current = visibleTabs[currentIndex];
+  const tabMotion = useNavigationMotion(currentIndex, reduceMotion);
+
+  function swipeTab(direction: SwipeDirection) {
+    const target = visibleTabs[currentIndex + direction];
+    if (!target) return;
+    Keyboard.dismiss();
+    setSelectedTab(target.id);
+  }
+
+  // The Library grid handles its own swipes; the Browse source rail keeps native horizontal scrolling.
+  const tabSwipe = useNavigationSwipe('horizontal', swipeTab, active && !details && !downloadsOpen && current.id !== 'library',
+    current.id !== 'browse');
 
   useEffect(() => {
     if (current.id !== selectedTab) setSelectedTab(current.id);
@@ -56,14 +70,14 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
 
   return (
     <>
-      <View style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}
+      <Animated.View {...tabSwipe} style={[styles.screen, styles.tabViewport, { paddingTop: top, paddingLeft: left, paddingRight: right }, tabMotion]}
         accessibilityElementsHidden={!!details} importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}>
         <View style={current.id === 'library' ? styles.screen : styles.hidden}>
           <LibraryScreen active={active && current.id === 'library' && !details} reduceMotion={reduceMotion}
             onDetails={(book, group) => {
               Keyboard.dismiss();
               setDetails({ book, group });
-            }} preferences={preferences} listRef={libraryList} />
+            }} preferences={preferences} listRef={libraryList} onSwipeAtEdge={swipeTab} />
         </View>
         {preferences.browse && <View style={current.id === 'browse' ? styles.screen : styles.hidden}>
           <SourcesScreen active={active && current.id === 'browse' && !details} reduceMotion={reduceMotion}
@@ -88,7 +102,7 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
             <View style={styles.chevron} />
           </Pressable>
         </View>}
-      </View>
+      </Animated.View>
       <View accessibilityElementsHidden={!!details} importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}
         style={[styles.navigationInset, { paddingLeft: left, paddingRight: right,
         paddingBottom: Platform.OS === 'ios' ? Math.max(2, bottom - 6) : bottom },
@@ -114,7 +128,8 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
       </View>
       {active && downloadsOpen && !details && <DownloadsScreen reduceMotion={reduceMotion}
         close={() => setDownloadsOpen(false)} onDetails={(novel) => setDetails({ book: onlineBook(novel), fromBrowse: true })} />}
-      {details && <BookDetails active={active} book={details.book} group={details.group} fromBrowse={details.fromBrowse}
+      {details && <BookDetails key={`${details.book.id}:${details.book.online?.kavita?.bookId ?? ''}`}
+        active={active} book={details.book} group={details.group} fromBrowse={details.fromBrowse}
         reduceMotion={reduceMotion} close={() => setDetails(details.parent)}
         onSelectBook={(book, fromSeriesList) => setDetails({
           book, fromBrowse: true, parent: fromSeriesList ? details : details.parent,
@@ -128,6 +143,7 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
 
 const makeStyles = (colors: typeof day) => StyleSheet.create({
   screen: { flex: 1 },
+  tabViewport: { overflow: 'hidden' },
   hidden: { display: 'none' },
   title: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center', padding: layout.gutter,
     minHeight: 56, fontSize: 22, color: colors.ink },

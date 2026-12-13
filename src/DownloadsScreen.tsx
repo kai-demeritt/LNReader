@@ -6,6 +6,7 @@ import { formatBytes } from './downloads';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { ModalHeader } from './ModalHeader';
+import { useNavigationSwipe } from './navigation-motion';
 import { usePalette } from './palette';
 import { downloadedEntries, removeDownloadSelection, savedNovels } from './reader-state';
 import { type Novel } from './sources';
@@ -18,6 +19,7 @@ export function DownloadsScreen({ reduceMotion, close, onDetails }: {
   reduceMotion: boolean; close: () => void; onDetails: (novel: Novel) => void;
 }) {
   const colors = usePalette();
+  const swipe = useNavigationSwipe('horizontal', close);
   const { top, left, right } = useSafeAreaInsets();
   const [entries, setEntries] = useState(downloadedEntries);
   const [expanded, setExpanded] = useState(new Set<string>());
@@ -76,7 +78,7 @@ export function DownloadsScreen({ reduceMotion, close, onDetails }: {
 
   return (
     <EdgeModal onRequestClose={close} animationType={reduceMotion ? 'none' : 'slide'}>
-      <View style={[styles.screen, { backgroundColor: colors.paper, paddingTop: top, paddingLeft: left, paddingRight: right }]}>
+      <View {...swipe} style={[styles.screen, { backgroundColor: colors.paper, paddingTop: top, paddingLeft: left, paddingRight: right }]}>
         <ModalHeader title="Downloads" close={close} />
         <ModalScrollView contentContainerStyle={styles.content}>
           {!entries.length && <Text style={{ color: colors.muted }}>No downloaded chapters.</Text>}

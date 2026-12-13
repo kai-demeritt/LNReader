@@ -1,5 +1,5 @@
 import { type ComponentRef, type Ref, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Animated, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from './BookCover';
@@ -10,6 +10,7 @@ import { isLegacyKavitaSeries } from './kavita';
 import { type Book, allBooks, importBooks, readMetadata, readingPosition } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { ModalHeader } from './ModalHeader';
+import { useNavigationMotion, useNavigationSwipe, type SwipeDirection } from './navigation-motion';
 import { actionText, control, layout } from './ui';
 import {
   type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, lastOpenedBooks, libraryGroups,
@@ -60,8 +61,9 @@ function readSort(libraryId?: number): Sort {
   return sortOptions.find((option) => option.id === saved)?.id ?? 'recently-added';
 }
 
-export function LibraryScreen({ active, onDetails, reduceMotion, preferences, listRef }: {
+export function LibraryScreen({ active, onDetails, reduceMotion, preferences, listRef, onSwipeAtEdge }: {
   active: boolean; onDetails: (book: Book, group?: LibraryGroup) => void; reduceMotion: boolean;
+  onSwipeAtEdge: (direction: SwipeDirection) => void;
   preferences: HomeSettings; listRef: Ref<ComponentRef<typeof ScrollView>>;
 }) {
   const styles = useStyles();
@@ -92,6 +94,7 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const tabs = useRef<ComponentRef<typeof ScrollView>>(null);
+  const tabOffsets = useRef(new Map<number, number>());
   const revealNewTab = useRef(false);
   const revealSavedTab = useRef(true);
 
@@ -169,6 +172,17 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
     setSort(readSort(id));
     setSelectedGroup(id);
   }
+
+  const libraryIndex = Math.max(0, groups.findIndex(({ id }) => id === (selectedGroup ?? allBooksLibraryId)));
+  const libraryMotion = useNavigationMotion(libraryIndex, reduceMotion);
+  const librarySwipe = useNavigationSwipe('horizontal', (direction) => {
+    const next = groups[libraryIndex + direction];
+    if (next) {
+      selectLibrary(next.id === allBooksLibraryId ? undefined : next.id);
+      const x = tabOffsets.current.get(next.id);
+      if (x !== undefined) tabs.current?.scrollTo({ x: Math.max(0, x - 10), animated: !reduceMotion });
+    } else onSwipeAtEdge(direction);
+  }, active && !menu);
 
   const managedIndex = groups.findIndex(({ id }) => id === managedId);
   const managed = groups[managedIndex];
@@ -292,6 +306,7 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
                 onAccessibilityAction={() => manageLibrary(id)}
                 onLongPress={() => manageLibrary(id)}
                 onLayout={({ nativeEvent }) => {
+                  tabOffsets.current.set(id, nativeEvent.layout.x);
                   if (revealSavedTab.current && selected) {
                     revealSavedTab.current = false;
                     tabs.current?.scrollTo({ x: Math.max(0, nativeEvent.layout.x - 10), animated: false });
@@ -308,7 +323,8 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
           </Pressable>
         </ScrollView>
       </View>
-      <ScrollView ref={listRef} style={styles.bookList} contentContainerStyle={styles.library}
+      <Animated.View {...librarySwipe} style={[styles.bookList, libraryMotion]}>
+        <ScrollView key={selectedGroup ?? allBooksLibraryId} ref={listRef} style={styles.bookList} contentContainerStyle={styles.library}
         contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled">
         {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {displayedBooks.length ? <View style={styles.grid}>
@@ -323,7 +339,8 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
             <Text style={styles.importLabel}>{importing ? 'Importing…' : 'Import books'}</Text>
           </Pressable>}
         </View>}
-      </ScrollView>
+        </ScrollView>
+      </Animated.View>
       <EdgeModal visible={menu !== undefined} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setMenu(undefined)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.menuOverlay}>

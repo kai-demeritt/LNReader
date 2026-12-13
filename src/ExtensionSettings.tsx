@@ -6,6 +6,7 @@ import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable } from './FeedbackPressable';
 import { connectKavita, defaultKavitaServer, disconnectKavita } from './kavita';
 import { ModalHeader } from './ModalHeader';
+import { useNavigationSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import { refreshSavedNovel, removeSourceRepository, savedNovel, saveSourceRepository } from './reader-state';
 import { fetchRoyalRoadNovel, royalRoadHome, royalRoadName, saveFollowedRoyalRoad } from './royal-road';
@@ -39,6 +40,8 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
   function goBack() {
     if (!working.current) close();
   }
+
+  const swipe = useNavigationSwipe('horizontal', goBack, !busy);
 
   async function run(label: string, work: () => void | Promise<void>) {
     if (working.current) return;
@@ -84,7 +87,7 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
 
   return (
     <EdgeModal onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'slide'}>
-      <KeyboardAvoidingView style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}
+      <KeyboardAvoidingView {...swipe} style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ModalHeader title={title} close={goBack} disabled={!!busy} />
         <ModalScrollView contentContainerStyle={styles.content}>

@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, BackHandler, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, BackHandler, Easing, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from './BookCover';
@@ -11,6 +11,7 @@ import { Icon } from './Icon';
 import { isLegacyKavitaSeries, kavitaSeriesBooks } from './kavita';
 import { type Book, onlineBook, readingPosition, removeBook } from './library';
 import { ModalHeader } from './ModalHeader';
+import { useNavigationSwipe, type SwipeDirection } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import { openRoyalRoad } from './royal-road';
 import {
@@ -31,7 +32,10 @@ type BookDetailsProps = {
 
 export function BookDetails(props: BookDetailsProps) {
   const activeWork = useRef(false);
+  const closing = useRef(false);
+  const [leaving, setLeaving] = useState(false);
   const opacity = useRef(new Animated.Value(props.reduceMotion ? 1 : 0)).current;
+  const offset = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (props.reduceMotion) {
       opacity.setValue(1);
@@ -42,8 +46,21 @@ export function BookDetails(props: BookDetailsProps) {
     return () => transition.stop();
   }, [opacity, props.reduceMotion]);
 
-  function closeDetails() {
-    if (!activeWork.current) props.close();
+  function closeDetails(direction: SwipeDirection = 1) {
+    if (activeWork.current || closing.current) return;
+    if (props.reduceMotion) {
+      props.close();
+      return;
+    }
+    closing.current = true;
+    setLeaving(true);
+    const options = { duration: 190, easing: Easing.out(Easing.cubic), useNativeDriver: true };
+    Animated.parallel([
+      Animated.timing(offset, { ...options, toValue: -direction * 48 }),
+      Animated.timing(opacity, { ...options, toValue: 0 }),
+    ]).start(({ finished }) => {
+      if (finished) props.close();
+    });
   }
   const onBack = useEffectEvent(closeDetails);
   useEffect(() => {
@@ -54,11 +71,13 @@ export function BookDetails(props: BookDetailsProps) {
     });
     return () => listener.remove();
   }, [props.active]);
+  const swipe = useNavigationSwipe('horizontal', closeDetails, props.active && !leaving);
 
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { opacity }]} pointerEvents={props.active ? 'auto' : 'none'}>
+    <Animated.View {...swipe} style={[StyleSheet.absoluteFill, { opacity, transform: [{ translateX: offset }] }]}
+      pointerEvents={props.active && !leaving ? 'auto' : 'none'}>
       <BookDetailsContent key={`${props.book.id}:${props.book.online?.kavita?.bookId ?? ''}`}
-        {...props} onRequestClose={closeDetails} activeWork={activeWork} />
+        {...props} onRequestClose={() => closeDetails()} activeWork={activeWork} />
     </Animated.View>
   );
 }
@@ -79,6 +98,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
   const [chapterStates, setChapterStates] = useState(() => chapterReadStates(book.id));
   const [chapterMenu, setChapterMenu] = useState<number>();
   const [coverOpen, setCoverOpen] = useState(false);
+  const coverSwipe = useNavigationSwipe('down', () => setCoverOpen(false), active && coverOpen);
   const [fileBytes, setFileBytes] = useState<number>();
   const [localCount, setLocalCount] = useState(0);
   const [loadError, setLoadError] = useState<string>();
@@ -480,7 +500,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
         </Pressable>}
         {active && coverOpen && shown.cover && <EdgeModal animationType={reduceMotion ? 'none' : 'fade'}
           onRequestClose={() => setCoverOpen(false)}>
-          <View style={[styles.screen, { paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}
+          <View {...coverSwipe} style={[styles.screen, { paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}
             onAccessibilityEscape={() => setCoverOpen(false)}>
             <ModalHeader close={() => setCoverOpen(false)} sheet />
             <View style={styles.coverPreview}><BookCover cover={shown.cover} fullscreen /></View>
