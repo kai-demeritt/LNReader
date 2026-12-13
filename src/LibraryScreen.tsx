@@ -89,8 +89,8 @@ function BookDetails({ book, progress, close }: {
   );
 }
 
-export function LibraryScreen({ onOpen, onSettings }: {
-  onOpen: (book: Book) => void; onSettings?: () => void;
+export function LibraryScreen({ active, onOpen, onSettings }: {
+  active: boolean; onOpen: (book: Book) => void; onSettings?: () => void;
 }) {
   const styles = useStyles();
   const [books, setBooks] = useState<Book[]>([]);
@@ -107,12 +107,13 @@ export function LibraryScreen({ onOpen, onSettings }: {
   }
 
   useEffect(() => {
+    if (!active) return;
     try {
       refresh();
     } catch (cause) {
       setError(errorMessage(cause, 'Could not load the library.'));
     }
-  }, []);
+  }, [active]);
 
   useEffect(() => {
     let current = true;

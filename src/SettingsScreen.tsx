@@ -79,14 +79,15 @@ function Typography({ settings, change }: { settings: ReadingSettings; change: C
   );
 }
 
-export function SettingsScreen({ settings, change, close, format, reset }: {
+export function SettingsScreen({ settings, change, close, format, reset, visible, reduceMotion }: {
   settings: ReadingSettings; change: Change; close: () => void; format?: Format; reset?: () => void;
+  visible: boolean; reduceMotion: boolean;
 }) {
   const styles = useStyles();
   const sheet = format !== undefined;
   const title = sheet ? 'Book settings' : 'Reading defaults';
   return (
-    <Modal onRequestClose={close} animationType="slide" transparent={sheet}>
+    <Modal visible={visible} onRequestClose={close} animationType={reduceMotion ? 'none' : 'slide'} transparent={sheet}>
       <View style={sheet ? styles.overlay : styles.screen}>
         {sheet && <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />}
         <SafeAreaView
@@ -110,9 +111,9 @@ export function SettingsScreen({ settings, change, close, format, reset }: {
             {format !== 'pdf' && <>
               <Choices title="EPUB swipe to turn pages" value={settings.swipe} options={swipeOptions}
                 select={(value) => change('swipe', value)} />
-              <Choices title="EPUB tap to turn pages" value={settings.tap} options={tapOptions}
-                select={(value) => change('tap', value)} />
             </>}
+            {settings.layout === 'horizontal' && <Choices title="Tap to go forward" value={settings.tap} options={tapOptions}
+              select={(value) => change('tap', value)} />}
             {reset && <Pressable accessibilityRole="button" onPress={reset} style={styles.reset}>
               <Text style={styles.choiceLabel}>Reset to reading defaults</Text>
             </Pressable>}

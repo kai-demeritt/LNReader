@@ -3,7 +3,7 @@ import { fontFamilies, lineHeights, type ReadingSettings } from './reading-setti
 
 export type Location = { index: number; fraction: number };
 
-export function epubPage(body: string, settings: ReadingSettings, location: Location, isNight: boolean) {
+export function epubPage(body: string, settings: ReadingSettings, location: Location, isNight: boolean, turn = 0) {
   const theme = isNight ? night : day;
   const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, ...location });
   // Book HTML is rebuilt from an allowlist. Only this app-owned script receives the CSP nonce.
@@ -21,6 +21,10 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   .horizontal { overflow: hidden; }
   .horizontal main { box-sizing: border-box; height: 100vh; padding: 16px 22px; column-width: calc(100vw - 44px); column-gap: 44px; column-fill: auto; }
   .horizontal img { max-height: calc(100vh - 70px); object-fit: contain; }
+  @keyframes page-arrive { from { opacity: 0.75; translate: ${turn * 26}px 0; } }
+  @media (prefers-reduced-motion: no-preference) {
+    ${turn ? '.horizontal body { animation: page-arrive 180ms ease-out; }' : ''}
+  }
   :is(h1, h2, h3, h4) { line-height: 1.2; break-after: avoid; }
   img { display: block; max-width: 100%; height: auto; margin: 18px auto; }
   pre { white-space: pre-wrap; }
@@ -55,20 +59,32 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
     scrollToOffset(target, smooth);
   };
 
+  let turnTarget = null;
+  let turnTime = 0;
   window.lnTurn = (delta) => {
     const current = clamp(offset(), 0, limit());
     if (horizontal && ((delta === 1 && limit() - current < 2) || (delta === -1 && current < 2))) {
       send({ type: 'turn', delta });
       return;
     }
-    const target = horizontal ? (Math.round(current / innerWidth) + delta) * innerWidth
+    const base = Date.now() - turnTime < 380 && turnTarget !== null ? turnTarget : current;
+    const target = horizontal ? (Math.round(base / innerWidth) + delta) * innerWidth
       : current + delta * innerHeight * 0.88;
-    scrollToOffset(target, true);
+    turnTarget = clamp(target, 0, limit());
+    turnTime = Date.now();
+    scrollToOffset(turnTarget, true);
   };
 
   window.addEventListener('load', () => {
     window.lnJump(prefs.index, prefs.fraction, false);
     requestAnimationFrame(() => { ready = true; send({ type: 'ready' }); });
+  });
+  let viewport = { width: innerWidth, height: innerHeight };
+  window.addEventListener('resize', () => {
+    if (!horizontal || (viewport.width === innerWidth && viewport.height === innerHeight)) return;
+    viewport = { width: innerWidth, height: innerHeight };
+    const fraction = last.fraction;
+    requestAnimationFrame(() => window.lnJump(prefs.index, fraction, false));
   });
 
   window.addEventListener('scroll', () => {
@@ -101,15 +117,17 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   document.addEventListener('touchend', (event) => {
     const initial = start;
     start = null;
-    if (!initial || !event.changedTouches.length || window.getSelection()?.isCollapsed === false) return;
+    if (!ready || !initial || !event.changedTouches.length || window.getSelection()?.isCollapsed === false) return;
     const touch = event.changedTouches[0];
     const dx = touch.clientX - initial.x;
     const dy = touch.clientY - initial.y;
     if (prefs.swipe !== 'off' && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.6) {
       window.lnTurn((dx < 0 ? 'left' : 'right') === prefs.swipe ? 1 : -1);
-    } else if (prefs.tap !== 'off' && Math.abs(dx) < 10 && Math.abs(dy) < 10 && Date.now() - initial.time < 250) {
-      const edge = touch.clientX < innerWidth * 0.22 ? 'left' : touch.clientX > innerWidth * 0.78 ? 'right' : null;
-      if (edge) window.lnTurn(edge === prefs.tap ? 1 : -1);
+    } else if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && Date.now() - initial.time < 250) {
+      const edge = touch.clientX < innerWidth * 0.28 ? 'left' : touch.clientX > innerWidth * 0.72 ? 'right' : null;
+      if (!edge) send({ type: 'toggle-chrome' });
+      else if (!horizontal) window.lnTurn(1);
+      else if (prefs.tap !== 'off') window.lnTurn(edge === prefs.tap ? 1 : -1);
     }
   }, { passive: true });
 </script></body></html>`;

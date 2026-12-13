@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Pressable, StatusBar, StyleSheet, Text, useColorScheme, View } from 'react-native';
-import Pdf from 'react-native-pdf';
+import { AccessibilityInfo, ActivityIndicator, Animated, AppState, BackHandler, Easing, LayoutAnimation, PixelRatio, Platform, Pressable, StatusBar, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import Pdf, { type PdfRef } from 'react-native-pdf';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
@@ -53,7 +53,11 @@ function ReaderProgress({ label, previous, next, horizontal, first, last }: {
   );
 }
 
-function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: ReadingSettings }) {
+type ReaderControls = { controlsVisible: boolean; toggleControls: () => void; reduceMotion: boolean };
+
+function EpubReader({ epub, id, settings, controlsVisible, toggleControls }: {
+  epub: Epub; id: string; settings: ReadingSettings;
+} & ReaderControls) {
   const styles = useStyles();
   const [saved] = useState(() => progressFor(id));
   const [index, setIndex] = useState(() => Math.min(epub.count - 1, Math.max(0, (saved?.position ?? 1) - 1)));
@@ -61,6 +65,7 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const web = useRef<WebView<unknown>>(null);
   const ready = useRef(false);
+  const chapterTurn = useRef(0);
   const theme = usePalette();
   const horizontal = settings.layout === 'horizontal';
   const sourceIndex = horizontal ? index : -1;
@@ -88,7 +93,7 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
     } else {
       const next = location.current.index + delta;
       if (next >= 0 && next < epub.count) {
-        web.current?.injectJavaScript(`window.lnJump(${next}, 0, false); true;`);
+        web.current?.injectJavaScript(`window.lnJump(${next}, 0, true); true;`);
       }
     }
   }
@@ -102,9 +107,11 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
     }
     if (event?.type === 'ready') ready.current = true;
     if (!ready.current || (horizontal && location.current.index !== index)) return;
+    if (event?.type === 'toggle-chrome') toggleControls();
     if (event?.type === 'turn' && horizontal && (event.delta === -1 || event.delta === 1)) {
       const next = index + event.delta;
       if (next >= 0 && next < epub.count) {
+        chapterTurn.current = event.delta * (settings.swipe === 'right' ? -1 : 1);
         location.current = { index: next, fraction: event.delta === -1 ? 1 : 0 };
         flush();
         setIndex(next);
@@ -136,7 +143,7 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
     }
   }, [epub, sourceIndex]);
   const source = useMemo(() => contents.body === undefined ? undefined
-    : { html: epubPage(contents.body, settings, location.current, theme.night) }, [contents, settings, theme.night]);
+    : { html: epubPage(contents.body, settings, location.current, theme.night, chapterTurn.current) }, [contents, settings, theme.night]);
 
   return (
     <>
@@ -151,52 +158,90 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
           originWhitelist={['about:blank']}
           onShouldStartLoadWithRequest={({ url }) => url === 'about:blank'}
           onLoadStart={() => { ready.current = false; }}
+          onLoadEnd={() => { chapterTurn.current = 0; }}
           onMessage={({ nativeEvent }) => receive(nativeEvent.data)}
           style={[styles.web, { backgroundColor: theme.paper }]}
         />
       ) : <Text accessibilityRole="alert" style={styles.readerError}>{contents.error}</Text>}
-      <ReaderProgress label={`${index + 1} of ${epub.count}`} previous={() => move(-1)} next={() => move(1)}
-        horizontal={horizontal} first={!horizontal && index === 0} last={!horizontal && index + 1 === epub.count} />
+      {controlsVisible && <ReaderProgress label={`${index + 1} of ${epub.count}`} previous={() => move(-1)} next={() => move(1)}
+        horizontal={horizontal} first={!horizontal && index === 0} last={!horizontal && index + 1 === epub.count} />}
     </>
   );
 }
 
-function PdfReader({ uri, id, settings }: { uri: string; id: string; settings: ReadingSettings }) {
+function PdfReader({ uri, id, settings, controlsVisible, toggleControls, reduceMotion }: {
+  uri: string; id: string; settings: ReadingSettings;
+} & ReaderControls) {
   const styles = useStyles();
   const horizontal = settings.layout === 'horizontal';
   const [initialPage] = useState(() => progressFor(id)?.position ?? 1);
   const [position, setPosition] = useState<{ page: number; total: number }>();
   const [error, setError] = useState<string>();
+  const pdf = useRef<PdfRef>(null);
+  const width = useRef(0);
+  const shift = useRef(new Animated.Value(0)).current;
+
+  function move(delta: -1 | 1) {
+    if (!position || !pdf.current) return;
+    const target = position.page + delta;
+    if (target < 1 || target > position.total) return;
+    pdf.current.setPage(target);
+    if (horizontal && !reduceMotion) {
+      shift.setValue(delta * (settings.swipe === 'right' ? -18 : 18));
+      Animated.timing(shift, { toValue: 0, duration: 160, useNativeDriver: true }).start();
+    }
+  }
+
   if (error) return <Text accessibilityRole="alert" style={styles.readerError}>{error}</Text>;
   return (
     <View style={styles.web}>
-      <Pdf
-        source={{ uri }}
-        page={initialPage}
-        horizontal={horizontal}
-        enablePaging={horizontal}
-        enableRTL={horizontal && settings.swipe === 'right'}
-        onLoadComplete={(total) => setPosition((current) => current ?? { page: Math.min(initialPage, total), total })}
-        onPageChanged={(page, total) => {
-          if (page < 1 || page > total) return;
-          setPosition({ page, total });
-          saveProgress(id, { position: page, total, fraction: 0 });
-        }}
-        onError={(cause) => setError(message(cause, 'Could not render this PDF.'))}
-        onPressLink={() => {}}
-        style={styles.pdf}
-      />
-      <ReaderProgress label={position ? `Page ${position.page} of ${position.total}` : undefined} />
+      <Animated.View style={[styles.web, styles.pdfFrame, { transform: [{ translateX: shift }] }]}
+        onLayout={(event) => { width.current = event.nativeEvent.layout.width; }}>
+        <Pdf
+          ref={pdf}
+          source={{ uri }}
+          page={initialPage}
+          horizontal={horizontal}
+          enablePaging={horizontal}
+          enableRTL={horizontal && settings.swipe === 'right'}
+          onLoadComplete={(total) => setPosition((current) => current ?? { page: Math.min(initialPage, total), total })}
+          onPageChanged={(page, total) => {
+            if (page < 1 || page > total) return;
+            setPosition({ page, total });
+            saveProgress(id, { position: page, total, fraction: 0 });
+          }}
+          onError={(cause) => setError(message(cause, 'Could not render this PDF.'))}
+          onPressLink={() => {}}
+          onPageSingleTap={(_page, x) => {
+            if (!width.current) return;
+            const fraction = x / (Platform.OS === 'android' ? PixelRatio.get() : 1) / width.current;
+            const edge = fraction < 0.28 ? 'left' : fraction > 0.72 ? 'right' : null;
+            if (!edge) toggleControls();
+            else if (!horizontal) move(1);
+            else if (settings.tap !== 'off') move(edge === settings.tap ? 1 : -1);
+          }}
+          style={styles.pdf}
+        />
+      </Animated.View>
+      {controlsVisible && <ReaderProgress label={position ? `Page ${position.page} of ${position.total}` : undefined}
+        previous={position ? () => move(-1) : undefined} next={position ? () => move(1) : undefined}
+        horizontal={horizontal} first={position?.page === 1} last={position?.page === position?.total} />}
     </View>
   );
 }
 
-function Reader({ book, close, settings, onSettings }: {
-  book: Book; close: () => void; settings: ReadingSettings; onSettings: () => void;
+function Reader({ book, close, settings, onSettings, reduceMotion }: {
+  book: Book; close: () => void; settings: ReadingSettings; onSettings: () => void; reduceMotion: boolean;
 }) {
   const styles = useStyles();
   const [publication, setPublication] = useState<Publication>();
   const [error, setError] = useState<string>();
+  const [controlsVisible, setControlsVisible] = useState(true);
+  function toggleControls() {
+    if (!reduceMotion) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setControlsVisible((visible) => !visible);
+  }
+  const controls = { controlsVisible, toggleControls, reduceMotion };
   useEffect(() => {
     let current = true;
     async function load() {
@@ -218,8 +263,8 @@ function Reader({ book, close, settings, onSettings }: {
 
   const title = publication?.format === 'epub' ? publication.epub.title || book.title : book.title;
   return (
-    <View style={styles.web}>
-      <CenteredBar
+    <View style={styles.web} onAccessibilityEscape={controlsVisible ? close : toggleControls}>
+      {controlsVisible && <CenteredBar
         style={styles.toolbar}
         leading={
           <Pressable accessibilityRole="button" accessibilityLabel="Back to library" onPress={close} style={styles.back}>
@@ -233,11 +278,11 @@ function Reader({ book, close, settings, onSettings }: {
         }
       >
         <Text accessibilityRole="header" numberOfLines={1} style={styles.readerTitle}>{title}</Text>
-      </CenteredBar>
+      </CenteredBar>}
       {error ? <Text accessibilityRole="alert" style={styles.readerError}>{error}</Text>
         : !publication ? <ActivityIndicator style={styles.loading} accessibilityLabel="Opening book" />
-        : publication.format === 'epub' ? <EpubReader epub={publication.epub} id={book.id} settings={settings} />
-        : <PdfReader key={`${settings.layout}:${settings.swipe}`} uri={publication.uri} id={book.id} settings={settings} />}
+        : publication.format === 'epub' ? <EpubReader epub={publication.epub} id={book.id} settings={settings} {...controls} />
+        : <PdfReader key={`${settings.layout}:${settings.swipe}`} uri={publication.uri} id={book.id} settings={settings} {...controls} />}
     </View>
   );
 }
@@ -246,10 +291,40 @@ function AppContent() {
   const [session, setSession] = useState<{ book: Book; settings: ReadingSettings }>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [defaults, setDefaults] = useState(readingSettings);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const readerTransition = useRef(new Animated.Value(0)).current;
+  const closingReader = useRef(false);
   const book = session?.book;
   const settings = session?.settings ?? defaults;
   const insets = useSafeAreaInsets();
   const readerSideInset = Math.max(insets.left, insets.right);
+
+  useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => { if (mounted) setReduceMotion(enabled); });
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => { mounted = false; subscription.remove(); };
+  }, []);
+
+  function animateReader(toValue: number, complete?: () => void) {
+    Animated.timing(readerTransition, { toValue, duration: reduceMotion ? 0 : 220,
+      easing: Easing.out(Easing.cubic), useNativeDriver: true })
+      .start(({ finished }) => { if (finished) complete?.(); });
+  }
+
+  function openBook(selected: Book) {
+    readerTransition.setValue(reduceMotion ? 1 : 0);
+    setSession({ book: selected, settings: readingSettingsFor(selected.id, defaults) });
+  }
+
+  function closeBook() {
+    if (closingReader.current) return;
+    closingReader.current = true;
+    animateReader(0, () => {
+      setSession(undefined);
+      closingReader.current = false;
+    });
+  }
 
   function changeSetting<K extends keyof ReadingSettings>(key: K, value: ReadingSettings[K]) {
     const next = { ...settings, [key]: value };
@@ -263,8 +338,9 @@ function AppContent() {
   }
   useEffect(() => {
     if (!book) return;
+    animateReader(1);
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      setSession(undefined);
+      closeBook();
       return true;
     });
     return () => listener.remove();
@@ -276,20 +352,22 @@ function AppContent() {
   return (
     <PaletteContext.Provider value={palette}>
       <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
-      <SafeAreaView
-        edges={book ? ['top', 'bottom'] : undefined}
-        style={[styles.screen, book && { paddingHorizontal: readerSideInset }]}
-      >
-        {book
-          ? <Reader key={book.id} book={book} close={() => setSession(undefined)} settings={settings} onSettings={() => setSettingsOpen(true)} />
-          : <LibraryScreen onOpen={(selected) => setSession({ book: selected, settings: readingSettingsFor(selected.id, defaults) })}
-            onSettings={() => setSettingsOpen(true)} />}
-        {settingsOpen && <SettingsScreen format={book?.format} settings={settings} change={changeSetting}
-          reset={session ? () => {
-            saveBookSettings(session.book.id, defaults);
-            setSession({ book: session.book, settings: defaults });
-          } : undefined} close={() => setSettingsOpen(false)} />}
+      <SafeAreaView style={styles.screen} accessibilityElementsHidden={!!book}
+        importantForAccessibility={book ? 'no-hide-descendants' : 'auto'}>
+        <LibraryScreen active={!book} onOpen={openBook} onSettings={() => setSettingsOpen(true)} />
       </SafeAreaView>
+      {book && <Animated.View style={[StyleSheet.absoluteFill, { opacity: readerTransition,
+        transform: [{ translateX: readerTransition.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }]}>
+        <SafeAreaView edges={['top', 'bottom']} style={[styles.screen, { paddingHorizontal: readerSideInset }]}>
+          <Reader key={book.id} book={book} close={closeBook} settings={settings}
+            reduceMotion={reduceMotion} onSettings={() => setSettingsOpen(true)} />
+        </SafeAreaView>
+      </Animated.View>}
+      <SettingsScreen visible={settingsOpen} reduceMotion={reduceMotion} format={book?.format} settings={settings} change={changeSetting}
+        reset={session ? () => {
+          saveBookSettings(session.book.id, defaults);
+          setSession({ book: session.book, settings: defaults });
+        } : undefined} close={() => setSettingsOpen(false)} />
     </PaletteContext.Provider>
   );
 }
@@ -313,6 +391,7 @@ const makeStyles = ({ paper, ink, green, border, error, readerFooter, pdfBackgro
   readerTitle: { width: '100%', textAlign: 'center', fontSize: 16, color: ink, fontWeight: '600' },
   web: { flex: 1, backgroundColor: paper },
   pdf: { flex: 1, width: '100%', backgroundColor: pdfBackground },
+  pdfFrame: { overflow: 'hidden' },
   readerError: { flex: 1, color: error, padding: 22 },
   loading: { flex: 1 },
   controls: { minHeight: 54, paddingHorizontal: 14, borderTopWidth: StyleSheet.hairlineWidth,
