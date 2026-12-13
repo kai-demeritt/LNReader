@@ -82,11 +82,13 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   let boundaryTime = -Infinity;
   let pageAnimation;
   window.lnTurn = (delta) => {
-    const base = Date.now() - turnTime < 380 ? turnTarget : offset();
+    const time = Date.now();
+    const elapsed = time - turnTime;
+    const base = elapsed < 380 ? turnTarget : offset();
     const end = limit();
     if (delta > 0 ? end - base <= 1 : base <= 1) {
-      if ((prefs.online || delta > 0) && Date.now() - boundaryTime >= 350) {
-        boundaryTime = Date.now();
+      if ((prefs.online || delta > 0) && time - boundaryTime >= 350) {
+        boundaryTime = time;
         send({ type: 'chapter-boundary', delta });
       }
       return;
@@ -94,11 +96,13 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
     const distance = step();
     const target = horizontal ? (Math.round(base / distance) + delta) * distance : base + delta * distance;
     turnTarget = clamp(target, 0, end);
-    turnTime = Date.now();
+    turnTime = time;
     scrollToOffset(turnTarget, !horizontal);
-    if (horizontal && !prefs.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (horizontal) {
       pageAnimation?.cancel();
-      pageAnimation = main.animate([{ opacity: 0.84 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' });
+      if (elapsed >= 180 && !prefs.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        pageAnimation = main.animate([{ opacity: 0.84 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' });
+      }
     }
   };
 
