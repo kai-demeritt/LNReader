@@ -1,7 +1,8 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CenteredBar } from './CenteredBar';
+import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { type Format } from './library';
 import { day, night, usePalette } from './palette';
 import { type ReadingSettings, textSize } from './reading-settings';
@@ -86,13 +87,14 @@ export function SettingsScreen({ settings, change, close, format, reset, visible
   const styles = useStyles();
   const sheet = format !== undefined;
   const title = sheet ? 'Book settings' : 'Reading defaults';
+  const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} onRequestClose={close} animationType={reduceMotion ? 'none' : 'slide'} transparent={sheet}>
+    <Modal visible={visible} onRequestClose={close} animationType={reduceMotion ? 'none' : 'slide'} transparent={sheet}
+      statusBarTranslucent navigationBarTranslucent>
       <View style={sheet ? styles.overlay : styles.screen}>
         {sheet && <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />}
-        <SafeAreaView
-          edges={sheet ? ['bottom'] : ['top', 'bottom']}
-          style={sheet ? styles.sheet : styles.screen}
+        <View
+          style={sheet ? styles.sheet : [styles.screen, { paddingTop: insets.top }]}
           accessibilityViewIsModal
         >
           <CenteredBar style={styles.header} sideWidth={64} trailing={
@@ -102,7 +104,8 @@ export function SettingsScreen({ settings, change, close, format, reset, visible
           }>
             <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
           </CenteredBar>
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false}
+            contentContainerStyle={[styles.content, { paddingBottom: 18 + insets.bottom }]}>
             <Text style={styles.scope}>{sheet ? 'Applies to this book' : 'Applies to books you open for the first time'}</Text>
             {format !== 'pdf' && <Typography settings={settings} change={change} />}
             <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
@@ -118,7 +121,7 @@ export function SettingsScreen({ settings, change, close, format, reset, visible
               <Text style={styles.choiceLabel}>Reset to reading defaults</Text>
             </Pressable>}
           </ScrollView>
-        </SafeAreaView>
+        </View>
       </View>
     </Modal>
   );
@@ -135,7 +138,7 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
     width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 12, paddingBottom: 10,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
   },
-  content: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 8, paddingBottom: 18 },
+  content: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 8 },
   scope: { color: colors.muted, fontSize: 14, textAlign: 'center', marginTop: 8 },
   reset: { alignSelf: 'center', justifyContent: 'center', minHeight: 44, marginTop: 10, paddingHorizontal: 12 },
   close: {

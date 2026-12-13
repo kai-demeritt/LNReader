@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { type Book, importBooks, localBooks, readMetadata, samples } from './library';
+import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import {
   type BookMetadata, type LibraryGroup, type Progress, createLibrary, lastOpenedBooks, libraryGroups,
   libraryMemberships, progressFor, saveSetting, setBookLibrary, setting,
