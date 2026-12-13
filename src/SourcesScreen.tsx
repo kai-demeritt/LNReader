@@ -7,10 +7,12 @@ import { Icon } from './Icon';
 import { configuredKavitaServer, kavitaSource } from './kavita';
 import { day, ePaper, night, usePalette } from './palette';
 import { sourceRepositories } from './reader-state';
+import { followedRoyalRoad, royalRoadName } from './royal-road';
 import { catalogSource, gutenbergSource, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
 
 const kavitaFilter = 'kavita';
+const royalRoadFilter = 'royal-road';
 const browseTabs = ['Sources', 'Extensions', 'Migrate'] as const;
 type BrowseTab = (typeof browseTabs)[number];
 
@@ -20,6 +22,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   const colors = usePalette();
   const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const [repositories, setRepositories] = useState(sourceRepositories);
+  const [royalRoad, setRoyalRoad] = useState(followedRoyalRoad);
   const [kavitaServer, setKavitaServer] = useState<string>();
   const [extension, setExtension] = useState<Extension>();
   const [catalogError, setCatalogError] = useState<string>();
@@ -43,14 +46,16 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     const controller = new AbortController();
     const selected = repositories.find((entry) => entry.url === sourceUrl);
     const sources = selected ? [catalogSource(selected)]
-      : sourceUrl === 'gutenberg' ? [gutenbergSource] : sourceUrl === kavitaFilter ? []
+      : sourceUrl === 'gutenberg' ? [gutenbergSource] : sourceUrl === kavitaFilter || sourceUrl === royalRoadFilter ? []
         : [gutenbergSource, ...repositories.map(catalogSource)];
+    const followed = !sourceUrl || sourceUrl === royalRoadFilter
+      ? royalRoad.filter(({ title }) => title.toLowerCase().includes(query.trim().toLowerCase())) : [];
     if (sourceUrl === kavitaFilter) {
       setResults([]);
       setLoadingCatalog(true);
     } else setLoadingCatalog(false);
     void Promise.all(sources.map((source) => source.search(query))).then((books) => {
-      if (!controller.signal.aborted && sourceUrl !== kavitaFilter) setResults(books.flat());
+      if (!controller.signal.aborted && sourceUrl !== kavitaFilter) setResults([...books.flat(), ...followed]);
     });
     const timer = kavitaServer && sourceUrl === kavitaFilter ? setTimeout(() => {
         void kavitaSource(kavitaServer, controller.signal).search(query).then((books) => {
@@ -62,7 +67,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
         });
     }, 300) : undefined;
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [active, kavitaServer, query, repositories, section, sourceUrl]);
+  }, [active, kavitaServer, query, repositories, royalRoad, section, sourceUrl]);
 
   useEffect(() => {
     if (!active || extension) return;
@@ -124,6 +129,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
         contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {section === 'Extensions' ? <>
           {extensionRow('Kavita', kavitaServer ?? 'Connect to a Kavita library', { kind: 'kavita' })}
+          {extensionRow(royalRoadName, 'Follow fiction with RSS', { kind: 'royal-road' })}
           {repositories.map((repository) => <View key={repository.url}>
             {extensionRow(repository.name, repository.url, { kind: 'repository', repository })}
           </View>)}
@@ -136,10 +142,13 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
             {sourceFilter('All sources')}
             {sourceFilter('Project Gutenberg', 'gutenberg')}
             {kavitaServer && sourceFilter('Kavita', kavitaFilter)}
+            {sourceFilter(royalRoadName, royalRoadFilter)}
             {repositories.map((repository) => sourceFilter(repository.name, repository.url))}
           </ScrollView>
           <View style={styles.actions}>
-            {button('Source repositories', () => setSection('Extensions'))}
+            {sourceUrl === royalRoadFilter
+              ? button('Manage Royal Road feeds', () => setExtension({ kind: 'royal-road' }))
+              : button('Source repositories', () => setSection('Extensions'))}
           </View>
           {results.map((item) => (
             <FeedbackPressable key={item.id} accessibilityRole="button" accessibilityLabel={`Browse ${item.title}`}
@@ -148,12 +157,20 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
               <Text style={styles.secondary}>{[item.author, item.source].filter(Boolean).join(' · ')}</Text>
             </FeedbackPressable>
           ))}
-          {loadingCatalog && <ActivityIndicator accessibilityLabel="Searching Kavita" color={colors.accent} />}
+          {loadingCatalog && (reduceMotion ? <Text style={styles.secondary}>Searching Kavita…</Text>
+            : <ActivityIndicator accessibilityLabel="Searching Kavita" color={colors.accent} />)}
           {catalogError && <Text accessibilityRole="alert" style={styles.error}>{catalogError}</Text>}
           {!loadingCatalog && !catalogError && !results.length && <Text style={styles.secondary}>No matches.</Text>}
         </>}
       </ScrollView>}
       {extension && <ExtensionSettings extension={extension} server={kavitaServer} reduceMotion={reduceMotion}
+        royalRoad={royalRoad} onRoyalRoadChanged={setRoyalRoad}
+        onRoyalRoadBrowse={() => {
+          setExtension(undefined);
+          setSection('Sources');
+          setSourceUrl(royalRoadFilter);
+          setQuery('');
+        }}
         close={() => setExtension(undefined)}
         onKavitaConnected={(server) => {
           setKavitaServer(server);

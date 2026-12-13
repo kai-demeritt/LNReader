@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "royal-road",
+  "name": "Royal Road",
+  "kind": "rss-links",
+  "origin": "https://www.royalroad.com",
+  "home": "/home",
+  "feedPath": "/fiction/syndication/",
+  "fictionPath": "/fiction/",
+  "chapterPath": "/fiction/chapter/"
+}

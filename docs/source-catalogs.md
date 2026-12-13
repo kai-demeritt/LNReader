@@ -40,3 +40,11 @@ Open **Browse → Extensions** and tap **Kavita** to enter the server address an
 This source supports EPUB series and local reading progress. Standalone EPUBs use their internal chapter order. Open a series with multiple EPUBs to choose an individual book. Each book has its own chapters, downloads, and reading progress. If an earlier version saved an entire volume, that offline copy is still available from the series list. Downloaded entries stay available offline after disconnecting the server. Other Kavita media formats and server-side progress sync are outside this integration.
 
 Use an HTTPS server URL. This build also permits HTTP for `kavita.example.org`, the configured Tailscale server.
+
+## Royal Road RSS
+
+In **Browse → Extensions → Royal Road**, follow a fiction using its URL or numeric ID. Refresh its feed from the same screen to add new entries. The feed provides recent chapters, and previously seen entries stay in your followed list. Chapter links open on the publisher’s website.
+
+The vendored [source definition](../assets/sources/royal-road.json) comes from [LNReader Sources](https://github.com/kai-demeritt/LNReader-sources/tree/7d71cf4). It describes the publisher’s RSS and chapter URLs. The app ships the code that reads the feed.
+
+The community Android LNReader app’s source format installs JavaScript plugins that rely on its fetch and parsing APIs. This app’s iOS distribution uses bundled adapters and data-only catalogs because Apple restricts downloading code that changes app behavior. Royal Road’s terms restrict automated access to site pages. This adapter uses the published syndication feed and opens the official chapter page. [Upstream extension format](https://github.com/LNReader/lnreader-plugins/blob/master/docs/docs.md) · [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#software-requirements) · [Royal Road Terms of Service](https://www.royalroad.com/tos)
