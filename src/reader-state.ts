@@ -115,7 +115,7 @@ export function chapterReadStates(bookId: string) {
   ).map(({ chapter_id, is_read }) => [chapter_id, is_read === 1]));
 }
 
-export function setChaptersRead(bookId: string, chapterIds: readonly string[], read: boolean) {
+export function setChaptersRead(bookId: string, chapterIds: readonly string[], read: boolean, restartPosition?: number) {
   if (!chapterIds.length) return;
   const connection = db();
   connection.withTransactionSync(() => {
@@ -125,6 +125,9 @@ export function setChaptersRead(bookId: string, chapterIds: readonly string[], r
          ON CONFLICT(book_id, chapter_id) DO UPDATE SET is_read = excluded.is_read`,
         bookId, id, Number(read),
       );
+    }
+    if (!read && restartPosition !== undefined) {
+      connection.runSync('UPDATE progress SET fraction = 0 WHERE id = ? AND position = ?', bookId, restartPosition);
     }
   });
 }

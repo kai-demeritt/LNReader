@@ -14,7 +14,7 @@ import { ModalHeader } from './ModalHeader';
 import { day, night, usePalette } from './palette';
 import {
   allBooksLibraryId, chapterReadStates, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor,
-  refreshSavedNovel, removeDownloadedChapters, saveDownloadedChapter, savedNovel, saveNovel, saveProgress, setBookLibrary,
+  refreshSavedNovel, removeDownloadedChapters, saveDownloadedChapter, savedNovel, saveNovel, setBookLibrary,
   setChaptersRead, type LibraryGroup,
 } from './reader-state';
 import { fetchNovelChapter, resolveNovel, type Chapter, type Novel } from './sources';
@@ -79,8 +79,10 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
     id: String(index), title: `Chapter ${index + 1}`,
   }));
   const savedIndex = Math.max(0, Math.min(chapters.length - 1, (progress?.position ?? 1) - 1));
-  const firstUnread = chapters.findIndex(({ id }) => chapterStates.get(id) !== true);
-  const resumeIndex = chapterStates.size && firstUnread !== -1 ? firstUnread : savedIndex;
+  // Existing progress may predate chapter tracking. Revisit an earlier chapter only if it was marked unread.
+  const reopenedIndex = chapters.findIndex(({ id }, index) => index < savedIndex && chapterStates.get(id) === false);
+  const nextUnread = chapters.findIndex(({ id }, index) => index >= savedIndex && chapterStates.get(id) !== true);
+  const resumeIndex = reopenedIndex !== -1 ? reopenedIndex : nextUnread !== -1 ? nextUnread : savedIndex;
   const hasUpcoming = novel?.chapters.some(({ id }, index) => index >= resumeIndex && !available.has(id));
   const removalLabel = group ? 'Remove from library' : book.imported || book.online ? 'Delete book' : 'Remove sample';
   const canRemove = group
@@ -166,10 +168,8 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
 
   function markChapters(indexes: number[], isRead: boolean) {
     try {
-      setChaptersRead(book.id, indexes.map((index) => chapters[index].id), isRead);
-      if (!isRead && progress && indexes.includes(progress.position - 1)) {
-        saveProgress(book.id, { ...progress, fraction: 0 });
-      }
+      const restartPosition = progress && indexes.includes(progress.position - 1) ? progress.position : undefined;
+      setChaptersRead(book.id, indexes.map((index) => chapters[index].id), isRead, restartPosition);
       setChapterStates(chapterReadStates(book.id));
       setError(undefined);
       setChapterMenu(undefined);
