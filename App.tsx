@@ -286,7 +286,7 @@ function OnlineReader({ novel, settings, setControlsVisible, ...controls }: Onli
         const body = await readOnlineChapter(novel, chapter, controller.signal);
         if (controller.signal.aborted) return;
         turning.current = false;
-        recordBookOpened(novel.id);
+        recordBookOpened(novel.id, novel);
         setResult({ epub: { count: 1, chapterBody: () => body } });
       } catch (cause) {
         if (controller.signal.aborted) return;
@@ -357,7 +357,7 @@ function ContinuousChapterRun({ novel, location, previous, settings, setControls
       try {
         const body = await readOnlineChapter(novel, chapter, controller.signal);
         if (controller.signal.aborted) return;
-        if (next === location.index) recordBookOpened(novel.id);
+        if (next === location.index) recordBookOpened(novel.id, novel);
         setBodies((current) => [...current, body]);
       } catch (cause) {
         if (controller.signal.aborted) return;
@@ -537,7 +537,7 @@ function Reader({ book, close, backLabel, settings, onSettings, reduceMotion }: 
 function AppContent() {
   const [defaults, setDefaults] = useState(readingSettings);
   const [preferences, setPreferences] = useState(homeSettings);
-  const [session, setSession] = useState<{ book: Book; settings: ReadingSettings; fromDetails?: boolean } | undefined>(() => {
+  const [session, setSession] = useState<{ book: Book; settings: ReadingSettings; backLabel?: string } | undefined>(() => {
     const id = setting('last-open-book');
     if (!id) return;
     try {
@@ -570,14 +570,14 @@ function AppContent() {
       .start(({ finished }) => { if (finished) complete?.(); });
   }
 
-  function openBook(selected: Book, chapter?: ChapterPosition) {
+  function openBook(selected: Book, chapter?: ChapterPosition, backLabel = 'Back to book details') {
     if (chapter && progressFor(selected.id)?.position !== chapter.index + 1) {
       saveProgress(selected.id, { position: chapter.index + 1, total: chapter.total, fraction: 0 });
     }
     const preferences = readingSettingsFor(selected.id, defaults);
     saveSetting('last-open-book', selected.id);
     readerTransition.setValue(reduceMotion ? 1 : 0);
-    setSession({ book: selected, settings: preferences, fromDetails: true });
+    setSession({ book: selected, settings: preferences, backLabel });
   }
 
   function closeBook() {
@@ -624,13 +624,14 @@ function AppContent() {
       <SafeAreaView edges={['top']} style={styles.screen} accessibilityElementsHidden={!!book}
         importantForAccessibility={book ? 'no-hide-descendants' : 'auto'}>
         <HomeScreen active={!book && !settingsOpen} reduceMotion={reduceMotion} onOpen={openBook}
+          onResume={(entry) => openBook(entry, undefined, 'Back to history')}
           preferences={preferences} onSettings={() => setSettingsOpen(true)} />
       </SafeAreaView>
       {book && <Animated.View style={[StyleSheet.absoluteFill, { opacity: readerTransition,
         transform: [{ translateX: readerTransition.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }]}>
         <View style={[styles.screen, { paddingHorizontal: readerSideInset }]}>
           <Reader key={book.id} book={book} close={closeBook} settings={settings}
-            backLabel={session?.fromDetails ? 'Back to book details' : 'Back to library'}
+            backLabel={session?.backLabel ?? 'Back to library'}
             reduceMotion={reduceMotion} onSettings={() => setSettingsOpen(true)} />
         </View>
       </Animated.View>}

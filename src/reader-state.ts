@@ -76,6 +76,14 @@ function db() {
       COMMIT;
     `);
   }
+  if (version < 4) {
+    connection.execSync(`
+      BEGIN;
+      ALTER TABLE book_activity ADD COLUMN novel TEXT;
+      PRAGMA user_version = 4;
+      COMMIT;
+    `);
+  }
   database = connection;
   return connection;
 }
@@ -232,11 +240,23 @@ export function removeBookData(id: string, deleteFile?: () => void) {
   });
 }
 
-export function recordBookOpened(id: string) {
+export function recordBookOpened(id: string, novel?: Novel) {
   db().runSync(
-    'INSERT INTO book_activity (id, opened_at) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET opened_at = excluded.opened_at',
-    id, Date.now(),
+    `INSERT INTO book_activity (id, opened_at, novel) VALUES (?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET opened_at = excluded.opened_at, novel = COALESCE(excluded.novel, book_activity.novel)`,
+    id, Date.now(), novel ? JSON.stringify(novel) : null,
   );
+}
+
+export function readingHistory() {
+  return db().getAllSync<{ id: string; opened_at: number; novel: string | null }>(
+    'SELECT id, opened_at, novel FROM book_activity ORDER BY opened_at DESC, id',
+  ).map(({ id, opened_at, novel }) => ({ id, openedAt: opened_at, novel: novel ? JSON.parse(novel) as Novel : undefined }));
+}
+
+export function clearReadingHistory(id?: string) {
+  if (id === undefined) db().runSync('DELETE FROM book_activity');
+  else db().runSync('DELETE FROM book_activity WHERE id = ?', id);
 }
 
 export function lastOpenedBooks() {
@@ -299,6 +319,19 @@ export function removeDownloadedChapters(id: string, chapterId?: string) {
   } else {
     db().runSync('DELETE FROM online_chapters WHERE book_id = ? AND chapter_id = ?', id, chapterId);
   }
+}
+
+export function downloadedEntries() {
+  return db().getAllSync<{ bookId: string; chapterId: string; bytes: number }>(`
+    SELECT book_id AS bookId, chapter_id AS chapterId, length(CAST(body AS BLOB)) AS bytes
+    FROM online_chapters
+  `);
+}
+
+export function removeDownloadSelection(entries: ReturnType<typeof downloadedEntries>) {
+  db().withTransactionSync(() => {
+    for (const { bookId, chapterId } of entries) removeDownloadedChapters(bookId, chapterId);
+  });
 }
 
 export function saveDownloadedChapter(id: string, chapter: string, body: string) {

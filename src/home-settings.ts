@@ -1,7 +1,6 @@
 import { saveSetting, setting } from './reader-state';
 
 export const optionalTabs = [
-  { id: 'updates', label: 'Updates' },
   { id: 'history', label: 'History' },
   { id: 'browse', label: 'Browse' },
 ] as const;
@@ -27,7 +26,6 @@ function settingKey(key: keyof HomeSettings) {
 export function homeSettings(): HomeSettings {
   const columns = setting(settingKey('columns'));
   return {
-    updates: setting(settingKey('updates')) !== 'false',
     history: setting(settingKey('history')) !== 'false',
     browse: setting(settingKey('browse')) !== 'false',
     columns: columnOptions.find(({ value }) => value === columns)?.value ?? 'auto',
