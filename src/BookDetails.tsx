@@ -13,8 +13,9 @@ import { type Book, onlineBook, readingPosition, removeBook } from './library';
 import { ModalHeader } from './ModalHeader';
 import { day, night, usePalette } from './palette';
 import {
-  allBooksLibraryId, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor, refreshSavedNovel,
-  removeDownloadedChapters, saveDownloadedChapter, savedNovel, saveNovel, setBookLibrary, type LibraryGroup,
+  allBooksLibraryId, chapterReadStates, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor,
+  refreshSavedNovel, removeDownloadedChapters, saveDownloadedChapter, savedNovel, saveNovel, saveProgress, setBookLibrary,
+  setChaptersRead, type LibraryGroup,
 } from './reader-state';
 import { fetchNovelChapter, resolveNovel, type Chapter, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
@@ -40,7 +41,7 @@ export function BookDetails(props: BookDetailsProps) {
   );
 }
 
-function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, onSelectBook, onRead, activeWork }: BookDetailsProps & {
+function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, onSelectBook, onRead, activeWork, reduceMotion }: BookDetailsProps & {
   onRequestClose: () => void;
   activeWork: RefObject<boolean>;
 }) {
@@ -53,6 +54,8 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
   const [series, setSeries] = useState<{ books: Novel[]; legacy?: Novel }>();
   const [inLibrary, setInLibrary] = useState(() => !book.online || !!savedNovel(book.id));
   const [available, setAvailable] = useState(() => downloadedChapterIds(book.id));
+  const [chapterStates, setChapterStates] = useState(() => chapterReadStates(book.id));
+  const [chapterMenu, setChapterMenu] = useState<number>();
   const [fileBytes, setFileBytes] = useState<number>();
   const [localCount, setLocalCount] = useState(0);
   const [loadError, setLoadError] = useState<string>();
@@ -75,7 +78,9 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
   const chapters = novel?.chapters ?? Array.from({ length: localCount }, (_, index) => ({
     id: String(index), title: `Chapter ${index + 1}`,
   }));
-  const resumeIndex = Math.max(0, Math.min(chapters.length - 1, (progress?.position ?? 1) - 1));
+  const savedIndex = Math.max(0, Math.min(chapters.length - 1, (progress?.position ?? 1) - 1));
+  const firstUnread = chapters.findIndex(({ id }) => chapterStates.get(id) !== true);
+  const resumeIndex = chapterStates.size && firstUnread !== -1 ? firstUnread : savedIndex;
   const hasUpcoming = novel?.chapters.some(({ id }, index) => index >= resumeIndex && !available.has(id));
   const removalLabel = group ? 'Remove from library' : book.imported || book.online ? 'Delete book' : 'Remove sample';
   const canRemove = group
@@ -154,9 +159,24 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
 
   function read(index?: number) {
     if (!resolved || activeWork.current) return;
-    const selected = index ?? (novel ? resumeIndex : undefined);
+    const selected = index ?? (chapters.length ? resumeIndex : undefined);
     if (selected !== undefined && !chapters[selected]) return;
     onRead(resolved, selected === undefined ? undefined : { index: selected, total: chapters.length });
+  }
+
+  function markChapters(indexes: number[], isRead: boolean) {
+    try {
+      setChaptersRead(book.id, indexes.map((index) => chapters[index].id), isRead);
+      if (!isRead && progress && indexes.includes(progress.position - 1)) {
+        saveProgress(book.id, { ...progress, fraction: 0 });
+      }
+      setChapterStates(chapterReadStates(book.id));
+      setError(undefined);
+      setChapterMenu(undefined);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update chapter status.');
+      setChapterMenu(undefined);
+    }
   }
 
   function download(book: Novel, chapters: Chapter[]) {
@@ -238,6 +258,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
         setInLibrary(false);
         setMemberships(libraryMemberships());
         setAvailable(downloadedChapterIds(book.id));
+        setChapterStates(chapterReadStates(book.id));
         setSeries((current) => current && { books: current.books });
         setManage(false);
         setManageLibrary(false);
@@ -389,12 +410,17 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
               {chapters.map((chapter, index) => {
                 const current = progress?.position === index + 1;
                 const saved = available.has(chapter.id);
+                const readState = chapterStates.get(chapter.id);
+                const status = [readState === true ? 'Read' : readState === undefined && current ? 'Current chapter' : 'Unread',
+                  saved && 'Downloaded'].filter(Boolean).join(' · ');
                 return (
                   <View key={chapter.id} style={styles.chapterRow}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Read ${chapter.title}`} disabled={!!busy}
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Read ${chapter.title}`}
+                      accessibilityHint={status} accessibilityActions={[{ name: 'chapterOptions', label: 'Chapter options' }]}
+                      onAccessibilityAction={() => setChapterMenu(index)} onLongPress={() => setChapterMenu(index)} disabled={!!busy}
                       onPress={() => read(index)} style={[styles.chapterLink, current && styles.currentChapter]}>
                       <Text style={styles.chapterTitle}>{chapter.title}</Text>
-                      {(current || saved) && <Text style={styles.secondary}>{[current && 'Current chapter', saved && 'Downloaded'].filter(Boolean).join(' · ')}</Text>}
+                      {(readState !== undefined || current || saved) && <Text style={styles.secondary}>{status}</Text>}
                     </Pressable>
                     {novel && inLibrary && <Pressable accessibilityRole="button"
                       accessibilityLabel={saved ? `Remove download for ${chapter.title}` : `Download ${chapter.title}`}
@@ -414,14 +440,35 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
         {resolved && <Pressable accessibilityRole="button" onPress={() => read()} disabled={!!busy}
           style={[styles.readButton, { right: layout.gutter + right, bottom: Math.max(12, bottom) }, busy && styles.disabled]}>
           {busy ? <ActivityIndicator size="small" color={colors.selectedText} /> : <View style={styles.play} />}
-          <Text style={styles.primaryText}>Start Reading</Text>
+          <Text style={styles.primaryText}>{progress || chapterStates.size ? 'Resume Reading' : 'Start Reading'}</Text>
         </Pressable>}
+        <EdgeModal visible={chapterMenu !== undefined} transparent animationType={reduceMotion ? 'none' : 'fade'}
+          onRequestClose={() => setChapterMenu(undefined)}>
+          <View style={styles.menuOverlay}>
+            <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setChapterMenu(undefined)} />
+            <View style={styles.menuSheet} accessibilityViewIsModal>
+              <ModalHeader title={chapterMenu === undefined ? 'Chapter options' : chapters[chapterMenu].title}
+                close={() => setChapterMenu(undefined)} cancel sheet />
+              {chapterMenu !== undefined && <ModalScrollView contentContainerStyle={styles.menuContent}>
+                {button('Mark as read', () => markChapters([chapterMenu], true))}
+                {button('Mark as unread', () => markChapters([chapterMenu], false))}
+                {button('Mark previous chapters as read',
+                  () => markChapters(Array.from({ length: chapterMenu }, (_, index) => index), true), { disabled: chapterMenu === 0 })}
+                {button('Mark this and previous chapters as read',
+                  () => markChapters(Array.from({ length: chapterMenu + 1 }, (_, index) => index), true), { disabled: chapterMenu === 0 })}
+              </ModalScrollView>}
+            </View>
+          </View>
+        </EdgeModal>
       </View>
   );
 }
 
 const makeStyles = (colors: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
+  menuOverlay: { flex: 1, backgroundColor: '#0006', justifyContent: 'flex-end' },
+  menuSheet: { backgroundColor: colors.paper, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '80%' },
+  menuContent: { paddingHorizontal: layout.gutter, paddingTop: 12, gap: 10 },
   content: { width: '100%', alignSelf: 'center', maxWidth: layout.contentWidth, padding: layout.gutter, gap: 12 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingBottom: 4 },
   heroCopy: { flex: 1, gap: 5 },

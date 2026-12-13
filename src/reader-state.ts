@@ -41,6 +41,10 @@ function db() {
       book_id TEXT NOT NULL REFERENCES online_books(id) ON DELETE CASCADE,
       chapter_id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (book_id, chapter_id)
     );
+    CREATE TABLE IF NOT EXISTS chapter_read_states (
+      book_id TEXT NOT NULL, chapter_id TEXT NOT NULL, is_read INTEGER NOT NULL,
+      PRIMARY KEY (book_id, chapter_id)
+    );
     CREATE TABLE IF NOT EXISTS source_repositories (url TEXT PRIMARY KEY, manifest TEXT NOT NULL);
   `);
   const version = connection.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
@@ -103,6 +107,26 @@ export function saveProgress(id: string, progress: Progress) {
        fraction = excluded.fraction`,
     id, progress.position, progress.total, progress.fraction,
   );
+}
+
+export function chapterReadStates(bookId: string) {
+  return new Map(db().getAllSync<{ chapter_id: string; is_read: number }>(
+    'SELECT chapter_id, is_read FROM chapter_read_states WHERE book_id = ?', bookId,
+  ).map(({ chapter_id, is_read }) => [chapter_id, is_read === 1]));
+}
+
+export function setChaptersRead(bookId: string, chapterIds: readonly string[], read: boolean) {
+  if (!chapterIds.length) return;
+  const connection = db();
+  connection.withTransactionSync(() => {
+    for (const id of chapterIds) {
+      connection.runSync(
+        `INSERT INTO chapter_read_states (book_id, chapter_id, is_read) VALUES (?, ?, ?)
+         ON CONFLICT(book_id, chapter_id) DO UPDATE SET is_read = excluded.is_read`,
+        bookId, id, Number(read),
+      );
+    }
+  });
 }
 
 export function setting(key: string) {
@@ -197,6 +221,7 @@ export function removeBookData(id: string, deleteFile?: () => void) {
     connection.runSync('DELETE FROM library_books WHERE book_id = ?', id);
     connection.runSync('DELETE FROM metadata WHERE id = ?', id);
     connection.runSync('DELETE FROM progress WHERE id = ?', id);
+    connection.runSync('DELETE FROM chapter_read_states WHERE book_id = ?', id);
     connection.runSync('DELETE FROM book_activity WHERE id = ?', id);
     connection.runSync("DELETE FROM settings WHERE key = ? OR (key = 'last-open-book' AND value = ?)",
       `book-settings:${id}`, id);
