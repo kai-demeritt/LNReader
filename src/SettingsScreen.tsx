@@ -1,6 +1,7 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CenteredBar } from './CenteredBar';
 import { type Format } from './library';
 import { day, night, usePalette } from './palette';
 import { type ReadingSettings, textSize } from './reading-settings';
@@ -93,12 +94,13 @@ export function SettingsScreen({ settings, change, close, format }: {
           style={sheet ? styles.sheet : styles.screen}
           accessibilityViewIsModal
         >
-          <View style={styles.header}>
-            <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
+          <CenteredBar style={styles.header} sideWidth={64} trailing={
             <Pressable accessibilityRole="button" onPress={close} style={styles.close}>
               <Text style={styles.closeLabel}>Done</Text>
             </Pressable>
-          </View>
+          }>
+            <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
+          </CenteredBar>
           <ScrollView contentContainerStyle={styles.content}>
             {format !== 'pdf' && <Typography settings={settings} change={change} />}
             <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
@@ -126,7 +128,6 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   },
   header: {
     width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 12, paddingBottom: 10,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
   },
   content: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 8, paddingBottom: 18 },
@@ -135,7 +136,7 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
     paddingHorizontal: 14, backgroundColor: colors.green,
   },
   closeLabel: { fontSize: 14, fontWeight: '700', color: colors.selectedText },
-  heading: { fontSize: 25, fontWeight: '700', color: colors.ink, flexShrink: 1 },
+  heading: { fontSize: 22, fontWeight: '700', color: colors.ink, textAlign: 'center' },
   typography: { marginBottom: 4 },
   group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingVertical: 16, gap: 10 },
   label: { color: colors.ink, fontSize: 16, fontWeight: '700' },
@@ -151,10 +152,10 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
     minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: 10,
-    paddingHorizontal: 11, paddingVertical: 8, justifyContent: 'center',
+    flexBasis: 90, flexGrow: 1, paddingHorizontal: 8, paddingVertical: 8, justifyContent: 'center',
   },
   selected: { backgroundColor: colors.green, borderColor: colors.green },
-  choiceLabel: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+  choiceLabel: { color: colors.ink, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   selectedLabel: { color: colors.selectedText },
 });
 
