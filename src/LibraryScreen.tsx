@@ -6,6 +6,7 @@ import { BookCover } from './BookCover';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { type HomeSettings } from './home-settings';
 import { Icon } from './Icon';
+import { isLegacyKavitaSeries } from './kavita';
 import { type Book, allBooks, importBooks, readMetadata, readingPosition } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { ModalHeader } from './ModalHeader';
@@ -25,7 +26,7 @@ function BookTile({ book, width, progress, showProgress, showFilename, onDetails
   book: Book; width: number; progress?: Progress; showProgress: boolean; showFilename: boolean; onDetails: () => void;
 }) {
   const styles = useStyles();
-  const format = book.format.toUpperCase();
+  const format = isLegacyKavitaSeries(book.online) ? 'Series' : book.format.toUpperCase();
   const author = book.author?.trim();
   const hint = [author, showFilename ? book.filename : undefined].filter(Boolean).join(', ');
   const position = showProgress ? readingPosition(book, progress) : undefined;
@@ -312,7 +313,8 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
         {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {displayedBooks.length ? <View style={styles.grid}>
           {displayedBooks.map((book) => <BookTile key={book.id} book={book} width={tileWidth}
-            progress={positions[book.id]} showProgress={preferences.coverProgress} showFilename={(editions.get(editionKey(book)) ?? 0) > 1}
+            progress={positions[book.id]} showProgress={preferences.coverProgress}
+            showFilename={!book.online && (editions.get(editionKey(book)) ?? 0) > 1}
             onDetails={() => onDetails(book, group)} />)}
         </View> : <View style={styles.emptyState}>
           <Icon name="library" color={colors.muted} />
