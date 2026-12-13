@@ -11,6 +11,7 @@ const epubFormat = 3;
 const pageSize = 80;
 type Connection = { server: string; authKey: string };
 type Series = { id: number; name: string; localizedName?: string; format: number };
+type SearchSeries = Omit<Series, 'id'> & { seriesId: number };
 type Entry = { id: number; title?: string; titleName?: string; format?: number };
 type SeriesDetails = { chapters?: Entry[]; specials?: Entry[]; volumes?: { chapters?: Entry[] }[] };
 
@@ -123,6 +124,13 @@ async function requireConnection(server: string) {
 }
 
 async function searchSeries(current: Connection, query: string, signal?: AbortSignal) {
+  if (query.trim()) {
+    const path = `/api/Search/search?queryString=${encodeURIComponent(query.trim())}&includeChapterAndFiles=false`;
+    const result = await request(current, path, { signal }) as { series?: SearchSeries[] };
+    if (!Array.isArray(result?.series)) throw new Error('Kavita returned invalid search results.');
+    return result.series.filter(({ seriesId }) => Number.isSafeInteger(seriesId))
+      .map(({ seriesId, ...entry }) => ({ ...entry, id: seriesId }));
+  }
   const result: Series[] = [];
   for (let page = 1; ; page++) {
     const list = await request(current, `/api/Series/v2?PageNumber=${page}&PageSize=${pageSize}`, {
@@ -131,10 +139,7 @@ async function searchSeries(current: Connection, query: string, signal?: AbortSi
         entityType: 0,
         combination: 1,
         sortOptions: { sortField: 1, isAscending: true },
-        statements: [
-          { field: 21, comparison: 0, value: String(epubFormat) },
-          ...(query.trim() ? [{ field: 1, comparison: 5, value: query.trim() }] : []),
-        ],
+        statements: [{ field: 21, comparison: 0, value: String(epubFormat) }],
       },
     });
     if (!Array.isArray(list)) throw new Error('Kavita returned an invalid series list.');
@@ -173,19 +178,55 @@ function openArchive(current: Connection, id: number, signal?: AbortSignal) {
   return epub;
 }
 
+export function isLegacyKavitaSeries(novel?: Novel) {
+  return !!novel?.kavita && novel.kavita.bookId === undefined &&
+    novel.chapters.some(({ kavitaFile }) => kavitaFile && kavitaFile.index === undefined);
+}
+
+export async function kavitaSeriesBooks(novel: Novel, saved?: Novel, downloaded?: Set<string>): Promise<Novel[]> {
+  const series = novel.kavita;
+  if (!series) return [];
+  const legacy = isLegacyKavitaSeries(saved);
+  const previousBookId = legacy ? undefined : saved?.kavita?.bookId ?? saved?.chapters[0]?.kavitaFile?.id;
+  let entries: Entry[];
+  try {
+    const current = await requireConnection(series.server);
+    const details = await request(current, `/api/Series/series-detail?seriesId=${series.seriesId}`, {}) as SeriesDetails;
+    entries = [...(details.volumes ?? []).flatMap(({ chapters }) => chapters ?? []),
+      ...(details.chapters ?? []), ...(details.specials ?? [])];
+  } catch (cause) {
+    if (!saved?.chapters.length) throw cause;
+    entries = saved.chapters.flatMap(({ title, kavitaFile }) => kavitaFile
+      ? [{ id: kavitaFile.id, title: legacy ? title : saved.title, format: epubFormat }] : []);
+  }
+  const books = new Map<number, Entry>();
+  for (const entry of entries) {
+    if (Number.isSafeInteger(entry.id) && (entry.format === undefined || entry.format === epubFormat)
+      && !books.has(entry.id)) books.set(entry.id, entry);
+  }
+  if (legacy && saved && downloaded) {
+    for (const { id, title, kavitaFile } of saved.chapters) {
+      if (kavitaFile && downloaded.has(id) && !books.has(kavitaFile.id)) {
+        books.set(kavitaFile.id, { id: kavitaFile.id, title });
+      }
+    }
+  }
+  if (!books.size) throw new Error('Kavita did not list any EPUBs for this title.');
+  return Array.from(books.values(), ({ id, title, titleName }, index) => {
+    const bookId = id === previousBookId ? novel.id : `${novel.id}:book:${id}`;
+    return {
+      id: bookId, source: novel.source,
+      title: titleName?.trim() || title?.trim() || (books.size === 1 ? novel.title : `Book ${index + 1}`),
+      kavita: { ...series, bookId: id }, chapters: [],
+    };
+  });
+}
+
 export async function resolveKavitaNovel(novel: Novel) {
   if (!novel.kavita) return novel;
   const current = await requireConnection(novel.kavita.server);
-  const details = await request(current, `/api/Series/series-detail?seriesId=${novel.kavita.seriesId}`, {}) as SeriesDetails;
-  const entries = [...(details.chapters ?? []), ...(details.volumes ?? []).flatMap(({ chapters }) => chapters ?? []), ...(details.specials ?? [])];
-  const unique = [...new Map(entries.filter(({ id, format }) => Number.isSafeInteger(id) &&
-    (format === undefined || format === epubFormat)).map((entry) => [entry.id, entry])).values()];
-  if (!unique.length) throw new Error('Kavita did not list any EPUBs for this title.');
-  if (unique.length > 1) return { ...novel, chapters: unique.map(({ id, title, titleName }, index) => ({
-    id: String(id), title: titleName?.trim() || title?.trim() || `Volume ${index + 1}`,
-    kavitaFile: { id },
-  })) };
-  const { id } = unique[0];
+  const id = novel.kavita.bookId;
+  if (id === undefined) throw new Error('Select a book in this Kavita series.');
   const epub = await openArchive(current, id);
   return { ...novel, author: epub.author, cover: epub.cover, summary: epub.summary,
     chapters: Array.from({ length: epub.count }, (_, index) => ({
