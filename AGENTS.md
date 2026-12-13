@@ -1,4 +1,12 @@
 # Repository instructions
 
+## Project workflow
+
+- Keep the GitHub repository private until the owner asks to make it public.
+- Build the offline-first reader for iOS and Android in small, independently verifiable steps.
+- Include a screenshot or short video in every progress handoff. Show the result on a device or simulator when possible. If the work does not change the app's appearance, show the latest verified screen and say what the visual represents.
+
+## Git
+
 - Use `kaidemeritt` as the Git author and committer for new commits. Preserve the repository owner's configured email.
-- Commit frequently in small, coherent changes. Review the staged diff and run the relevant checks before committing.
+- Commit frequently in small, coherent changes with descriptive commit messages. Review the staged diff and run the relevant checks before committing.
