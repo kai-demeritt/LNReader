@@ -1,79 +1,23 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import Pdf from 'react-native-pdf';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
-import { openEpub } from './src/epub';
-import { type Book, importBook, localBooks, samples } from './src/library';
+import { maxEpubBytes, openEpub } from './src/epub';
+import { type Book } from './src/library';
+import { LibraryScreen, colors, errorMessage as message } from './src/LibraryScreen';
+import { progressFor, saveProgress } from './src/reader-state';
 
 type Epub = ReturnType<typeof openEpub>;
 type Publication = { format: 'epub'; epub: Epub } | { format: 'pdf'; uri: string };
 
-function message(error: unknown, fallback: string) {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
-function BookRow({ book, onOpen }: { book: Book; onOpen: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Open ${book.title}, ${book.format.toUpperCase()}`}
-      onPress={onOpen}
-      style={styles.book}
-    >
-      <View style={styles.bookFormat}><Text style={styles.format}>{book.format.toUpperCase()}</Text></View>
-      <Text style={styles.bookTitle}>{book.title}</Text>
-      <Text style={styles.chevron} importantForAccessibility="no">›</Text>
-    </Pressable>
-  );
-}
-
-function Library({ onOpen }: { onOpen: (book: Book) => void }) {
-  const [books, setBooks] = useState<Book[]>([]);
-  const [error, setError] = useState<string>();
-  const [importing, setImporting] = useState(false);
-
-  useEffect(() => {
-    try {
-      setBooks(localBooks());
-    } catch (cause) {
-      setError(message(cause, 'Could not load the library.'));
-    }
-  }, []);
-
-  async function addBook() {
-    setImporting(true);
-    setError(undefined);
-    try {
-      if (await importBook()) setBooks(localBooks());
-    } catch (cause) {
-      setError(message(cause, 'Could not import the book.'));
-    } finally {
-      setImporting(false);
-    }
+function EpubReader({ epub, id }: { epub: Epub; id: string }) {
+  const [index, setIndex] = useState(() => Math.min(epub.count - 1, Math.max(0, (progressFor(id)?.position ?? 1) - 1)));
+  function select(next: number) {
+    saveProgress(id, { position: next + 1, total: epub.count, fraction: 0 });
+    setIndex(next);
   }
-
-  return (
-    <ScrollView contentContainerStyle={styles.library}>
-      <Text style={styles.brand}>LNReader</Text>
-      <Text accessibilityRole="header" style={styles.heading}>Your library</Text>
-      <Pressable accessibilityRole="button" onPress={addBook} disabled={importing} style={styles.importButton}>
-        <Text style={styles.importLabel}>{importing ? 'Importing…' : '+  Import a book'}</Text>
-      </Pressable>
-      {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      <Text accessibilityRole="header" style={styles.section}>Imported books</Text>
-      {books.length === 0
-        ? <Text style={styles.empty}>Import an EPUB or PDF from your device to read it offline.</Text>
-        : books.map((book) => <BookRow key={book.id} book={book} onOpen={() => onOpen(book)} />)}
-      <Text accessibilityRole="header" style={styles.section}>Sample books</Text>
-      {samples.map((book) => <BookRow key={book.id} book={book} onOpen={() => onOpen(book)} />)}
-    </ScrollView>
-  );
-}
-
-function EpubReader({ epub }: { epub: Epub }) {
-  const [index, setIndex] = useState(0);
   let html: string;
   try {
     html = epub.chapter(index);
@@ -81,7 +25,7 @@ function EpubReader({ epub }: { epub: Epub }) {
     return (
       <>
         <Text accessibilityRole="alert" style={styles.readerError}>{message(cause, 'Could not open this section.')}</Text>
-        <ChapterControls index={index} total={epub.count} select={setIndex} />
+        <ChapterControls index={index} total={epub.count} select={select} />
       </>
     );
   }
@@ -97,7 +41,7 @@ function EpubReader({ epub }: { epub: Epub }) {
         onShouldStartLoadWithRequest={({ url }) => url === 'about:blank'}
         style={styles.web}
       />
-      <ChapterControls index={index} total={epub.count} select={setIndex} />
+      <ChapterControls index={index} total={epub.count} select={select} />
     </>
   );
 }
@@ -118,7 +62,8 @@ function ChapterControls({ index, total, select }: {
   );
 }
 
-function PdfReader({ uri }: { uri: string }) {
+function PdfReader({ uri, id }: { uri: string; id: string }) {
+  const [initialPage] = useState(() => progressFor(id)?.position ?? 1);
   const [position, setPosition] = useState<{ page: number; total: number }>();
   const [error, setError] = useState<string>();
   if (error) return <Text accessibilityRole="alert" style={styles.readerError}>{error}</Text>;
@@ -126,8 +71,13 @@ function PdfReader({ uri }: { uri: string }) {
     <View style={styles.web}>
       <Pdf
         source={{ uri }}
-        onLoadComplete={(total) => setPosition((current) => current ?? { page: 1, total })}
-        onPageChanged={(page, total) => setPosition({ page, total })}
+        page={initialPage}
+        onLoadComplete={(total) => setPosition((current) => current ?? { page: Math.min(initialPage, total), total })}
+        onPageChanged={(page, total) => {
+          if (page < 1 || page > total) return;
+          setPosition({ page, total });
+          saveProgress(id, { position: page, total, fraction: 0 });
+        }}
         onError={(cause) => setError(message(cause, 'Could not render this PDF.'))}
         onPressLink={() => {}}
         style={styles.pdf}
@@ -146,6 +96,7 @@ function Reader({ book, close }: { book: Book; close: () => void }) {
       try {
         const file = await book.file();
         if (!current) return;
+        if (book.format === 'epub' && file.size > maxEpubBytes) throw new Error('This EPUB is too large to open.');
         const content: Publication = book.format === 'epub'
           ? { format: 'epub', epub: openEpub(await file.bytes()) }
           : { format: 'pdf', uri: file.uri };
@@ -169,8 +120,8 @@ function Reader({ book, close }: { book: Book; close: () => void }) {
       </View>
       {error ? <Text accessibilityRole="alert" style={styles.readerError}>{error}</Text>
         : !publication ? <ActivityIndicator style={styles.loading} accessibilityLabel="Opening book" />
-        : publication.format === 'epub' ? <EpubReader epub={publication.epub} />
-        : <PdfReader uri={publication.uri} />}
+        : publication.format === 'epub' ? <EpubReader epub={publication.epub} id={book.id} />
+        : <PdfReader uri={publication.uri} id={book.id} />}
     </View>
   );
 }
@@ -189,32 +140,16 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
       <SafeAreaView style={styles.screen}>
-        {book ? <Reader key={book.id} book={book} close={() => setBook(undefined)} /> : <Library onOpen={setBook} />}
+        {book ? <Reader key={book.id} book={book} close={() => setBook(undefined)} /> : <LibraryScreen onOpen={setBook} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );
 }
 
-const paper = '#fcf8f0';
-const ink = '#26251f';
-const green = '#34482e';
-const border = '#e6dfd1';
+const { paper, ink, green, border } = colors;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: paper },
-  library: { width: '100%', alignSelf: 'center', maxWidth: 680, padding: 24, paddingTop: 34 },
-  brand: { color: green, fontSize: 15, fontWeight: '700' },
-  heading: { color: ink, fontFamily: Platform.select({ ios: 'Georgia', android: 'serif' }), fontSize: 39, marginTop: 8, marginBottom: 22 },
-  importButton: { borderRadius: 12, backgroundColor: green, paddingHorizontal: 15, paddingVertical: 13, alignSelf: 'flex-start' },
-  importLabel: { color: '#fffaf0', fontSize: 16, fontWeight: '600' },
-  section: { color: ink, fontSize: 19, fontWeight: '700', marginTop: 32, marginBottom: 10 },
-  empty: { color: '#5c5b51', fontSize: 15, lineHeight: 22 },
-  error: { color: '#922f22', marginTop: 12 },
-  book: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 66, borderTopWidth: 1, borderColor: border },
-  bookFormat: { width: 49, borderRadius: 7, paddingVertical: 7, backgroundColor: '#e8ecdf', alignItems: 'center' },
-  format: { color: green, fontSize: 12, fontWeight: '700' },
-  bookTitle: { flex: 1, color: ink, fontSize: 16 },
-  chevron: { color: green, fontSize: 26 },
   toolbar: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderBottomWidth: 1, borderColor: border, paddingRight: 16 },
   back: { justifyContent: 'center', minHeight: 48, paddingHorizontal: 16 },
   action: { color: green, fontSize: 15, fontWeight: '700' },

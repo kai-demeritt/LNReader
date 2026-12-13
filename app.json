@@ -3,7 +3,10 @@
     "name": "LNReader",
     "slug": "lnreader",
     "version": "0.1.0",
-    "platforms": ["ios", "android"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "ios": {
       "bundleIdentifier": "com.kaidemeritt.lnreader",
       "supportsTablet": true
@@ -12,7 +15,8 @@
       "package": "com.kaidemeritt.lnreader"
     },
     "plugins": [
-      "@config-plugins/react-native-pdf"
+      "@config-plugins/react-native-pdf",
+      "expo-sqlite"
     ]
   }
 }

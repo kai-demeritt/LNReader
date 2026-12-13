@@ -2,7 +2,7 @@ import { DOMParser, type Element, type Node as XmlNode } from '@xmldom/xmldom';
 import { fromByteArray } from 'base64-js';
 import { strFromU8, unzipSync } from 'fflate';
 
-const maxArchiveBytes = 64 * 1024 * 1024;
+export const maxEpubBytes = 64 * 1024 * 1024;
 const maxMarkupBytes = 2 * 1024 * 1024;
 const readableTags = new Set(
   'article aside b bdi bdo blockquote br caption cite code dd del div dl dt em figcaption figure h1 h2 h3 h4 h5 h6 hr i ins li mark ol p pre q rp rt ruby s section small span strong sub sup table tbody td th thead tr u ul'.split(' '),
@@ -51,11 +51,11 @@ function markup(files: Record<string, Uint8Array>, path: string) {
 }
 
 export function openEpub(bytes: Uint8Array) {
-  if (bytes.length > maxArchiveBytes) throw new Error('This EPUB is too large to open.');
+  if (bytes.length > maxEpubBytes) throw new Error('This EPUB is too large to open.');
   let expandedBytes = 0;
   const files = unzipSync(bytes, { filter(entry) {
     expandedBytes += entry.originalSize;
-    if (expandedBytes > maxArchiveBytes) throw new Error('This EPUB expands beyond the reader’s size limit.');
+    if (expandedBytes > maxEpubBytes) throw new Error('This EPUB expands beyond the reader’s size limit.');
     return true;
   }});
   if (!Object.hasOwn(files, 'mimetype') || strFromU8(files.mimetype).trim() !== 'application/epub+zip') {
@@ -66,6 +66,11 @@ export function openEpub(bytes: Uint8Array) {
   const packagePath = container.getElementsByTagNameNS('*', 'rootfile').item(0)?.getAttribute('full-path');
   if (!packagePath) throw new Error('The EPUB has no package document.');
   const publication = markup(files, packagePath);
+  const metadata = publication.getElementsByTagNameNS('*', 'metadata').item(0);
+  const dc = 'http://purl.org/dc/elements/1.1/';
+  const title = metadata?.getElementsByTagNameNS(dc, 'title').item(0)?.textContent?.trim();
+  const author = Array.from(metadata?.getElementsByTagNameNS(dc, 'creator') ?? [])
+    .map((creator) => creator.textContent?.trim()).filter(Boolean).join(', ') || undefined;
   const spine = publication.getElementsByTagNameNS('*', 'spine').item(0);
   const manifest = new Map(Array.from(publication.getElementsByTagNameNS('*', 'item'), (item) => [
     item.getAttribute('id'), resolvePath(packagePath, item.getAttribute('href') ?? ''),
@@ -77,7 +82,8 @@ export function openEpub(bytes: Uint8Array) {
   if (!chapters.length) throw new Error('The EPUB has no readable chapters.');
 
   return {
-    title: publication.getElementsByTagNameNS('*', 'title').item(0)?.textContent?.trim(),
+    title,
+    author,
     count: chapters.length,
     chapter(index: number) {
       const path = chapters[index];
