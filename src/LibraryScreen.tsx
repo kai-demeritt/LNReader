@@ -26,17 +26,21 @@ function BookTile({ book, width, progress, showProgress, showFilename, onDetails
 }) {
   const styles = useStyles();
   const format = book.format.toUpperCase();
+  const author = book.author?.trim();
+  const hint = [author, showFilename ? book.filename : undefined].filter(Boolean).join(', ');
+  const position = showProgress ? readingPosition(book, progress) : undefined;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Details for ${book.title}, ${format}`}
-      accessibilityHint={showFilename ? book.filename : undefined}
-      accessibilityValue={showProgress ? { text: readingPosition(book, progress) } : undefined}
+      accessibilityHint={hint || undefined}
+      accessibilityValue={position ? { text: position } : undefined}
       onPress={onDetails} style={[styles.book, { width, height: width * 1.5 }]}>
       <BookCover key={book.cover ? 'cover' : 'placeholder'} cover={book.cover} />
       <View style={styles.formatBadge}><Text style={styles.formatLabel}>{format}</Text></View>
       <View style={styles.tileCaption}>
         <Text numberOfLines={2} style={styles.bookTitle}>{book.title}</Text>
+        <Text numberOfLines={1} style={styles.tileDetail}>{author || 'Unknown author'}</Text>
+        {position && <Text numberOfLines={1} style={styles.tileDetail}>{position}</Text>}
         {showFilename && <Text numberOfLines={1} style={styles.tileDetail}>{book.filename}</Text>}
-        {showProgress && progress && <Text numberOfLines={1} style={styles.tileDetail}>{readingPosition(book, progress)}</Text>}
       </View>
     </Pressable>
   );
