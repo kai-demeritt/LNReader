@@ -410,7 +410,7 @@ function AppContent() {
   return (
     <PaletteContext.Provider value={palette}>
       <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
-      <SafeAreaView style={styles.screen} accessibilityElementsHidden={!!book}
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen} accessibilityElementsHidden={!!book}
         importantForAccessibility={book ? 'no-hide-descendants' : 'auto'}>
         <LibraryScreen active={!book} reduceMotion={reduceMotion} onOpen={openBook} onSettings={() => setSettingsOpen(true)} />
       </SafeAreaView>

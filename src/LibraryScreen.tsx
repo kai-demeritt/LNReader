@@ -188,6 +188,7 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
   active: boolean; onOpen: (book: Book) => void; onSettings: () => void; reduceMotion: boolean;
 }) {
   const styles = useStyles();
+  const { bottom } = useSafeAreaInsets();
   const [books, setBooks] = useState<Book[]>([]);
   const [metadata, setMetadata] = useState<Record<string, BookMetadata>>({});
   const [positions, setPositions] = useState<Record<string, Progress | undefined>>({});
@@ -399,7 +400,7 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
         {displayedBooks.length ? displayedBooks.map((book) => row(book, (editions.get(editionKey(book)) ?? 0) > 1))
           : <Text style={styles.empty}>{search ? 'No matching books.' : 'Import books here or add them from a book’s Details.'}</Text>}
       </ScrollView>
-      <View style={styles.tabBar}>
+      <View style={[styles.tabBar, { paddingBottom: Math.max(6, bottom) }]}>
         <ScrollView ref={tabs} horizontal style={styles.tabs} contentContainerStyle={styles.tabStrip}
           showsHorizontalScrollIndicator={false} onContentSizeChange={() => {
             if (revealNewTab.current) {
@@ -547,7 +548,7 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   summary: { color: colors.ink, fontSize: 16, lineHeight: 23, marginVertical: 3 },
   removeBook: { marginTop: 12 },
   tabBar: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12,
-    paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.readerFooter },
+    paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.readerFooter },
   tabs: { flex: 1, flexGrow: 1 },
   tabStrip: { gap: 4, alignItems: 'center' },
   tab: { minWidth: 44, minHeight: 44, maxWidth: 150, paddingHorizontal: 11, justifyContent: 'center',
