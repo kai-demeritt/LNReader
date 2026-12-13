@@ -79,12 +79,12 @@ function Typography({ settings, change }: { settings: ReadingSettings; change: C
   );
 }
 
-export function SettingsScreen({ settings, change, close, format }: {
-  settings: ReadingSettings; change: Change; close: () => void; format?: Format;
+export function SettingsScreen({ settings, change, close, format, reset }: {
+  settings: ReadingSettings; change: Change; close: () => void; format?: Format; reset?: () => void;
 }) {
   const styles = useStyles();
   const sheet = format !== undefined;
-  const title = sheet ? 'Reading controls' : 'Reading settings';
+  const title = sheet ? 'Book settings' : 'Reading defaults';
   return (
     <Modal onRequestClose={close} animationType="slide" transparent={sheet}>
       <View style={sheet ? styles.overlay : styles.screen}>
@@ -102,6 +102,7 @@ export function SettingsScreen({ settings, change, close, format }: {
             <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
           </CenteredBar>
           <ScrollView contentContainerStyle={styles.content}>
+            <Text style={styles.scope}>{sheet ? 'Applies to this book' : 'Applies to books you open for the first time'}</Text>
             {format !== 'pdf' && <Typography settings={settings} change={change} />}
             <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
               select={(value) => change('appearance', value)} />
@@ -112,6 +113,9 @@ export function SettingsScreen({ settings, change, close, format }: {
               <Choices title="EPUB tap to turn pages" value={settings.tap} options={tapOptions}
                 select={(value) => change('tap', value)} />
             </>}
+            {reset && <Pressable accessibilityRole="button" onPress={reset} style={styles.reset}>
+              <Text style={styles.choiceLabel}>Reset to reading defaults</Text>
+            </Pressable>}
           </ScrollView>
         </SafeAreaView>
       </View>
@@ -131,6 +135,8 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
   },
   content: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 8, paddingBottom: 18 },
+  scope: { color: colors.muted, fontSize: 14, textAlign: 'center', marginTop: 8 },
+  reset: { alignSelf: 'center', justifyContent: 'center', minHeight: 44, marginTop: 10, paddingHorizontal: 12 },
   close: {
     minWidth: 58, minHeight: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center',
     paddingHorizontal: 14, backgroundColor: colors.green,

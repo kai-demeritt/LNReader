@@ -20,21 +20,43 @@ function direction(stored: string | undefined, fallback: Direction): Direction {
   return stored === 'left' || stored === 'right' || stored === 'off' ? stored : fallback;
 }
 
-export function readingSettings(): ReadingSettings {
-  const appearance = setting('appearance');
-  const fontSize = Number(setting('fontSize'));
-  const spacing = setting('lineSpacing');
+function readSettings(read: (key: keyof ReadingSettings) => string | undefined): ReadingSettings {
+  const appearance = read('appearance');
+  const fontSize = Number(read('fontSize'));
+  const spacing = read('lineSpacing');
   return {
     appearance: appearance === 'on' || appearance === 'off' ? appearance : 'system',
-    swipe: direction(setting('swipe'), 'left'),
-    tap: direction(setting('tap'), 'off'),
-    layout: setting('layout') === 'horizontal' ? 'horizontal' : 'continuous',
+    swipe: direction(read('swipe'), 'left'),
+    tap: direction(read('tap'), 'right'),
+    layout: read('layout') === 'horizontal' ? 'horizontal' : 'continuous',
     fontSize: Number.isInteger(fontSize) && fontSize >= textSize.min && fontSize <= textSize.max ? fontSize : textSize.default,
-    fontFamily: setting('fontFamily') === 'sans' ? 'sans' : 'serif',
+    fontFamily: read('fontFamily') === 'sans' ? 'sans' : 'serif',
     lineSpacing: spacing === 'compact' || spacing === 'relaxed' ? spacing : 'standard',
   };
 }
 
+export function readingSettings() {
+  return readSettings(setting);
+}
+
 export function saveReadingSetting<K extends keyof ReadingSettings>(key: K, value: ReadingSettings[K]) {
   saveSetting(key, String(value));
+}
+
+export function readingSettingsFor(id: string, defaults: ReadingSettings) {
+  const stored = setting(`book-settings:${id}`);
+  if (stored) {
+    try {
+      const values: Partial<ReadingSettings> = JSON.parse(stored);
+      return readSettings((key) => String(values?.[key] ?? defaults[key]));
+    } catch {
+      // Restore defaults if the saved snapshot cannot be decoded.
+    }
+  }
+  saveBookSettings(id, defaults);
+  return defaults;
+}
+
+export function saveBookSettings(id: string, settings: ReadingSettings) {
+  saveSetting(`book-settings:${id}`, JSON.stringify(settings));
 }

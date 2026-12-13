@@ -10,7 +10,7 @@ import { maxEpubBytes, openEpub } from './src/epub';
 import { type Book } from './src/library';
 import { LibraryScreen, errorMessage as message } from './src/LibraryScreen';
 import { progressFor, saveProgress } from './src/reader-state';
-import { type ReadingSettings, readingSettings, saveReadingSetting } from './src/reading-settings';
+import { type ReadingSettings, readingSettings, readingSettingsFor, saveBookSettings, saveReadingSetting } from './src/reading-settings';
 import { SettingsScreen } from './src/SettingsScreen';
 import { day, night, PaletteContext, usePalette } from './src/palette';
 
@@ -243,20 +243,28 @@ function Reader({ book, close, settings, onSettings }: {
 }
 
 function AppContent() {
-  const [book, setBook] = useState<Book>();
+  const [session, setSession] = useState<{ book: Book; settings: ReadingSettings }>();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settings, setSettings] = useState(readingSettings);
+  const [defaults, setDefaults] = useState(readingSettings);
+  const book = session?.book;
+  const settings = session?.settings ?? defaults;
   const insets = useSafeAreaInsets();
   const readerSideInset = Math.max(insets.left, insets.right);
 
   function changeSetting<K extends keyof ReadingSettings>(key: K, value: ReadingSettings[K]) {
-    saveReadingSetting(key, value);
-    setSettings((current) => ({ ...current, [key]: value }));
+    const next = { ...settings, [key]: value };
+    if (session) {
+      saveBookSettings(session.book.id, next);
+      setSession({ book: session.book, settings: next });
+    } else {
+      saveReadingSetting(key, value);
+      setDefaults(next);
+    }
   }
   useEffect(() => {
     if (!book) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      setBook(undefined);
+      setSession(undefined);
       return true;
     });
     return () => listener.remove();
@@ -273,9 +281,14 @@ function AppContent() {
         style={[styles.screen, book && { paddingHorizontal: readerSideInset }]}
       >
         {book
-          ? <Reader key={book.id} book={book} close={() => setBook(undefined)} settings={settings} onSettings={() => setSettingsOpen(true)} />
-          : <LibraryScreen onOpen={setBook} onSettings={() => setSettingsOpen(true)} />}
-        {settingsOpen && <SettingsScreen format={book?.format} settings={settings} change={changeSetting} close={() => setSettingsOpen(false)} />}
+          ? <Reader key={book.id} book={book} close={() => setSession(undefined)} settings={settings} onSettings={() => setSettingsOpen(true)} />
+          : <LibraryScreen onOpen={(selected) => setSession({ book: selected, settings: readingSettingsFor(selected.id, defaults) })}
+            onSettings={() => setSettingsOpen(true)} />}
+        {settingsOpen && <SettingsScreen format={book?.format} settings={settings} change={changeSetting}
+          reset={session ? () => {
+            saveBookSettings(session.book.id, defaults);
+            setSession({ book: session.book, settings: defaults });
+          } : undefined} close={() => setSettingsOpen(false)} />}
       </SafeAreaView>
     </PaletteContext.Provider>
   );
