@@ -1,105 +1,116 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { formatBytes } from './downloads';
+import { ExtensionSettings, type Extension } from './ExtensionSettings';
 import { FeedbackPressable } from './FeedbackPressable';
 import { Icon } from './Icon';
+import { configuredKavitaServer, kavitaSource } from './kavita';
 import { ModalHeader } from './ModalHeader';
 import { day, night, usePalette } from './palette';
 import {
-  downloadStorage, removeSourceRepository, savedNovels, saveSourceRepository, sourceRepositories,
+  downloadStorage, savedNovels, sourceRepositories,
 } from './reader-state';
-import { catalogSource, fetchRepository, gutenbergSource, type Novel } from './sources';
+import { catalogSource, gutenbergSource, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
 
+const kavitaFilter = 'kavita';
 const browseTabs = ['Sources', 'Extensions', 'Migrate'] as const;
 type BrowseTab = (typeof browseTabs)[number];
 
-export function SourcesScreen({ close, onSelect, active }: {
-  close: () => void; onSelect: (novel: Novel) => void; active: boolean;
+export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
+  close: () => void; onSelect: (novel: Novel) => void; active: boolean; reduceMotion: boolean;
 }) {
   const colors = usePalette();
   const styles = colors.night ? nightStyles : dayStyles;
   const [repositories, setRepositories] = useState(sourceRepositories);
+  const [kavitaServer, setKavitaServer] = useState<string>();
+  const [extension, setExtension] = useState<Extension>();
+  const [catalogError, setCatalogError] = useState<string>();
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [section, setSection] = useState<BrowseTab>('Sources');
   const [showDownloads, setShowDownloads] = useState(false);
   const [query, setQuery] = useState('');
   const [sourceUrl, setSourceUrl] = useState<string>();
-  const [url, setUrl] = useState('');
   const [results, setResults] = useState<Novel[]>([]);
-  const [busy, setBusy] = useState<string>();
-  const [error, setError] = useState<string>();
-  const activeWork = useRef(false);
   const downloadedBooks = showDownloads
     ? savedNovels().map(({ novel: book }) => ({ book, storage: downloadStorage(book.id) }))
       .filter(({ storage }) => storage.count > 0) : [];
   useEffect(() => {
     let current = true;
+    void configuredKavitaServer().then((server) => {
+      if (!current || !server) return;
+      setKavitaServer(server);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!active || section !== 'Sources' || showDownloads) return;
+    setCatalogError(undefined);
+    const controller = new AbortController();
     const selected = repositories.find((entry) => entry.url === sourceUrl);
     const sources = selected ? [catalogSource(selected)]
-      : sourceUrl === 'gutenberg' ? [gutenbergSource] : [gutenbergSource, ...repositories.map(catalogSource)];
+      : sourceUrl === 'gutenberg' ? [gutenbergSource] : sourceUrl === kavitaFilter ? []
+        : [gutenbergSource, ...repositories.map(catalogSource)];
+    if (sourceUrl === kavitaFilter) {
+      setResults([]);
+      setLoadingCatalog(true);
+    } else setLoadingCatalog(false);
     void Promise.all(sources.map((source) => source.search(query))).then((books) => {
-      if (current) setResults(books.flat());
+      if (!controller.signal.aborted && sourceUrl !== kavitaFilter) setResults(books.flat());
     });
-    return () => { current = false; };
-  }, [repositories, query, sourceUrl]);
+    const timer = kavitaServer && sourceUrl === kavitaFilter ? setTimeout(() => {
+        void kavitaSource(kavitaServer, controller.signal).search(query).then((books) => {
+          if (!controller.signal.aborted) setResults(books);
+        }).catch((cause) => {
+          if (!controller.signal.aborted) setCatalogError(cause instanceof Error ? cause.message : 'Could not load Kavita.');
+        }).finally(() => {
+          if (!controller.signal.aborted) setLoadingCatalog(false);
+        });
+    }, 300) : undefined;
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [active, kavitaServer, query, repositories, section, showDownloads, sourceUrl]);
 
   function back() {
-    if (busy) return;
-    setError(undefined);
     if (showDownloads) setShowDownloads(false);
     else close();
   }
 
   const backFromBrowse = useEffectEvent(back);
   useEffect(() => {
-    if (!active) return;
+    if (!active || extension) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       backFromBrowse();
       return true;
     });
     return () => listener.remove();
-  }, [active]);
+  }, [active, extension]);
 
-  async function run(label: string, work: () => Promise<void>) {
-    if (activeWork.current) return;
-    activeWork.current = true;
-    setBusy(label);
-    setError(undefined);
-    try {
-      await work();
-    } catch (cause) {
-      setError(cause instanceof Error && cause.message ? cause.message : 'The source could not be reached.');
-    } finally {
-      activeWork.current = false;
-      setBusy(undefined);
-    }
-  }
-
-  function addRepository(address: string) {
-    void run('Loading repository…', async () => {
-      saveSourceRepository(await fetchRepository(address));
-      setRepositories(sourceRepositories());
-      setUrl('');
-    });
-  }
-
-  function button(label: string, action: () => void, options: {
-    primary?: boolean; disabled?: boolean; label?: string; destructive?: boolean; whileBusy?: boolean;
-  } = {}) {
-    const disabled = options.disabled || (!!busy && !options.whileBusy);
-    return <FeedbackPressable accessibilityRole="button" accessibilityLabel={options.label} disabled={disabled} onPress={action}
-      style={[styles.button, options.primary && styles.primary, disabled && styles.disabled]}>
-      <Text style={[styles.buttonText, options.primary && styles.primaryText, options.destructive && styles.error]}>{label}</Text>
+  function button(label: string, action: () => void) {
+    return <FeedbackPressable accessibilityRole="button" onPress={action} style={styles.button}>
+      <Text style={styles.buttonText}>{label}</Text>
     </FeedbackPressable>;
+  }
+
+  function extensionRow(title: string, description: string, target: Extension) {
+    return (
+      <FeedbackPressable accessibilityRole="button" accessibilityLabel={title}
+        onPress={() => setExtension(target)} style={styles.extensionRow}>
+        <View style={styles.copy}>
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.secondary} numberOfLines={2}>{description}</Text>
+        </View>
+        <View style={styles.chevron} />
+      </FeedbackPressable>
+    );
   }
 
   function sourceFilter(label: string, filter?: string) {
     const selected = sourceUrl === filter;
     return (
       <FeedbackPressable key={filter ?? 'all'} accessibilityRole="radio" accessibilityLabel={label}
-        accessibilityState={{ checked: selected }} disabled={!!busy} onPress={() => setSourceUrl(filter)}
-        style={[styles.sourceFilter, busy && styles.disabled]}>
+        accessibilityState={{ checked: selected }} onPress={() => setSourceUrl(filter)} style={styles.sourceFilter}>
         <View style={[styles.sourcePill, selected && styles.sourcePillSelected]}>
           {selected && <View style={styles.sourceCheck} />}
           <Text numberOfLines={1} style={[styles.sourceLabel, selected && styles.sourceLabelSelected]}>{label}</Text>
@@ -116,45 +127,24 @@ export function SourcesScreen({ close, onSelect, active }: {
         <View style={styles.tabStrip}>
           {browseTabs.map((tab) => (
             <FeedbackPressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: section === tab }}
-              disabled={!!busy} onPress={() => {
-                setSection(tab);
-                setError(undefined);
-              }} style={styles.browseTab}>
+              onPress={() => setSection(tab)} style={styles.browseTab}>
               <Text style={[styles.tabLabel, section === tab && styles.activeBrowse]}>{tab}</Text>
               {section === tab && <View style={styles.underline} />}
             </FeedbackPressable>
           ))}
         </View>
-      </> : <ModalHeader title="Downloads" close={back} disabled={!!busy} />}
+      </> : <ModalHeader title="Downloads" close={back} />}
       {atBrowseRoot && section === 'Migrate' ? <View style={styles.emptyState}>
         <Icon name="browse" color={colors.muted} />
         <Text style={styles.secondary}>No sources to migrate</Text>
       </View> : <ScrollView key={showDownloads ? 'downloads' : section}
         contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {busy && <View style={styles.status} accessibilityLiveRegion="polite">
-          <ActivityIndicator color={colors.accent} /><Text style={[styles.secondary, styles.copy]}>{busy}</Text>
-        </View>}
-        {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {atBrowseRoot && section === 'Extensions' ? <>
-          <Text style={styles.secondary}>Add an HTTPS catalog for books you have permission to distribute.</Text>
-          <TextInput accessibilityLabel="Repository URL" value={url} onChangeText={setUrl}
-            style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false}
-            placeholder="https://example.org/catalog.json" placeholderTextColor={colors.muted} />
-          {button('Add repository', () => addRepository(url), { primary: true })}
-          {repositories.map((repository) => (
-            <View key={repository.url} style={styles.entry}>
-              <Text style={styles.title}>{repository.name}</Text>
-              <Text style={styles.secondary}>{repository.url}</Text>
-              <View style={styles.actions}>
-                {button('Refresh', () => addRepository(repository.url))}
-                {button('Remove repository', () => {
-                  removeSourceRepository(repository.url);
-                  setRepositories(sourceRepositories());
-                  if (sourceUrl === repository.url) setSourceUrl(undefined);
-                })}
-              </View>
-            </View>
-          ))}
+          {extensionRow('Kavita', kavitaServer ?? 'Connect to a Kavita library', { kind: 'kavita' })}
+          {repositories.map((repository) => <View key={repository.url}>
+            {extensionRow(repository.name, repository.url, { kind: 'repository', repository })}
+          </View>)}
+          {extensionRow('Add catalog repository', 'Connect to an HTTPS book catalog', { kind: 'repository' })}
         </> : showDownloads ? <>
           <Text style={styles.secondary}>
             {formatBytes(downloadedBooks.reduce((total, { storage }) => total + storage.bytes, 0))} downloaded across {downloadedBooks.length} {downloadedBooks.length === 1 ? 'book' : 'books'}
@@ -172,6 +162,7 @@ export function SourcesScreen({ close, onSelect, active }: {
             showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {sourceFilter('All sources')}
             {sourceFilter('Project Gutenberg', 'gutenberg')}
+            {kavitaServer && sourceFilter('Kavita', kavitaFilter)}
             {repositories.map((repository) => sourceFilter(repository.name, repository.url))}
           </ScrollView>
           <View style={styles.actions}>
@@ -180,14 +171,38 @@ export function SourcesScreen({ close, onSelect, active }: {
           </View>
           {results.map((item) => (
             <FeedbackPressable key={item.id} accessibilityRole="button" accessibilityLabel={`Browse ${item.title}`}
-              disabled={!!busy} onPress={() => onSelect(item)} style={styles.entry}>
+              onPress={() => onSelect(item)} style={styles.entry}>
               <Text style={styles.title}>{item.title}</Text>
               <Text style={styles.secondary}>{[item.author, item.source].filter(Boolean).join(' · ')}</Text>
             </FeedbackPressable>
           ))}
-          {!results.length && <Text style={styles.secondary}>No matches.</Text>}
+          {loadingCatalog && <ActivityIndicator accessibilityLabel="Searching Kavita" color={colors.accent} />}
+          {catalogError && <Text accessibilityRole="alert" style={styles.error}>{catalogError}</Text>}
+          {!loadingCatalog && !catalogError && !results.length && <Text style={styles.secondary}>No matches.</Text>}
         </>}
       </ScrollView>}
+      {extension && <ExtensionSettings extension={extension} server={kavitaServer} reduceMotion={reduceMotion}
+        close={() => setExtension(undefined)}
+        onKavitaConnected={(server) => {
+          setKavitaServer(server);
+          setSourceUrl(kavitaFilter);
+          setQuery('');
+          setSection('Sources');
+          setExtension(undefined);
+        }}
+        onKavitaDisconnected={() => {
+          setKavitaServer(undefined);
+          if (sourceUrl === kavitaFilter) setSourceUrl(undefined);
+        }}
+        onRepositoryChanged={(removedUrl) => {
+          const updated = sourceRepositories();
+          setRepositories(updated);
+          if (removedUrl && sourceUrl === removedUrl) setSourceUrl(undefined);
+          if (!removedUrl && extension.kind === 'repository' && extension.repository) {
+            const repository = updated.find(({ url }) => url === extension.repository?.url);
+            if (repository) setExtension({ kind: 'repository', repository });
+          }
+        }} />}
     </View>
   );
 }
@@ -204,7 +219,6 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   underline: { position: 'absolute', bottom: 0, width: 52, height: 3, borderTopLeftRadius: 3,
     borderTopRightRadius: 3, backgroundColor: colors.accent },
   emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: layout.gutter, gap: 10 },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { ...control, color: colors.ink, backgroundColor: colors.surface, borderColor: colors.border,
     borderWidth: 1, paddingHorizontal: 14, fontSize: 16 },
   sourceRail: { flexGrow: 0, backgroundColor: colors.surface, borderColor: colors.border,
@@ -219,15 +233,16 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   sourceCheck: { width: 6, height: 10, flexShrink: 0, borderColor: colors.onIndicator,
     borderRightWidth: 2, borderBottomWidth: 2, transform: [{ rotate: '45deg' }, { translateY: -1 }] },
   button: { ...control, backgroundColor: colors.surface, alignSelf: 'flex-start', padding: 10, paddingHorizontal: 14 },
-  primary: { backgroundColor: colors.accent },
   buttonText: { ...actionText, color: colors.accent, textAlign: 'center' },
-  primaryText: { color: colors.selectedText },
-  disabled: { opacity: 0.65 },
   title: { fontSize: 17, fontWeight: '600', color: colors.ink },
   secondary: { fontSize: 14, lineHeight: 21, color: colors.muted },
   error: { color: colors.error },
   entry: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: 12, gap: 4 },
-  copy: { flex: 1 },
+  extensionRow: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 68, paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  chevron: { width: 8, height: 8, marginRight: 5, borderTopWidth: 2, borderRightWidth: 2,
+    borderColor: colors.muted, transform: [{ rotate: '45deg' }] },
+  copy: { flex: 1, gap: 3 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
 const dayStyles = makeStyles(day);

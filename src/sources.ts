@@ -1,11 +1,12 @@
 import { strFromU8 } from 'fflate';
 import { URL } from 'react-native-url-polyfill';
 import { maxEpubBytes, openEpub } from './epub';
+import { readKavitaChapter, resolveKavitaNovel } from './kavita';
 
-export type Chapter = { id: string; title: string; url?: string };
+export type Chapter = { id: string; title: string; url?: string; kavitaFile?: { id: number; index?: number } };
 export type Novel = {
   id: string; title: string; author?: string; cover?: string; summary?: string;
-  source: string; epub?: string; chapters: Chapter[];
+  source: string; epub?: string; kavita?: { server: string; seriesId: number; bookId?: number }; chapters: Chapter[];
 };
 export type Repository = { url: string; name: string; novels: Novel[] };
 export type Source = {
@@ -164,7 +165,14 @@ export function catalogSource(repository: Repository): Source {
   };
 }
 
+export function resolveNovel(novel: Novel) {
+  if (novel.chapters.length) return Promise.resolve(novel);
+  if (novel.kavita) return resolveKavitaNovel(novel);
+  return novel.epub ? gutenbergSource.details(novel) : Promise.resolve(novel);
+}
+
 export async function fetchNovelChapter(novel: Novel, chapter: Chapter, signal?: AbortSignal) {
+  if (novel.kavita) return readKavitaChapter(novel, chapter, signal);
   if (novel.epub) return (await openArchive(novel.epub, signal)).chapterBody(Number(chapter.id));
   if (!chapter.url) throw new Error('Missing chapter address.');
   const text = strFromU8(await request(chapter.url, maxTextBytes, true, signal));

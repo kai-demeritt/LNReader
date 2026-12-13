@@ -14,6 +14,7 @@ import { day, night, usePalette } from './palette';
 import { actionText, layout } from './ui';
 
 type Tab = 'library' | OptionalTab | 'more';
+type DetailsRoute = { book: Book; group?: LibraryGroup; fromBrowse?: boolean; parent?: DetailsRoute };
 
 const tabs: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: 'library', label: 'Library' },
@@ -30,7 +31,7 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
   const { bottom, left, right } = useSafeAreaInsets();
   const libraryList = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selectedTab, setSelectedTab] = useState<Tab>('library');
-  const [details, setDetails] = useState<{ book: Book; group?: LibraryGroup; fromBrowse?: boolean }>();
+  const [details, setDetails] = useState<DetailsRoute>();
   const visibleTabs = tabs.filter(({ id }) => id === 'library' || id === 'more' || preferences[id]);
   const current = visibleTabs.find(({ id }) => id === selectedTab) ?? visibleTabs[0];
 
@@ -55,7 +56,7 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
             onDetails={(book, group) => setDetails({ book, group })} preferences={preferences} listRef={libraryList} />
         </View>
         {preferences.browse && <View style={current.id === 'browse' ? styles.screen : styles.hidden}>
-          <SourcesScreen active={active && current.id === 'browse' && !details}
+          <SourcesScreen active={active && current.id === 'browse' && !details} reduceMotion={reduceMotion}
             close={() => setSelectedTab('library')} onSelect={(novel) => {
               Keyboard.dismiss();
               setDetails({ book: onlineBook(novel), fromBrowse: true });
@@ -90,8 +91,11 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
           </Pressable>
         ))}
       </View>
-      {active && details && <BookDetails key={details.book.id} {...details} reduceMotion={reduceMotion}
-        close={() => setDetails(undefined)} onRead={onOpen} />}
+      {active && details && <BookDetails book={details.book} group={details.group} fromBrowse={details.fromBrowse}
+        reduceMotion={reduceMotion} close={() => setDetails(details.parent)}
+        onSelectBook={(book, fromSeriesList) => setDetails({
+          book, fromBrowse: true, parent: fromSeriesList ? details : details.parent,
+        })} onRead={onOpen} />}
     </>
   );
 }

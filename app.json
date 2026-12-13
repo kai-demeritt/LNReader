@@ -17,7 +17,9 @@
     },
     "plugins": [
       "@config-plugins/react-native-pdf",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-secure-store",
+      "./plugins/with-kavita-network"
     ]
   }
 }
