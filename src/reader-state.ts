@@ -224,6 +224,11 @@ export function savedNovels() {
     .map(({ novel, added_at }) => ({ novel: JSON.parse(novel) as Novel, addedAt: added_at }));
 }
 
+export function savedNovel(id: string): Novel | undefined {
+  const saved = db().getFirstSync<{ novel: string }>('SELECT novel FROM online_books WHERE id = ?', id);
+  return saved ? JSON.parse(saved.novel) : undefined;
+}
+
 export function saveNovel(novel: Novel) {
   db().runSync('INSERT INTO online_books (id, novel, added_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING',
     novel.id, JSON.stringify(novel), Date.now());

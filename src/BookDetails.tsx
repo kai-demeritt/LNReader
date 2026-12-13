@@ -14,7 +14,7 @@ import { ModalHeader } from './ModalHeader';
 import { day, night, usePalette } from './palette';
 import {
   allBooksLibraryId, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor, refreshSavedNovel,
-  removeDownloadedChapters, savedNovels, saveDownloadedChapter, saveNovel, setBookLibrary, type LibraryGroup,
+  removeDownloadedChapters, saveDownloadedChapter, savedNovel, saveNovel, setBookLibrary, type LibraryGroup,
 } from './reader-state';
 import { fetchNovelChapter, resolveNovel, type Chapter, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
@@ -35,12 +35,13 @@ export function BookDetails(props: BookDetailsProps) {
   return (
     <EdgeModal onRequestClose={closeDetails} animationType={props.reduceMotion ? 'none' : 'slide'}>
       <BookDetailsContent key={`${props.book.id}:${props.book.online?.kavita?.bookId ?? ''}`}
-        {...props} close={closeDetails} activeWork={activeWork} />
+        {...props} onRequestClose={closeDetails} activeWork={activeWork} />
     </EdgeModal>
   );
 }
 
-function BookDetailsContent({ book, group, fromBrowse, close, onSelectBook, onRead, activeWork }: BookDetailsProps & {
+function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, onSelectBook, onRead, activeWork }: BookDetailsProps & {
+  onRequestClose: () => void;
   activeWork: RefObject<boolean>;
 }) {
   const colors = usePalette();
@@ -50,7 +51,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onSelectBook, onRe
     && (fromBrowse || isLegacyKavitaSeries(book.online));
   const [resolved, setResolved] = useState(fromBrowse || opensKavitaSeries ? undefined : book);
   const [series, setSeries] = useState<{ books: Novel[]; legacy?: Novel }>();
-  const [inLibrary, setInLibrary] = useState(!fromBrowse);
+  const [inLibrary, setInLibrary] = useState(() => !book.online || !!savedNovel(book.id));
   const [available, setAvailable] = useState(() => downloadedChapterIds(book.id));
   const [fileBytes, setFileBytes] = useState<number>();
   const [localCount, setLocalCount] = useState(0);
@@ -77,6 +78,9 @@ function BookDetailsContent({ book, group, fromBrowse, close, onSelectBook, onRe
   const resumeIndex = Math.max(0, Math.min(chapters.length - 1, (progress?.position ?? 1) - 1));
   const hasUpcoming = novel?.chapters.some(({ id }, index) => index >= resumeIndex && !available.has(id));
   const removalLabel = group ? 'Remove from library' : book.imported || book.online ? 'Delete book' : 'Remove sample';
+  const canRemove = group
+    ? memberships.some(({ libraryId, bookId }) => libraryId === group.id && bookId === book.id)
+    : inLibrary;
   const openOnlyBook = useEffectEvent((novel: Novel) => onSelectBook(onlineBook(novel), false));
 
   useEffect(() => () => batch.current?.abort(), []);
@@ -87,7 +91,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onSelectBook, onRe
       if (book.online && (fromBrowse || opensKavitaSeries)) {
         const incoming = book.online;
         try {
-          const saved = savedNovels().find(({ novel }) => novel.id === book.id)?.novel;
+          const saved = savedNovel(book.id);
           let target = incoming;
           if (opensKavitaSeries) {
             const downloaded = downloadedChapterIds(book.id);
@@ -218,16 +222,35 @@ function BookDetailsContent({ book, group, fromBrowse, close, onSelectBook, onRe
         : 'This removes the sample from your library and clears its reading progress.', [
       { text: 'Cancel', style: 'cancel' },
       { text: removalLabel, style: 'destructive', onPress: () => void run('Removing book…', async () => {
-        if (group) setBookLibrary(book.id, group.id, false);
-        else await removeBook(book);
-        close();
+        if (group) {
+          setBookLibrary(book.id, group.id, false);
+          setMemberships(libraryMemberships());
+          setNotice(`Removed from ${group.name}.`);
+          return;
+        }
+
+        await removeBook(book);
+        if (!book.online) {
+          close();
+          return;
+        }
+
+        setInLibrary(false);
+        setMemberships(libraryMemberships());
+        setAvailable(downloadedChapterIds(book.id));
+        setSeries((current) => current && { books: current.books });
+        setManage(false);
+        setManageLibrary(false);
+        setCustom(false);
+        setAmount('');
+        setNotice('Removed from library.');
       }) },
     ]);
   }
 
   return (
       <View style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}>
-        <ModalHeader title={series ? 'Series' : 'Book Details'} close={close} disabled={!!busy} />
+        <ModalHeader title={series ? 'Series' : 'Book Details'} close={onRequestClose} disabled={!!busy} />
         <ModalScrollView contentContainerStyle={styles.content}>
           <View style={styles.hero}>
             <BookCover cover={shown.cover} large />
@@ -267,8 +290,9 @@ function BookDetailsContent({ book, group, fromBrowse, close, onSelectBook, onRe
               );
             })}
             {series.legacy && !!available.size && <Text style={styles.secondary}>Use the download icon to open a previously saved copy.</Text>}
-            {series.legacy && button(removalLabel, confirmBookRemoval, { destructive: true })}
+            {series.legacy && canRemove && button(removalLabel, confirmBookRemoval, { destructive: true })}
             {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+            {notice && <Text accessibilityLiveRegion="polite" style={styles.secondary}>{notice}</Text>}
           </View>}
           {resolved && <>
             <View style={styles.actions}>
@@ -333,7 +357,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onSelectBook, onRe
                   </Pressable>
                 );
               })}
-              {button(removalLabel, confirmBookRemoval, { destructive: true })}
+              {canRemove && button(removalLabel, confirmBookRemoval, { destructive: true })}
             </View>}
             {novel && manage && <View style={styles.detail}>
               <View style={styles.actions}>
