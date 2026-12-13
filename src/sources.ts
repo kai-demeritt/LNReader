@@ -1,4 +1,5 @@
 import { strFromU8 } from 'fflate';
+import { URL } from 'react-native-url-polyfill';
 import { maxEpubBytes, openEpub } from './epub';
 
 export type Chapter = { id: string; title: string; url?: string };

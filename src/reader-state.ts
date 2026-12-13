@@ -241,6 +241,12 @@ export function refreshSavedNovel(saved: Novel, latest: Novel) {
   return novel;
 }
 
+export function downloadedChapterIds(id: string) {
+  return new Set(db().getAllSync<{ chapter_id: string }>(
+    'SELECT chapter_id FROM online_chapters WHERE book_id = ?', id,
+  ).map(({ chapter_id }) => chapter_id));
+}
+
 export function downloadedChapters(id: string) {
   return new Map(db().getAllSync<{ chapter_id: string; body: string }>(
     'SELECT chapter_id, body FROM online_chapters WHERE book_id = ?', id,

@@ -10,7 +10,7 @@ import { maxEpubBytes, openEpub } from './src/epub';
 import { FeedbackPressable as Pressable } from './src/FeedbackPressable';
 import { type Book, allBooks, onlineBook } from './src/library';
 import { LibraryScreen, errorMessage as message } from './src/LibraryScreen';
-import { downloadedChapters, progressFor, recordBookOpened, saveProgress, saveSetting, setting } from './src/reader-state';
+import { downloadedChapterIds, downloadedChapters, progressFor, recordBookOpened, saveProgress, saveSetting, setting } from './src/reader-state';
 import { type ReadingSettings, readingSettings, readingSettingsFor, saveBookSettings, saveReadingSetting } from './src/reading-settings';
 import { SourcesScreen } from './src/SourcesScreen';
 import { type Novel } from './src/sources';
@@ -365,6 +365,11 @@ function AppContent() {
   }
 
   function openBook(selected: Book) {
+    if (selected.online && !progressFor(selected.id)) {
+      const available = downloadedChapterIds(selected.id);
+      const index = selected.online.chapters.findIndex(({ id }) => available.has(id));
+      if (index >= 0) saveProgress(selected.id, { position: index + 1, total: selected.online.chapters.length, fraction: 0 });
+    }
     const preferences = readingSettingsFor(selected.id, defaults);
     saveSetting('last-open-book', selected.id);
     readerTransition.setValue(reduceMotion ? 1 : 0);

@@ -9,7 +9,7 @@ import { ModalHeader } from './ModalHeader';
 import { actionText, control, displayFont, layout } from './ui';
 import { type Novel } from './sources';
 import {
-  type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, downloadedChapters, lastOpenedBooks, libraryGroups,
+  type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, downloadedChapterIds, lastOpenedBooks, libraryGroups,
   libraryMemberships, librarySortKey, moveLibrary, progressFor, renameLibrary, saveSetting, setBookLibrary, setting,
 } from './reader-state';
 
@@ -365,7 +365,7 @@ export function LibraryScreen({ active, onOpen, onSettings, onBrowse, reduceMoti
     editions.set(key, (editions.get(key) ?? 0) + 1);
   }
   function openBook(book: Book) {
-    if (book.online && !downloadedChapters(book.id).size) onBrowse(book.online);
+    if (book.online && !downloadedChapterIds(book.id).size) onBrowse(book.online);
     else onOpen(book);
   }
 

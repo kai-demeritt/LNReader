@@ -7,7 +7,7 @@ import { FeedbackPressable } from './FeedbackPressable';
 import { ModalHeader } from './ModalHeader';
 import { day, night, usePalette } from './palette';
 import {
-  downloadedChapters, refreshSavedNovel, removeSourceRepository, savedNovels, saveDownloadedChapter,
+  downloadedChapterIds, refreshSavedNovel, removeSourceRepository, savedNovels, saveDownloadedChapter,
   saveNovel, saveSourceRepository, sourceRepositories,
 } from './reader-state';
 import { catalogSource, fetchNovelChapter, fetchRepository, gutenbergSource, type Chapter, type Novel } from './sources';
@@ -27,7 +27,7 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead }: {
   const [results, setResults] = useState<Novel[]>([]);
   const [novel, setNovel] = useState(initialNovel);
   const [inLibrary, setInLibrary] = useState(!!initialNovel);
-  const [available, setAvailable] = useState(() => initialNovel ? downloadedChapters(initialNovel.id) : new Map<string, string>());
+  const [available, setAvailable] = useState(() => initialNovel ? downloadedChapterIds(initialNovel.id) : new Set<string>());
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
 
@@ -70,7 +70,7 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead }: {
         : book.epub ? await gutenbergSource.details(book) : book;
       setNovel(details);
       setInLibrary(!!saved);
-      setAvailable(downloadedChapters(details.id));
+      setAvailable(downloadedChapterIds(details.id));
     });
   }
 
@@ -78,7 +78,7 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead }: {
     void run(`Downloading ${chapter.title}…`, async () => {
       const body = await fetchNovelChapter(book, chapter);
       saveDownloadedChapter(book.id, chapter.id, body);
-      setAvailable(downloadedChapters(book.id));
+      setAvailable(downloadedChapterIds(book.id));
     });
   }
 
