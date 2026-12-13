@@ -285,7 +285,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
               <Text accessibilityRole="header" style={styles.title}>{shown.title}</Text>
               {shown.author && <Text style={styles.secondary}>{shown.author}</Text>}
               <Text style={styles.secondary}>{shown.online?.source ?? shown.format.toUpperCase()}</Text>
-              {(!opensKavitaSeries || resolved) && <Text style={styles.secondary}>{readingPosition(shown, progress)}</Text>}
+              {(!opensKavitaSeries || resolved || series?.legacy) && <Text style={styles.secondary}>{readingPosition(shown, progress)}</Text>}
             </View>
           </View>
           {!resolved && !series && <View style={styles.detail} accessibilityLiveRegion="polite">

@@ -5,6 +5,7 @@ import { fromByteArray } from 'base64-js';
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 
 import { maxEpubBytes, openEpub } from './epub';
+import { isLegacyKavitaSeries } from './kavita';
 import { type BookMetadata, type Progress, hiddenSampleIds, metadataFor, removeBookData, savedNovels, saveMetadata } from './reader-state';
 
 import { type Novel } from './sources';
@@ -168,5 +169,6 @@ export async function importBooks() {
 
 export function readingPosition(book: Book, progress: Progress | undefined) {
   if (!progress) return 'Unread';
-  return `${book.format === 'pdf' ? 'Page' : 'Chapter'} ${progress.position} of ${progress.total}`;
+  const unit = book.format === 'pdf' ? 'Page' : isLegacyKavitaSeries(book.online) ? 'Book' : 'Chapter';
+  return `${unit} ${progress.position} of ${progress.total}`;
 }
