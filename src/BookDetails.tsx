@@ -15,7 +15,7 @@ import {
   allBooksLibraryId, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor, refreshSavedNovel,
   removeDownloadedChapters, savedNovels, saveDownloadedChapter, saveDownloadedNovelChapter, saveNovel, setBookLibrary, type LibraryGroup,
 } from './reader-state';
-import { fetchNovelChapter, gutenbergSource, type Chapter, type Novel } from './sources';
+import { fetchNovelChapter, resolveNovel, type Chapter, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
 
 type DetailAction = { primary?: boolean; disabled?: boolean; destructive?: boolean; whileBusy?: boolean };
@@ -66,8 +66,8 @@ export function BookDetails({ book, group, fromBrowse, close, reduceMotion, onRe
         const incoming = book.online;
         try {
           const saved = savedNovels().find(({ novel }) => novel.id === book.id)?.novel;
-          const details = saved ? (incoming.epub ? saved : refreshSavedNovel(saved, incoming))
-            : incoming.epub && !incoming.chapters.length ? await gutenbergSource.details(incoming) : incoming;
+          const details = saved ? (incoming.chapters.length ? refreshSavedNovel(saved, incoming) : saved)
+            : await resolveNovel(incoming);
           if (!current) return;
           setAvailable(downloadedChapterIds(book.id));
           setInLibrary(!!saved);

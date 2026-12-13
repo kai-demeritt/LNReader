@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { formatBytes } from './downloads';
 import { FeedbackPressable } from './FeedbackPressable';
 import { Icon } from './Icon';
+import { configuredKavitaServer, connectKavita, defaultKavitaServer, disconnectKavita, kavitaSource } from './kavita';
 import { ModalHeader } from './ModalHeader';
 import { day, night, usePalette } from './palette';
 import {
@@ -12,6 +13,7 @@ import {
 import { catalogSource, fetchRepository, gutenbergSource, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
 
+const kavitaFilter = 'kavita';
 const browseTabs = ['Sources', 'Extensions', 'Migrate'] as const;
 type BrowseTab = (typeof browseTabs)[number];
 
@@ -21,6 +23,11 @@ export function SourcesScreen({ close, onSelect, active }: {
   const colors = usePalette();
   const styles = colors.night ? nightStyles : dayStyles;
   const [repositories, setRepositories] = useState(sourceRepositories);
+  const [kavitaServer, setKavitaServer] = useState<string>();
+  const [draftServer, setDraftServer] = useState(defaultKavitaServer);
+  const [authKey, setAuthKey] = useState('');
+  const [catalogError, setCatalogError] = useState<string>();
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [section, setSection] = useState<BrowseTab>('Sources');
   const [showDownloads, setShowDownloads] = useState(false);
   const [query, setQuery] = useState('');
@@ -35,14 +42,40 @@ export function SourcesScreen({ close, onSelect, active }: {
       .filter(({ storage }) => storage.count > 0) : [];
   useEffect(() => {
     let current = true;
+    void configuredKavitaServer().then((server) => {
+      if (!current || !server) return;
+      setKavitaServer(server);
+      setDraftServer(server);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!active || section !== 'Sources' || showDownloads) return;
+    setCatalogError(undefined);
+    const controller = new AbortController();
     const selected = repositories.find((entry) => entry.url === sourceUrl);
     const sources = selected ? [catalogSource(selected)]
-      : sourceUrl === 'gutenberg' ? [gutenbergSource] : [gutenbergSource, ...repositories.map(catalogSource)];
+      : sourceUrl === 'gutenberg' ? [gutenbergSource] : sourceUrl === kavitaFilter ? []
+        : [gutenbergSource, ...repositories.map(catalogSource)];
+    if (sourceUrl === kavitaFilter) {
+      setResults([]);
+      setLoadingCatalog(true);
+    } else setLoadingCatalog(false);
     void Promise.all(sources.map((source) => source.search(query))).then((books) => {
-      if (current) setResults(books.flat());
+      if (!controller.signal.aborted && sourceUrl !== kavitaFilter) setResults(books.flat());
     });
-    return () => { current = false; };
-  }, [repositories, query, sourceUrl]);
+    const timer = kavitaServer && sourceUrl === kavitaFilter ? setTimeout(() => {
+        void kavitaSource(kavitaServer, controller.signal).search(query).then((books) => {
+          if (!controller.signal.aborted) setResults(books);
+        }).catch((cause) => {
+          if (!controller.signal.aborted) setCatalogError(cause instanceof Error ? cause.message : 'Could not load Kavita.');
+        }).finally(() => {
+          if (!controller.signal.aborted) setLoadingCatalog(false);
+        });
+    }, 300) : undefined;
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [active, kavitaServer, query, repositories, section, showDownloads, sourceUrl]);
 
   function back() {
     if (busy) return;
@@ -136,6 +169,36 @@ export function SourcesScreen({ close, onSelect, active }: {
         </View>}
         {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {atBrowseRoot && section === 'Extensions' ? <>
+          <View style={styles.connection}>
+            <Text accessibilityRole="header" style={styles.title}>Kavita</Text>
+            {kavitaServer && <Text style={styles.secondary}>{kavitaServer}</Text>}
+            <TextInput accessibilityLabel="Kavita server address" value={draftServer} onChangeText={setDraftServer}
+              style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false}
+              autoComplete="off" textContentType="none"
+              placeholder="https://kavita.example.org" placeholderTextColor={colors.muted} />
+            <TextInput accessibilityLabel="Kavita Auth Key" value={authKey} onChangeText={setAuthKey}
+              style={styles.input} secureTextEntry autoCapitalize="none" autoCorrect={false}
+              autoComplete="off" textContentType="none" importantForAutofill="no"
+              placeholder="Kavita Auth Key" placeholderTextColor={colors.muted} />
+            <View style={styles.actions}>
+              {button(kavitaServer ? 'Update connection' : 'Connect Kavita', () => void run('Connecting to Kavita…', async () => {
+                const server = await connectKavita(draftServer, authKey);
+                Keyboard.dismiss();
+                setKavitaServer(server);
+                setDraftServer(server);
+                setAuthKey('');
+                setSourceUrl(kavitaFilter);
+                setQuery('');
+                setSection('Sources');
+              }), { primary: true })}
+              {kavitaServer && button('Disconnect Kavita', () => void run('Disconnecting Kavita…', async () => {
+                await disconnectKavita();
+                setKavitaServer(undefined);
+                setAuthKey('');
+                if (sourceUrl === kavitaFilter) setSourceUrl(undefined);
+              }))}
+            </View>
+          </View>
           <Text style={styles.secondary}>Add an HTTPS catalog for books you have permission to distribute.</Text>
           <TextInput accessibilityLabel="Repository URL" value={url} onChangeText={setUrl}
             style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false}
@@ -172,6 +235,7 @@ export function SourcesScreen({ close, onSelect, active }: {
             showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {sourceFilter('All sources')}
             {sourceFilter('Project Gutenberg', 'gutenberg')}
+            {kavitaServer && sourceFilter('Kavita', kavitaFilter)}
             {repositories.map((repository) => sourceFilter(repository.name, repository.url))}
           </ScrollView>
           <View style={styles.actions}>
@@ -185,7 +249,9 @@ export function SourcesScreen({ close, onSelect, active }: {
               <Text style={styles.secondary}>{[item.author, item.source].filter(Boolean).join(' · ')}</Text>
             </FeedbackPressable>
           ))}
-          {!results.length && <Text style={styles.secondary}>No matches.</Text>}
+          {loadingCatalog && <ActivityIndicator accessibilityLabel="Searching Kavita" color={colors.accent} />}
+          {catalogError && <Text accessibilityRole="alert" style={styles.error}>{catalogError}</Text>}
+          {!loadingCatalog && !catalogError && !results.length && <Text style={styles.secondary}>No matches.</Text>}
         </>}
       </ScrollView>}
     </View>
@@ -204,6 +270,7 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   underline: { position: 'absolute', bottom: 0, width: 52, height: 3, borderTopLeftRadius: 3,
     borderTopRightRadius: 3, backgroundColor: colors.accent },
   emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: layout.gutter, gap: 10 },
+  connection: { gap: 10, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { ...control, color: colors.ink, backgroundColor: colors.surface, borderColor: colors.border,
     borderWidth: 1, paddingHorizontal: 14, fontSize: 16 },

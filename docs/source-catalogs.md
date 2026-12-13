@@ -32,3 +32,11 @@ Host a version 1 JSON manifest and UTF-8 plain-text chapter files on the same HT
 ```
 
 Use stable book IDs within each catalog and stable chapter IDs within each book. Optional author, summary, and cover fields appear in the library. File URLs resolve relative to the manifest. Host books you have permission to distribute. Catalogs carry data only, and the app renders chapter text in its existing reader.
+
+## Kavita
+
+Open **Browse → Extensions → Kavita** and enter the server address and a current Auth Key from Kavita’s [3rd Party Clients settings](https://wiki.kavitareader.com/guides/user-settings/3rdpartyclients/). Connected servers appear under the **Kavita** source filter. The connection uses Kavita’s [Auth Key API](https://wiki.kavitareader.com/guides/api/), and the key stays in the device’s secure storage. If iOS offers to save it again as a password, you can dismiss that prompt.
+
+This source supports EPUB series and local reading progress. Standalone EPUBs use their internal chapter order. For a series with multiple EPUBs, each server volume appears as a reading entry. Downloaded entries stay available offline after disconnecting the server. Other Kavita media formats and server-side progress sync are outside this integration.
+
+Use an HTTPS server URL. This build also permits HTTP for `kavita.example.org`, the configured Tailscale server.
