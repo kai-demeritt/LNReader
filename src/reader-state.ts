@@ -11,6 +11,7 @@ function db() {
   const connection = openDatabaseSync('library.db');
   connection.execSync(`
     PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS metadata (
       id TEXT PRIMARY KEY, size INTEGER NOT NULL, modified INTEGER NOT NULL,
       title TEXT, author TEXT
@@ -30,12 +31,22 @@ function db() {
     );
     CREATE TABLE IF NOT EXISTS book_activity (id TEXT PRIMARY KEY, opened_at INTEGER NOT NULL);
   `);
-  if ((connection.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0) < 1) {
+  const version = connection.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
+  if (version < 1) {
     connection.execSync(`
       BEGIN;
       ALTER TABLE metadata ADD COLUMN cover TEXT;
       DELETE FROM metadata;
       PRAGMA user_version = 1;
+      COMMIT;
+    `);
+  }
+  if (version < 2) {
+    connection.execSync(`
+      BEGIN;
+      ALTER TABLE libraries ADD COLUMN sort_position INTEGER NOT NULL DEFAULT 0;
+      UPDATE libraries SET sort_position = id;
+      PRAGMA user_version = 2;
       COMMIT;
     `);
   }
@@ -84,15 +95,53 @@ export function saveSetting(key: string, value: string) {
 }
 
 export function libraryGroups() {
-  return db().getAllSync<LibraryGroup>('SELECT id, name FROM libraries ORDER BY id');
+  return db().getAllSync<LibraryGroup>('SELECT id, name FROM libraries ORDER BY sort_position, id');
+}
+
+export function librarySortKey(id?: number) {
+  return id === undefined ? 'library-sort' : `library-sort:${id}`;
 }
 
 export function createLibrary(name: string) {
   const trimmed = name.trim();
   if (!trimmed) throw new Error('Enter a library name.');
-  const result = db().runSync('INSERT INTO libraries (name) VALUES (?) ON CONFLICT(name) DO NOTHING', trimmed);
+  const result = db().runSync(
+    'INSERT INTO libraries (name, sort_position) VALUES (?, (SELECT COALESCE(MAX(sort_position), 0) + 1 FROM libraries)) ON CONFLICT(name) DO NOTHING',
+    trimmed,
+  );
   if (!result.changes) throw new Error('A library with that name already exists.');
   return { id: result.lastInsertRowId, name: trimmed };
+}
+
+export function renameLibrary(id: number, name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error('Enter a library name.');
+  const result = db().runSync('UPDATE OR IGNORE libraries SET name = ? WHERE id = ?', trimmed, id);
+  if (!result.changes) throw new Error('A library with that name already exists.');
+}
+
+export function moveLibrary(id: number, direction: -1 | 1) {
+  const connection = db();
+  connection.withTransactionSync(() => {
+    const groups = connection.getAllSync<{ id: number; sort_position: number }>(
+      'SELECT id, sort_position FROM libraries ORDER BY sort_position, id',
+    );
+    const index = groups.findIndex((group) => group.id === id);
+    const current = groups[index];
+    const neighbor = groups[index + direction];
+    if (!current || !neighbor) return;
+    connection.runSync('UPDATE libraries SET sort_position = CASE id WHEN ? THEN ? ELSE ? END WHERE id IN (?, ?)',
+      id, neighbor.sort_position, current.sort_position, id, neighbor.id);
+  });
+}
+
+export function deleteLibrary(id: number) {
+  const connection = db();
+  connection.withTransactionSync(() => {
+    connection.runSync('DELETE FROM libraries WHERE id = ?', id);
+    connection.runSync("DELETE FROM settings WHERE key = ? OR (key = 'last-library' AND value = ?)",
+      librarySortKey(id), String(id));
+  });
 }
 
 export function libraryMemberships() {

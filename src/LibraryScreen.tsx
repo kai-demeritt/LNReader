@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { type Book, importBooks, localBooks, readMetadata, samples } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import {
-  type BookMetadata, type LibraryGroup, type Progress, createLibrary, lastOpenedBooks, libraryGroups,
-  libraryMemberships, progressFor, saveSetting, setBookLibrary, setting,
+  type BookMetadata, type LibraryGroup, type Progress, createLibrary, deleteLibrary, lastOpenedBooks, libraryGroups,
+  libraryMemberships, librarySortKey, moveLibrary, progressFor, renameLibrary, saveSetting, setBookLibrary, setting,
 } from './reader-state';
 
 import { day, night, usePalette } from './palette';
@@ -125,12 +125,8 @@ const sortOptions = [
 ] as const;
 type Sort = (typeof sortOptions)[number]['id'];
 
-function sortSettingKey(libraryId?: number) {
-  return libraryId === undefined ? 'library-sort' : `library-sort:${libraryId}`;
-}
-
 function readSort(libraryId?: number): Sort {
-  const saved = setting(sortSettingKey(libraryId));
+  const saved = setting(librarySortKey(libraryId));
   return sortOptions.find((option) => option.id === saved)?.id ?? 'recently-added';
 }
 
@@ -149,12 +145,18 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
     return groups.find(({ id }) => id === stored)?.id;
   });
   const [sort, setSort] = useState(() => readSort(selectedGroup));
-  const [menu, setMenu] = useState<'sort' | 'create'>();
+  const [menu, setMenu] = useState<'sort' | 'create' | 'manage' | 'rename' | 'delete'>();
+  const [managedId, setManagedId] = useState<number>();
   const [name, setName] = useState('');
   const [menuError, setMenuError] = useState<string>();
   const [details, setDetails] = useState<Book>();
   const [error, setError] = useState<string>();
   const [importing, setImporting] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const tabs = useRef<ComponentRef<typeof ScrollView>>(null);
+  const revealNewTab = useRef(false);
+  const revealSavedTab = useRef(selectedGroup !== undefined);
 
   function refresh() {
     const imported = localBooks();
@@ -219,29 +221,72 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
     setMenu(next);
   }
 
+  function manageLibrary(id: number) {
+    setManagedId(id);
+    setMenuError(undefined);
+    setMenu('manage');
+  }
+
   function selectLibrary(id?: number) {
     saveSetting('last-library', id === undefined ? '' : String(id));
     setSort(readSort(id));
     setSelectedGroup(id);
   }
 
-  function addLibrary() {
+  const managedIndex = groups.findIndex(({ id }) => id === managedId);
+  const managed = groups[managedIndex];
+  const editingName = menu === 'create' || menu === 'rename';
+
+  function submitLibraryName() {
     try {
-      const group = createLibrary(name);
-      setGroups((current) => [...current, group]);
-      selectLibrary(group.id);
+      if (menu === 'rename' && managed) {
+        renameLibrary(managed.id, name);
+        setGroups(libraryGroups());
+      } else if (menu === 'create') {
+        const created = createLibrary(name);
+        revealNewTab.current = true;
+        setGroups(libraryGroups());
+        selectLibrary(created.id);
+      }
       setMenu(undefined);
     } catch (cause) {
-      setMenuError(errorMessage(cause, 'Could not create the library.'));
+      setMenuError(errorMessage(cause, 'Could not save the library.'));
+    }
+  }
+
+  function changeLibraryOrder(direction: -1 | 1) {
+    if (!managed) return;
+    try {
+      moveLibrary(managed.id, direction);
+      setGroups(libraryGroups());
+      setMenuError(undefined);
+    } catch (cause) {
+      setMenuError(errorMessage(cause, 'Could not move the library.'));
+    }
+  }
+
+  function removeLibrary() {
+    if (!managed) return;
+    try {
+      deleteLibrary(managed.id);
+      setGroups(libraryGroups());
+      setMemberships(libraryMemberships());
+      if (selectedGroup === managed.id) selectLibrary();
+      setMenu(undefined);
+    } catch (cause) {
+      setMenuError(errorMessage(cause, 'Could not delete the library.'));
     }
   }
 
   const group = groups.find(({ id }) => id === selectedGroup);
   const memberIds = new Set(memberships.filter(({ libraryId }) => libraryId === group?.id).map(({ bookId }) => bookId));
+  const search = query.trim().toLocaleLowerCase();
   const displayedBooks = [...books, ...samples].filter(({ id }) => !group || memberIds.has(id)).map((book) => {
     const info = metadata[book.id];
     return { ...book, title: info?.title || book.title, author: info?.author || book.author, cover: info?.cover };
-  }).sort((left, right) => {
+  }).filter((book) => !search || [book.title, book.author, book.filename].some(
+    (value) => value?.toLocaleLowerCase().includes(search),
+  )).sort((left, right) => {
     let order = 0;
     if (sort === 'recently-read') {
       order = (opened.get(right.id) ?? Number(!!positions[right.id])) -
@@ -266,32 +311,61 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
 
   return (
     <>
-      <ScrollView style={styles.bookList} contentContainerStyle={styles.library}>
+      <ScrollView style={styles.bookList} contentContainerStyle={styles.library} keyboardShouldPersistTaps="handled">
         <Text accessibilityRole="header" style={styles.heading}>{group?.name ?? 'Your library'}</Text>
         <View style={styles.actions}>
           <Pressable accessibilityRole="button" onPress={addBooks} disabled={importing} style={styles.importButton}>
             <Text style={styles.importLabel}>{importing ? 'Importing…' : '+  Import books'}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Sort books" onPress={() => openMenu('sort')} style={styles.sortButton}>
-            <Text style={styles.link}>Sort</Text>
-          </Pressable>
+          <View style={styles.listTools}>
+            <Pressable accessibilityRole="button" accessibilityLabel={searchOpen ? 'Close search' : 'Search books'}
+              accessibilityState={{ expanded: searchOpen }} style={[styles.sortButton, styles.searchButton]}
+              onPress={() => {
+                if (searchOpen) setQuery('');
+                setSearchOpen(!searchOpen);
+              }}>
+              <View style={styles.searchLens}><View style={styles.searchHandle} /></View>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Sort books" onPress={() => openMenu('sort')} style={styles.sortButton}>
+              <Text style={styles.link}>Sort</Text>
+            </Pressable>
+          </View>
         </View>
+        {searchOpen && <TextInput accessibilityLabel="Search library" autoFocus value={query} onChangeText={setQuery}
+          autoCapitalize="none" autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing"
+          placeholder="Search title, author, or file name" placeholderTextColor={styles.empty.color}
+          style={[styles.input, styles.searchInput]} />}
         {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {displayedBooks.length ? displayedBooks.map((book) => row(book, (editions.get(editionKey(book)) ?? 0) > 1))
-          : <Text style={styles.empty}>Import books here or add them from a book’s Details.</Text>}
+          : <Text style={styles.empty}>{search ? 'No matching books.' : 'Import books here or add them from a book’s Details.'}</Text>}
       </ScrollView>
       <View style={styles.tabBar}>
-        <ScrollView horizontal style={styles.tabs} contentContainerStyle={styles.tabStrip} showsHorizontalScrollIndicator={false}>
-          {[{ id: undefined, name: 'All books' }, ...groups].map((item) => (
-            <Pressable key={item.id ?? 'all'} accessibilityRole="tab" accessibilityState={{ selected: item.id === group?.id }}
-              onPress={() => selectLibrary(item.id)} style={[styles.tab, item.id === group?.id && styles.selectedTab]}>
-              <Text numberOfLines={1} style={[styles.link, item.id === group?.id && styles.selectedTabText]}>{item.name}</Text>
+        <ScrollView ref={tabs} horizontal style={styles.tabs} contentContainerStyle={styles.tabStrip}
+          showsHorizontalScrollIndicator={false} onContentSizeChange={() => {
+            if (revealNewTab.current) {
+              revealNewTab.current = false;
+              tabs.current?.scrollToEnd({ animated: !reduceMotion });
+            }
+          }}>
+          {[{ id: undefined, name: 'All books' }, ...groups].map(({ id, name: label }) => (
+            <Pressable key={id ?? 'all'} accessibilityRole="tab" accessibilityState={{ selected: id === group?.id }}
+              accessibilityActions={id === undefined ? undefined : [{ name: 'manage', label: 'Manage library' }]}
+              onAccessibilityAction={() => { if (id !== undefined) manageLibrary(id); }}
+              onLongPress={id === undefined ? undefined : () => manageLibrary(id)}
+              onLayout={({ nativeEvent }) => {
+                if (revealSavedTab.current && id === selectedGroup) {
+                  revealSavedTab.current = false;
+                  tabs.current?.scrollTo({ x: Math.max(0, nativeEvent.layout.x - 10), animated: false });
+                }
+              }}
+              onPress={() => selectLibrary(id)} style={[styles.tab, id === group?.id && styles.selectedTab]}>
+              <Text numberOfLines={1} style={[styles.link, id === group?.id && styles.selectedTabText]}>{label}</Text>
             </Pressable>
           ))}
+          <Pressable accessibilityRole="button" accessibilityLabel="New library" onPress={() => openMenu('create')} style={styles.tab}>
+            <Text style={styles.addTab}>+</Text>
+          </Pressable>
         </ScrollView>
-        <Pressable accessibilityRole="button" accessibilityLabel="New library" onPress={() => openMenu('create')} style={styles.tab}>
-          <Text style={styles.addTab}>+</Text>
-        </Pressable>
         <Pressable accessibilityRole="tab" onPress={onSettings} style={styles.tab}>
           <Text style={styles.link}>Settings</Text>
         </Pressable>
@@ -303,26 +377,56 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
         }} />}
       <Modal visible={menu !== undefined} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setMenu(undefined)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={[styles.menuOverlay, menu === 'create' && Platform.OS === 'android' && styles.centerMenu]}>
+          style={[styles.menuOverlay, editingName && Platform.OS === 'android' && styles.centerMenu]}>
           <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setMenu(undefined)} />
           <SafeAreaView edges={['bottom']} style={styles.menuCard} accessibilityViewIsModal>
             <View style={styles.menuHeader}>
-              <Text accessibilityRole="header" style={styles.menuTitle}>{menu === 'create' ? 'New library' : 'Sort books'}</Text>
+              <Text accessibilityRole="header" style={styles.menuTitle}>
+                {menu === 'create' ? 'New library' : menu === 'rename' ? 'Rename library' : menu === 'delete' ? 'Delete library?' :
+                  menu === 'manage' ? managed?.name : 'Sort books'}
+              </Text>
               <Pressable accessibilityRole="button" onPress={() => setMenu(undefined)} style={styles.plainButton}>
                 <Text style={styles.link}>Cancel</Text>
               </Pressable>
             </View>
-            {menu === 'create' ? <>
+            {editingName && <>
               <TextInput value={name} onChangeText={setName} accessibilityLabel="Library name" placeholder="Library name"
-                placeholderTextColor={styles.empty.color} style={styles.input} maxLength={60} returnKeyType="done" onSubmitEditing={addLibrary} />
-              {menuError && <Text accessibilityRole="alert" style={styles.error}>{menuError}</Text>}
-              <Pressable accessibilityRole="button" onPress={addLibrary} style={styles.importButton}>
-                <Text style={styles.importLabel}>Create library</Text>
+                placeholderTextColor={styles.empty.color} style={styles.input} maxLength={60} returnKeyType="done"
+                onSubmitEditing={submitLibraryName} />
+              <Pressable accessibilityRole="button" onPress={submitLibraryName} style={styles.importButton}>
+                <Text style={styles.importLabel}>{menu === 'rename' ? 'Save name' : 'Create library'}</Text>
               </Pressable>
-            </> : sortOptions.map((option) => (
+            </>}
+            {menu === 'manage' && managed && <>
+              <Pressable accessibilityRole="button" style={styles.option} onPress={() => {
+                setName(managed.name);
+                setMenuError(undefined);
+                setMenu('rename');
+              }}><Text style={styles.detailValue}>Rename</Text></Pressable>
+              <Pressable accessibilityRole="button" disabled={managedIndex <= 0} onPress={() => changeLibraryOrder(-1)}
+                style={[styles.option, managedIndex <= 0 && styles.disabled]}>
+                <Text style={styles.detailValue}>Move left</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" disabled={managedIndex === groups.length - 1} onPress={() => changeLibraryOrder(1)}
+                style={[styles.option, managedIndex === groups.length - 1 && styles.disabled]}>
+                <Text style={styles.detailValue}>Move right</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.option} onPress={() => {
+                setMenuError(undefined);
+                setMenu('delete');
+              }}><Text style={styles.destructive}>Delete library</Text></Pressable>
+            </>}
+            {menu === 'delete' && managed && <>
+              <Text style={styles.detailValue}>Delete “{managed.name}”? Books will remain in All books.</Text>
+              <Pressable accessibilityRole="button" style={styles.option} onPress={removeLibrary}>
+                <Text style={styles.destructive}>Delete library</Text>
+              </Pressable>
+            </>}
+            {menuError && <Text accessibilityRole="alert" style={styles.error}>{menuError}</Text>}
+            {menu === 'sort' && sortOptions.map((option) => (
               <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: option.id === sort }}
                 accessibilityLabel={option.label} style={styles.option} onPress={() => {
-                  saveSetting(sortSettingKey(selectedGroup), option.id);
+                  saveSetting(librarySortKey(selectedGroup), option.id);
                   setSort(option.id);
                   setMenu(undefined);
                 }}>
@@ -345,7 +449,13 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, gap: 12 },
   importButton: { borderRadius: 12, backgroundColor: colors.green, paddingHorizontal: 15, paddingVertical: 13, alignSelf: 'flex-start' },
   importLabel: { color: colors.selectedText, fontSize: 16, fontWeight: '600' },
+  listTools: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sortButton: { minHeight: 44, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 12, justifyContent: 'center' },
+  searchButton: { width: 44, paddingHorizontal: 0, alignItems: 'center' },
+  searchLens: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: colors.green, marginRight: 3, marginBottom: 3 },
+  searchHandle: { position: 'absolute', width: 7, height: 2, bottom: -3, right: -5, borderRadius: 1,
+    backgroundColor: colors.green, transform: [{ rotate: '45deg' }] },
+  searchInput: { marginBottom: 16 },
   empty: { color: colors.muted, fontSize: 15, lineHeight: 22 },
   error: { color: colors.error, marginTop: 12 },
   book: { flexDirection: 'row', alignItems: 'center', minHeight: 74, borderTopWidth: 1, borderColor: colors.border },
@@ -374,7 +484,9 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   menuCard: { width: '100%', maxWidth: 520, alignSelf: 'center', borderTopLeftRadius: 24, borderTopRightRadius: 24,
     backgroundColor: colors.paper, padding: 22, gap: 10 },
   menuHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  menuTitle: { color: colors.ink, fontSize: 23, fontWeight: '700' },
+  menuTitle: { color: colors.ink, fontSize: 23, fontWeight: '700', flexShrink: 1 },
+  disabled: { opacity: 0.4 },
+  destructive: { color: colors.error, fontSize: 16, fontWeight: '600' },
   input: { color: colors.ink, fontSize: 16, minHeight: 48, paddingHorizontal: 12, borderWidth: 1,
     borderColor: colors.border, borderRadius: 12, marginBottom: 6 },
   option: { minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.readerFooter,
