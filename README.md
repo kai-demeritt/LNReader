@@ -20,4 +20,12 @@ npm run android
 
 After installing a development build, use `npm start` to start Metro. Run `npm run typecheck` to check TypeScript.
 
-The first reader milestone is importing a local DRM-free EPUB and opening it offline.
+## Offline reader prototype
+
+Open either included edition of *Alice’s Adventures in Wonderland* from Sample books. Use **Import a book** to add a local EPUB or PDF to the library. Imported files are copied to the app’s storage and stay in the library after relaunch.
+
+The EPUB reader supports reflowable, DRM-free books with scrolling, illustrations in common raster formats, and previous and next section controls. It applies its own reading styles. The PDF reader supports scrolling and zoom on the original pages. Reading position resets when a book is reopened.
+
+The prototype uses native PDF rendering. Run it in a development build or a release build. Simulator release builds bundle the app and samples so you can test them with Metro stopped.
+
+See the [sample sources](assets/samples/README.md).
