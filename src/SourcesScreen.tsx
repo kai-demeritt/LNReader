@@ -43,13 +43,19 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
   const activeWork = useRef(false);
   const batch = useRef<AbortController | undefined>(undefined);
   const offline = useMemo(() => novel ? downloadStorage(novel.id) : undefined, [novel, available]);
-  const downloadedBooks = useMemo(() => showDownloads && !novel
+  const downloadedBooks = showDownloads && !novel
     ? savedNovels().map(({ novel: book }) => ({ book, storage: downloadStorage(book.id) }))
-      .filter(({ storage }) => storage.count > 0) : [], [showDownloads, novel, available]);
+      .filter(({ storage }) => storage.count > 0) : [];
   const resumeIndex = novel ? Math.max(0, (progressFor(novel.id)?.position ?? 1) - 1) : 0;
   const hasUpcoming = novel?.chapters.some(({ id }, index) => index >= resumeIndex && !available.has(id));
 
   useEffect(() => () => batch.current?.abort(), []);
+
+  useEffect(() => {
+    if (!active || !novel) return;
+    setInLibrary(savedNovels().some(({ novel: saved }) => saved.id === novel.id));
+    setAvailable(downloadedChapterIds(novel.id));
+  }, [active, novel]);
 
   useEffect(() => {
     let current = true;
@@ -263,7 +269,10 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
             <View key={chapter.id} style={[styles.entry, styles.chapter]}>
               <Text style={[styles.title, styles.copy]}>{chapter.title}</Text>
               {available.has(chapter.id) ? <View style={styles.actions}>
-                {button('Read', () => onRead(novel, index), { label: `Read ${chapter.title}` })}
+                {button('Read', () => {
+                  if (embedded) setNovel(undefined);
+                  onRead(novel, index);
+                }, { label: `Read ${chapter.title}` })}
                 {button('Remove', () => confirmRemoval(novel, chapter), { label: `Remove download for ${chapter.title}` })}
               </View>
                 : inLibrary ? button('Download', () => download(novel, [chapter]), { label: `Download ${chapter.title}` })
