@@ -4,6 +4,7 @@ import Pdf, { type PdfRef } from 'react-native-pdf';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
+import { AppAppearanceProvider, AppearanceSetup, GlassBackdrop, useAppAppearance } from './src/AppAppearance';
 import { CenteredBar } from './src/CenteredBar';
 import { type Location, epubPage } from './src/epub-page';
 import { maxEpubBytes, openEpub } from './src/epub';
@@ -32,12 +33,16 @@ function ReaderOverlay({ edge, visible, opacity, children }: Overlay & {
 }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const glass = useAppAppearance().selection === 'glass';
   const placement = edge === 'top' ? { top: 0, paddingTop: insets.top } : { bottom: 0, paddingBottom: insets.bottom };
   return (
-    <Animated.View style={[styles.overlay, placement, { opacity }]}
+    <Animated.View style={[styles.overlay, glass && styles.glassOverlay, placement, { opacity }]}
       pointerEvents={visible ? 'auto' : 'none'} accessibilityElementsHidden={!visible}
       importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>
-      {children}
+      {glass ? <View style={styles.glassControls}>
+        <GlassBackdrop radius={26} />
+        {children}
+      </View> : children}
     </Animated.View>
   );
 }
@@ -52,10 +57,11 @@ function ReaderProgress({ overlay, position, chapter, previous, next, first, las
   last?: boolean;
 }) {
   const styles = useStyles();
+  const glass = useAppAppearance().selection === 'glass';
   return (
     <ReaderOverlay edge="bottom" {...overlay}>
       <CenteredBar
-        style={styles.controls}
+        style={[styles.controls, glass && styles.unruled]}
         sideWidth={52}
         leading={previous && (
           <Pressable accessibilityRole="button" accessibilityLabel="Previous page"
@@ -458,6 +464,7 @@ function Reader({ book, close, backLabel, settings, onSettings, reduceMotion }: 
   const styles = useStyles();
   const colors = usePalette();
   const insets = useSafeAreaInsets();
+  const glass = useAppAppearance().selection === 'glass';
   const [publication, setPublication] = useState<Publication>();
   const [error, setError] = useState<string>();
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -514,7 +521,7 @@ function Reader({ book, close, backLabel, settings, onSettings, reduceMotion }: 
         : publication.format === 'epub' ? <EpubReader epub={publication.epub} id={book.id} settings={settings} {...controls} />
         : <PdfReader key={`${settings.layout}:${settings.swipe}`} uri={publication.uri} id={book.id} settings={settings} {...controls} />}
       <ReaderOverlay edge="top" {...overlay}>
-        <View style={styles.toolbar}>
+        <View style={[styles.toolbar, glass && styles.unruled]}>
           <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={close} style={styles.control}>
             <Icon name="back" color={colors.ink} />
           </Pressable>
@@ -529,6 +536,7 @@ function Reader({ book, close, backLabel, settings, onSettings, reduceMotion }: 
 }
 
 function AppContent() {
+  const { selection } = useAppAppearance();
   const [defaults, setDefaults] = useState(readingSettings);
   const [preferences, setPreferences] = useState(homeSettings);
   const [session, setSession] = useState<{ book: Book; settings: ReadingSettings; fromDetails?: boolean } | undefined>(() => {
@@ -612,6 +620,12 @@ function AppContent() {
   const isNight = settings.appearance === 'on' || (settings.appearance === 'system' && scheme === 'dark');
   const palette = isNight ? night : day;
   const styles = isNight ? nightStyles : dayStyles;
+  if (!selection) {
+    return <PaletteContext.Provider value={palette}>
+      <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
+      <AppearanceSetup />
+    </PaletteContext.Provider>;
+  }
   return (
     <PaletteContext.Provider value={palette}>
       <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
@@ -641,7 +655,9 @@ function AppContent() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AppContent />
+      <AppAppearanceProvider>
+        <AppContent />
+      </AppAppearanceProvider>
     </SafeAreaProvider>
   );
 }
@@ -649,6 +665,9 @@ export default function App() {
 const makeStyles = ({ paper, ink, accent, border, error, surface, raised }: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: paper },
   overlay: { position: 'absolute', left: 0, right: 0, backgroundColor: `${surface}f5` },
+  glassOverlay: { backgroundColor: 'transparent' },
+  glassControls: { width: '94%', maxWidth: layout.contentWidth, alignSelf: 'center' },
+  unruled: { borderTopWidth: 0, borderBottomWidth: 0 },
   toolbar: { minHeight: toolbarHeight, flexDirection: 'row', alignItems: 'center', gap: 4,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border, paddingHorizontal: 4 },
   action: { ...actionText, color: ink, fontSize: 18 },

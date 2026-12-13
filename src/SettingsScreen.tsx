@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppearanceOptions, useAppAppearance } from './AppAppearance';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { columnOptions, optionalTabs, type HomeSettings } from './home-settings';
@@ -87,7 +88,7 @@ function Typography({ settings, change }: { settings: ReadingSettings; change: C
 type HomeChange = <K extends keyof HomeSettings>(key: K, value: HomeSettings[K]) => void;
 
 const sections = [
-  { title: 'Appearance', subtitle: 'Night mode and navigation tabs' },
+  { title: 'Appearance', subtitle: 'App style, night mode, and navigation tabs' },
   { title: 'Library', subtitle: 'Cover grid and reading progress' },
   { title: 'Reader', subtitle: 'Default page layout, gestures, and typography' },
 ] as const;
@@ -124,6 +125,7 @@ export function SettingsScreen({ settings, change, preferences, changePreference
   close: () => void; format?: Format; reset?: () => void; visible: boolean; reduceMotion: boolean;
 }) {
   const styles = useStyles();
+  const appearance = useAppAppearance();
   const sheet = format !== undefined;
   const [section, setSection] = useState<(typeof sections)[number]['title']>();
   const insets = useSafeAreaInsets();
@@ -147,6 +149,10 @@ export function SettingsScreen({ settings, change, preferences, changePreference
                 <Text style={styles.resetLabel}>Reset to reading defaults</Text>
               </Pressable>}
             </> : section === 'Appearance' ? <>
+              <View style={styles.group}>
+                <Text accessibilityRole="header" style={styles.label}>App style</Text>
+                <AppearanceOptions value={appearance.selection ?? 'classic'} onSelect={appearance.select} />
+              </View>
               <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
                 select={(value) => change('appearance', value)} />
               <Text accessibilityRole="header" style={styles.subheading}>Navigation tabs</Text>

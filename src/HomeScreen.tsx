@@ -2,6 +2,7 @@ import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GlassBackdrop, useAppAppearance } from './AppAppearance';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { optionalTabs, type HomeSettings, type OptionalTab } from './home-settings';
 import { Icon } from './Icon';
@@ -28,6 +29,7 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
 }) {
   const colors = usePalette();
   const styles = colors.night ? nightStyles : dayStyles;
+  const glass = useAppAppearance().selection === 'glass';
   const { bottom, left, right } = useSafeAreaInsets();
   const libraryList = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selectedTab, setSelectedTab] = useState<Tab>('library');
@@ -75,21 +77,27 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
           </View>}
         </View>}
       </View>
-      <View style={[styles.navigation, { paddingLeft: left, paddingRight: right,
-        paddingBottom: Platform.OS === 'ios' ? Math.max(2, bottom - 6) : bottom }]}>
-        {visibleTabs.map(({ id, label }) => (
-          <Pressable accessibilityRole="tab" accessibilityState={{ selected: current.id === id }} key={id}
-            onPress={() => {
-              if (id === 'library' && current.id === id) libraryList.current?.scrollTo({ y: 0, animated: !reduceMotion });
-              setSelectedTab(id);
-            }} style={styles.destination}>
-            <View style={styles.navIcon}>
-              {current.id === id && <View style={styles.navSelected} />}
-              <Icon name={id} color={current.id === id ? colors.onIndicator : colors.muted} />
-            </View>
-            <Text style={[styles.navLabel, current.id === id && styles.navLabelSelected]}>{label}</Text>
-          </Pressable>
-        ))}
+      <View style={[styles.navigationInset, { paddingLeft: left, paddingRight: right,
+        paddingBottom: Platform.OS === 'ios' ? Math.max(2, bottom - 6) : bottom },
+        glass && styles.glassNavigationInset]}>
+        <View style={[styles.navigation, glass && styles.glassNavigation]}>
+          {glass && <GlassBackdrop radius={28} />}
+          {visibleTabs.map(({ id, label }) => {
+            const selected = current.id === id;
+            return <Pressable accessibilityRole="tab" accessibilityState={{ selected }} key={id}
+              onPress={() => {
+                if (id === 'library' && selected) libraryList.current?.scrollTo({ y: 0, animated: !reduceMotion });
+                setSelectedTab(id);
+              }} style={[styles.destination, glass && styles.glassDestination]}>
+              {glass && selected && <View style={styles.glassSelected} />}
+              <View style={styles.navIcon}>
+                {!glass && selected && <View style={styles.navSelected} />}
+                <Icon name={id} color={selected ? (glass ? colors.accent : colors.onIndicator) : colors.muted} />
+              </View>
+              <Text style={[styles.navLabel, selected && styles.navLabelSelected]}>{label}</Text>
+            </Pressable>;
+          })}
+        </View>
       </View>
       {active && details && <BookDetails book={details.book} group={details.group} fromBrowse={details.fromBrowse}
         reduceMotion={reduceMotion} close={() => setDetails(details.parent)}
@@ -112,12 +120,18 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   moreLabel: { fontSize: 16, color: colors.ink },
   chevron: { width: 8, height: 8, marginRight: 5, borderTopWidth: 2, borderRightWidth: 2,
     borderColor: colors.muted, transform: [{ rotate: '45deg' }] },
+  navigationInset: { backgroundColor: colors.surface },
   navigation: { flexDirection: 'row', justifyContent: 'center', paddingTop: 4,
     backgroundColor: colors.surface, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  glassNavigationInset: { backgroundColor: 'transparent' },
+  glassNavigation: { width: '94%', maxWidth: 660, alignSelf: 'center', padding: 5,
+    backgroundColor: 'transparent', borderTopWidth: 0, marginVertical: 5 },
   destination: { flex: 1, maxWidth: 144, alignItems: 'center', justifyContent: 'flex-end',
     minHeight: 48, paddingHorizontal: 4, paddingBottom: 2, gap: 2 },
   navIcon: { width: '100%', maxWidth: 64, height: 28, alignItems: 'center', justifyContent: 'center' },
   navSelected: { ...StyleSheet.absoluteFill, borderRadius: 16, backgroundColor: colors.indicator },
+  glassDestination: { justifyContent: 'center', paddingBottom: 0 },
+  glassSelected: { ...StyleSheet.absoluteFill, left: 2, right: 2, borderRadius: 23, backgroundColor: `${colors.indicator}bb` },
   navLabel: { ...actionText, color: colors.muted, fontSize: 12, textAlign: 'center' },
   navLabelSelected: { color: colors.ink },
 });
