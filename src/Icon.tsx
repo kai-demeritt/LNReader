@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-export type IconName = 'search' | 'sort' | 'add' | 'more' | 'library' | 'back' | 'updates' | 'history' | 'browse';
+export type IconName = 'search' | 'sort' | 'add' | 'more' | 'library' | 'back' | 'updates' | 'history' | 'browse' | 'download' | 'check';
 
 export function Icon({ name, color }: { name: IconName; color: string }) {
   const fill = { backgroundColor: color };
@@ -42,6 +42,12 @@ export function Icon({ name, color }: { name: IconName; color: string }) {
         <View style={[styles.line, styles.back, fill]} />
         <View style={[styles.arrow, stroke]} />
       </>}
+      {name === 'download' && <>
+        <View style={[styles.downloadStem, fill]} />
+        <View style={[styles.downloadTip, stroke]} />
+        <View style={[styles.downloadTray, stroke]} />
+      </>}
+      {name === 'check' && <View style={[styles.check, stroke]} />}
     </View>
   );
 }
@@ -70,4 +76,10 @@ const styles = StyleSheet.create({
   back: { position: 'absolute', width: 17, left: 4 },
   arrow: { position: 'absolute', width: 10, height: 10, left: 4, borderLeftWidth: 2, borderBottomWidth: 2,
     transform: [{ rotate: '45deg' }] },
+  downloadStem: { position: 'absolute', top: 4, width: 2, height: 10, borderRadius: 1 },
+  downloadTip: { position: 'absolute', top: 8, width: 8, height: 8, borderRightWidth: 2, borderBottomWidth: 2,
+    transform: [{ rotate: '45deg' }] },
+  downloadTray: { position: 'absolute', bottom: 3, width: 16, height: 5, borderWidth: 2, borderTopWidth: 0, borderRadius: 2 },
+  check: { width: 9, height: 15, borderRightWidth: 2, borderBottomWidth: 2,
+    transform: [{ rotate: '45deg' }, { translateY: -2 }] },
 });

@@ -1,18 +1,17 @@
 import { type ComponentRef, type Ref, useEffect, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { formatBytes } from './downloads';
+import { BookCover } from './BookCover';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { type HomeSettings } from './home-settings';
 import { Icon } from './Icon';
-import { type Book, allBooks, importBooks, readMetadata, removeBook } from './library';
+import { type Book, allBooks, importBooks, readMetadata, readingPosition } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { ModalHeader } from './ModalHeader';
 import { actionText, control, layout } from './ui';
-import { type Novel } from './sources';
 import {
-  type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, downloadedChapterIds, downloadStorage, lastOpenedBooks, libraryGroups,
+  type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, lastOpenedBooks, libraryGroups,
   libraryMemberships, librarySortKey, moveLibrary, progressFor, renameLibrary, saveSetting, setBookLibrary, setting,
 } from './reader-state';
 
@@ -22,167 +21,24 @@ export function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-function readingPosition(book: Book, progress: Progress | undefined) {
-  if (!progress) return 'Unread';
-  return `${book.format === 'pdf' ? 'Page' : 'Chapter'} ${progress.position} of ${progress.total}`;
-}
-
-function BookTile({ book, width, progress, showProgress, showFilename, onOpen, onDetails }: {
-  book: Book; width: number; progress?: Progress; showProgress: boolean; showFilename: boolean; onOpen: () => void; onDetails: () => void;
+function BookTile({ book, width, progress, showProgress, showFilename, onDetails }: {
+  book: Book; width: number; progress?: Progress; showProgress: boolean; showFilename: boolean; onDetails: () => void;
 }) {
   const styles = useStyles();
-  const { onIndicator } = usePalette();
   const format = book.format.toUpperCase();
   return (
-    <View style={{ width }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${book.title}, ${format}`}
-        accessibilityHint={showFilename ? book.filename : undefined}
-        accessibilityValue={showProgress ? { text: readingPosition(book, progress) } : undefined}
-        onLongPress={onDetails} onPress={onOpen} style={[styles.book, { height: width * 1.5 }]}>
-        <BookCover key={book.cover ? 'cover' : 'placeholder'} cover={book.cover} />
-        <View style={[styles.formatBadge, width < 78 && styles.stackedBadge]}><Text style={styles.formatLabel}>{format}</Text></View>
-        <View style={styles.tileCaption}>
-          <Text numberOfLines={2} style={styles.bookTitle}>{book.title}</Text>
-          {showFilename && <Text numberOfLines={1} style={styles.tileDetail}>{book.filename}</Text>}
-          {showProgress && progress && <Text numberOfLines={1} style={styles.tileDetail}>{readingPosition(book, progress)}</Text>}
-        </View>
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Details for ${book.title}, ${format}`}
-        onPress={onDetails} style={styles.detailsButton}>
-        <View style={styles.tileMenu}><Icon name="more" color={onIndicator} /></View>
-      </Pressable>
-    </View>
-  );
-}
-
-const placeholder = require('../assets/placeholder-cover.png');
-
-function BookCover({ cover, large }: { cover?: string; large?: boolean }) {
-  const [failed, setFailed] = useState(false);
-  const styles = useStyles();
-  return <Image
-    accessible={false}
-    source={cover && !failed ? { uri: cover } : placeholder}
-    onError={() => setFailed(true)}
-    resizeMode="cover"
-    style={large ? styles.largeCover : styles.cover}
-  />;
-}
-
-function BookDetails({ book, progress, groups, memberships, group, toggle, remove, close, reduceMotion, onChapters }: {
-  book: Book; progress?: Progress; groups: LibraryGroup[]; memberships: ReturnType<typeof libraryMemberships>;
-  group?: LibraryGroup; toggle: (id: number, included: boolean) => void;
-  remove: () => Promise<void>; close: () => void; reduceMotion: boolean; onChapters: (novel: Novel) => void;
-}) {
-  const styles = useStyles();
-  const { top } = useSafeAreaInsets();
-  const [error, setError] = useState<string>();
-  const [expanded, setExpanded] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [fileBytes, setFileBytes] = useState<number>();
-  const offline = book.online ? downloadStorage(book.id) : undefined;
-
-  useEffect(() => {
-    if (!book.file) return;
-    let mounted = true;
-    void book.file().then((file) => {
-      if (mounted) setFileBytes(file.size ?? undefined);
-    }).catch(() => {});
-    return () => { mounted = false; };
-  }, [book.file]);
-  const removalLabel = group ? 'Remove from library' : book.imported || book.online ? 'Delete book' : 'Remove sample';
-
-  function goBack() {
-    if (removing) return;
-    if (confirm) setConfirm(false);
-    else close();
-  }
-
-  return (
-    <EdgeModal onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'slide'}>
-      <View style={[styles.screen, { paddingTop: top }]}>
-        <ModalHeader title="Book details" close={goBack} cancel={confirm} disabled={removing} />
-        <ModalScrollView contentContainerStyle={styles.library}>
-          <View style={styles.detailsHero}>
-            <BookCover key={book.cover ? 'cover' : 'placeholder'} cover={book.cover} large />
-            <View style={styles.detailsCopy}>
-              <Text accessibilityRole="header" style={styles.detailTitle}>{book.title}</Text>
-              {book.author && <Text style={styles.secondary}>{book.author}</Text>}
-            </View>
-          </View>
-          {confirm ? <View style={styles.detail}>
-            <Text accessibilityRole="header" style={styles.menuTitle}>{removalLabel}?</Text>
-            <Text style={styles.detailValue}>{group
-              ? `This removes the book from ${group.name}. It will remain in All books.`
-              : book.imported || book.online ? 'This deletes the copy stored in LNReader and its reading progress.'
-                : 'This removes the sample from your library and clears its reading progress.'}</Text>
-            <Pressable accessibilityRole="button" disabled={removing} style={styles.option} onPress={async () => {
-              setRemoving(true);
-              setError(undefined);
-              try { await remove(); }
-              catch (cause) {
-                setError(errorMessage(cause, 'Could not remove this book.'));
-                setRemoving(false);
-              }
-            }}>
-              <Text style={styles.destructive}>{removing ? 'Removing…' : removalLabel}</Text>
-            </Pressable>
-            {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-          </View> : <>
-          {book.online && <Pressable accessibilityRole="button" style={styles.option} onPress={() => {
-            if (book.online) onChapters(book.online);
-          }}><Text style={styles.link}>Manage chapters</Text></Pressable>}
-          {book.summary && <View style={styles.detail}>
-            <Text style={styles.detailLabel}>Summary</Text>
-            <Text style={styles.summary} numberOfLines={expanded ? undefined : 3}>{book.summary}</Text>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-              onPress={() => setExpanded(!expanded)} style={styles.plainButton}>
-              <Text style={styles.link}>{expanded ? 'Show less' : 'Read full summary'}</Text>
-            </Pressable>
-          </View>}
-          {([
-            ['Format', book.format.toUpperCase()],
-            ['Reading progress', readingPosition(book, progress)],
-            ['Offline storage', offline
-              ? `${formatBytes(offline.bytes)} · ${offline.count} ${offline.count === 1 ? 'chapter' : 'chapters'}`
-              : fileBytes === undefined ? 'Unavailable' : formatBytes(fileBytes)],
-          ]).map(([label, value]) => (
-            <View key={label} style={styles.detail}>
-              <Text style={styles.detailLabel}>{label}</Text>
-              <Text selectable style={styles.detailValue}>{value}</Text>
-            </View>
-          ))}
-          <View style={styles.detail}>
-            <Text accessibilityRole="header" style={styles.detailLabel}>Libraries</Text>
-            {groups.length === 0 && <Text style={styles.empty}>Use New library on the library screen to create one.</Text>}
-            {groups.map((group) => {
-              const checked = memberships.some((entry) => entry.libraryId === group.id && entry.bookId === book.id);
-              return (
-                <Pressable key={group.id} accessibilityRole="checkbox" accessibilityState={{ checked }}
-                  accessibilityLabel={group.name} style={styles.option} onPress={() => {
-                    try {
-                      toggle(group.id, !checked);
-                      setError(undefined);
-                    } catch (cause) {
-                      setError(errorMessage(cause, 'Could not update this library.'));
-                    }
-                  }}>
-                  <Text style={styles.detailValue}>{group.name}</Text>
-                  <Text importantForAccessibility="no" style={styles.link}>{checked ? '✓' : '+'}</Text>
-                </Pressable>
-              );
-            })}
-            {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-          </View>
-          <Pressable accessibilityRole="button" style={[styles.option, styles.removeBook]} onPress={() => {
-            setError(undefined);
-            setConfirm(true);
-          }}><Text style={styles.destructive}>{removalLabel}</Text></Pressable>
-          </>}
-        </ModalScrollView>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Details for ${book.title}, ${format}`}
+      accessibilityHint={showFilename ? book.filename : undefined}
+      accessibilityValue={showProgress ? { text: readingPosition(book, progress) } : undefined}
+      onPress={onDetails} style={[styles.book, { width, height: width * 1.5 }]}>
+      <BookCover key={book.cover ? 'cover' : 'placeholder'} cover={book.cover} />
+      <View style={styles.formatBadge}><Text style={styles.formatLabel}>{format}</Text></View>
+      <View style={styles.tileCaption}>
+        <Text numberOfLines={2} style={styles.bookTitle}>{book.title}</Text>
+        {showFilename && <Text numberOfLines={1} style={styles.tileDetail}>{book.filename}</Text>}
+        {showProgress && progress && <Text numberOfLines={1} style={styles.tileDetail}>{readingPosition(book, progress)}</Text>}
       </View>
-    </EdgeModal>
+    </Pressable>
   );
 }
 
@@ -199,8 +55,8 @@ function readSort(libraryId?: number): Sort {
   return sortOptions.find((option) => option.id === saved)?.id ?? 'recently-added';
 }
 
-export function LibraryScreen({ active, onOpen, onBrowse, reduceMotion, preferences, listRef }: {
-  active: boolean; onOpen: (book: Book) => void; onBrowse: (novel: Novel) => void; reduceMotion: boolean;
+export function LibraryScreen({ active, onDetails, reduceMotion, preferences, listRef }: {
+  active: boolean; onDetails: (book: Book, group?: LibraryGroup) => void; reduceMotion: boolean;
   preferences: HomeSettings; listRef: Ref<ComponentRef<typeof ScrollView>>;
 }) {
   const styles = useStyles();
@@ -226,7 +82,6 @@ export function LibraryScreen({ active, onOpen, onBrowse, reduceMotion, preferen
   const [managedId, setManagedId] = useState<number>();
   const [name, setName] = useState('');
   const [menuError, setMenuError] = useState<string>();
-  const [details, setDetails] = useState<Book>();
   const [error, setError] = useState<string>();
   const [importing, setImporting] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -357,7 +212,6 @@ export function LibraryScreen({ active, onOpen, onBrowse, reduceMotion, preferen
   }
 
   const group = groups.find(({ id }) => id === selectedGroup);
-  const customGroups = groups.filter(({ id }) => id !== allBooksLibraryId);
   const memberIds = new Set(memberships.filter(({ libraryId }) => libraryId === group?.id).map(({ bookId }) => bookId));
   const search = query.trim().toLocaleLowerCase();
   function withMetadata(book: Book): Book {
@@ -387,11 +241,6 @@ export function LibraryScreen({ active, onOpen, onBrowse, reduceMotion, preferen
     const key = editionKey(book);
     editions.set(key, (editions.get(key) ?? 0) + 1);
   }
-  function openBook(book: Book) {
-    if (book.online && !downloadedChapterIds(book.id).size) onBrowse(book.online);
-    else onOpen(book);
-  }
-
   function toggleSearch() {
     if (searchOpen) setQuery('');
     setSearchOpen(!searchOpen);
@@ -460,7 +309,7 @@ export function LibraryScreen({ active, onOpen, onBrowse, reduceMotion, preferen
         {displayedBooks.length ? <View style={styles.grid}>
           {displayedBooks.map((book) => <BookTile key={book.id} book={book} width={tileWidth}
             progress={positions[book.id]} showProgress={preferences.coverProgress} showFilename={(editions.get(editionKey(book)) ?? 0) > 1}
-            onOpen={() => openBook(book)} onDetails={() => setDetails(book)} />)}
+            onDetails={() => onDetails(book, group)} />)}
         </View> : <View style={styles.emptyState}>
           <Icon name="library" color={colors.muted} />
           <Text style={styles.empty}>{search ? 'No matching books.' : 'No books in this library.'}</Text>
@@ -469,17 +318,6 @@ export function LibraryScreen({ active, onOpen, onBrowse, reduceMotion, preferen
           </Pressable>}
         </View>}
       </ScrollView>
-      {details && <BookDetails book={withMetadata(details)} progress={positions[details.id]} groups={customGroups} memberships={memberships}
-        group={group} reduceMotion={reduceMotion} close={() => setDetails(undefined)}
-        onChapters={(novel) => { setDetails(undefined); onBrowse(novel); }} toggle={(id, included) => {
-          setBookLibrary(details.id, id, included);
-          setMemberships(libraryMemberships());
-        }} remove={async () => {
-          if (group) setBookLibrary(details.id, group.id, false);
-          else await removeBook(details);
-          refresh();
-          setDetails(undefined);
-        }} />}
       <EdgeModal visible={menu !== undefined} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setMenu(undefined)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.menuOverlay}>
@@ -545,7 +383,6 @@ export function LibraryScreen({ active, onOpen, onBrowse, reduceMotion, preferen
 const gridGap = 8;
 
 const makeStyles = (colors: typeof day) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.paper },
   appBar: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center',
     minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingRight: 4 },
   heading: { flex: 1, color: colors.ink, fontSize: 22, paddingLeft: layout.gutter },
@@ -568,30 +405,15 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   importButton: { ...control, backgroundColor: colors.accent, paddingHorizontal: 18, paddingVertical: 8 },
   importLabel: { ...actionText, color: colors.selectedText },
   book: { borderRadius: 7, overflow: 'hidden', backgroundColor: colors.raised },
-  cover: { width: '100%', height: '100%' },
-  largeCover: { width: 106, height: 159, borderRadius: 7, backgroundColor: colors.raised },
   tileCaption: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#101119db',
     paddingHorizontal: 8, paddingVertical: 7, gap: 2 },
   bookTitle: { color: '#fff', fontSize: 14, fontWeight: '600' },
   tileDetail: { color: '#e1e1ea', fontSize: 12 },
   formatBadge: { position: 'absolute', top: 7, left: 7, paddingHorizontal: 6, paddingVertical: 3,
     borderRadius: 4, backgroundColor: colors.indicator },
-  stackedBadge: { top: 40 },
   formatLabel: { color: colors.onIndicator, fontSize: 11, fontWeight: '700' },
-  secondary: { color: colors.muted, fontSize: 14 },
-  detailsButton: { ...control, position: 'absolute', right: 0, top: 0 },
-  tileMenu: { alignItems: 'center', justifyContent: 'center', width: 30, height: 28,
-    borderRadius: 14, backgroundColor: colors.indicator },
-  plainButton: { ...control, alignSelf: 'flex-start', alignItems: 'flex-start' },
   link: { ...actionText, color: colors.accent },
-  detail: { gap: 6, paddingVertical: 16, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  detailLabel: { ...actionText, color: colors.accent },
   detailValue: { color: colors.ink, fontSize: 16 },
-  detailsHero: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 20 },
-  detailsCopy: { flex: 1, gap: 8 },
-  detailTitle: { color: colors.ink, fontSize: 26, fontWeight: '600' },
-  summary: { color: colors.ink, fontSize: 16, lineHeight: 23, marginVertical: 3 },
-  removeBook: { marginTop: 12 },
   menuOverlay: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' },
   menuCard: { width: '100%', maxWidth: 520, maxHeight: '88%', alignSelf: 'center',
     borderTopLeftRadius: layout.sheetRadius, borderTopRightRadius: layout.sheetRadius,

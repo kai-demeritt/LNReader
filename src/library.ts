@@ -5,7 +5,7 @@ import { fromByteArray } from 'base64-js';
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 
 import { maxEpubBytes, openEpub } from './epub';
-import { type BookMetadata, hiddenSampleIds, metadataFor, removeBookData, savedNovels, saveMetadata } from './reader-state';
+import { type BookMetadata, type Progress, hiddenSampleIds, metadataFor, removeBookData, savedNovels, saveMetadata } from './reader-state';
 
 import { type Novel } from './sources';
 
@@ -164,4 +164,9 @@ export async function importBooks() {
     }
   }
   return { imported, failed };
+}
+
+export function readingPosition(book: Book, progress: Progress | undefined) {
+  if (!progress) return 'Unread';
+  return `${book.format === 'pdf' ? 'Page' : 'Chapter'} ${progress.position} of ${progress.total}`;
 }

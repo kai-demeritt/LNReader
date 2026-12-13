@@ -5,10 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { optionalTabs, type HomeSettings, type OptionalTab } from './home-settings';
 import { Icon } from './Icon';
-import { type Book } from './library';
+import { BookDetails } from './BookDetails';
+import { onlineBook, type Book } from './library';
+import { type LibraryGroup } from './reader-state';
 import { LibraryScreen } from './LibraryScreen';
 import { SourcesScreen } from './SourcesScreen';
-import { type Novel } from './sources';
 import { day, night, usePalette } from './palette';
 import { actionText, layout } from './ui';
 
@@ -20,9 +21,8 @@ const tabs: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: 'more', label: 'More' },
 ];
 
-export function HomeScreen({ active, onOpen, onSettings, onChapters, onRead, preferences, reduceMotion }: {
-  active: boolean; onOpen: (book: Book) => void; onSettings: () => void;
-  onChapters: (novel: Novel) => void; onRead: (novel: Novel, index: number) => void;
+export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMotion }: {
+  active: boolean; onOpen: (book: Book, chapter?: { index: number; total: number }) => void; onSettings: () => void;
   preferences: HomeSettings; reduceMotion: boolean;
 }) {
   const colors = usePalette();
@@ -30,7 +30,7 @@ export function HomeScreen({ active, onOpen, onSettings, onChapters, onRead, pre
   const { bottom, left, right } = useSafeAreaInsets();
   const libraryList = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selectedTab, setSelectedTab] = useState<Tab>('library');
-  const [selectedNovel, setSelectedNovel] = useState<Novel>();
+  const [details, setDetails] = useState<{ book: Book; group?: LibraryGroup; fromBrowse?: boolean }>();
   const visibleTabs = tabs.filter(({ id }) => id === 'library' || id === 'more' || preferences[id]);
   const current = visibleTabs.find(({ id }) => id === selectedTab) ?? visibleTabs[0];
 
@@ -51,14 +51,14 @@ export function HomeScreen({ active, onOpen, onSettings, onChapters, onRead, pre
     <>
       <View style={[styles.screen, { paddingLeft: left, paddingRight: right }]}>
         <View style={current.id === 'library' ? styles.screen : styles.hidden}>
-          <LibraryScreen active={active && current.id === 'library'} reduceMotion={reduceMotion}
-            onOpen={onOpen} onBrowse={onChapters} preferences={preferences} listRef={libraryList} />
+          <LibraryScreen active={active && current.id === 'library' && !details} reduceMotion={reduceMotion}
+            onDetails={(book, group) => setDetails({ book, group })} preferences={preferences} listRef={libraryList} />
         </View>
         {preferences.browse && <View style={current.id === 'browse' ? styles.screen : styles.hidden}>
-          <SourcesScreen embedded active={active && current.id === 'browse' && !selectedNovel} reduceMotion={reduceMotion}
+          <SourcesScreen active={active && current.id === 'browse' && !details}
             close={() => setSelectedTab('library')} onSelect={(novel) => {
               Keyboard.dismiss();
-              setSelectedNovel(novel);
+              setDetails({ book: onlineBook(novel), fromBrowse: true });
             }} />
         </View>}
         {current.id !== 'library' && current.id !== 'browse' && <View style={styles.screen}>
@@ -90,12 +90,8 @@ export function HomeScreen({ active, onOpen, onSettings, onChapters, onRead, pre
           </Pressable>
         ))}
       </View>
-      {selectedNovel && <SourcesScreen key={selectedNovel.id} initialNovel={selectedNovel} loadDetails reduceMotion={reduceMotion}
-        close={() => setSelectedNovel(undefined)} onRead={(novel, index) => {
-          setSelectedNovel(undefined);
-          setSelectedTab('library');
-          onRead(novel, index);
-        }} />}
+      {active && details && <BookDetails key={details.book.id} {...details} reduceMotion={reduceMotion}
+        close={() => setDetails(undefined)} onRead={onOpen} />}
     </>
   );
 }
