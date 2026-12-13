@@ -2,6 +2,7 @@ import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { formatBytes } from './downloads';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { type Book, allBooks, importBooks, readMetadata, removeBook } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
@@ -9,7 +10,7 @@ import { ModalHeader } from './ModalHeader';
 import { actionText, control, displayFont, layout } from './ui';
 import { type Novel } from './sources';
 import {
-  type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, downloadedChapterIds, lastOpenedBooks, libraryGroups,
+  type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, downloadedChapterIds, downloadStorage, lastOpenedBooks, libraryGroups,
   libraryMemberships, librarySortKey, moveLibrary, progressFor, renameLibrary, saveSetting, setBookLibrary, setting,
 } from './reader-state';
 
@@ -78,6 +79,17 @@ function BookDetails({ book, progress, groups, memberships, group, toggle, remov
   const [expanded, setExpanded] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [fileBytes, setFileBytes] = useState<number>();
+  const offline = book.online ? downloadStorage(book.id) : undefined;
+
+  useEffect(() => {
+    if (!book.file) return;
+    let mounted = true;
+    void book.file().then((file) => {
+      if (mounted) setFileBytes(file.size ?? undefined);
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, [book.file]);
   const removalLabel = group ? 'Remove from library' : book.imported || book.online ? 'Delete book' : 'Remove sample';
 
   function goBack() {
@@ -131,6 +143,9 @@ function BookDetails({ book, progress, groups, memberships, group, toggle, remov
           {([
             ['Format', book.format.toUpperCase()],
             ['Reading progress', readingPosition(book, progress)],
+            ['Offline storage', offline
+              ? `${formatBytes(offline.bytes)} · ${offline.count} ${offline.count === 1 ? 'chapter' : 'chapters'}`
+              : fileBytes === undefined ? 'Unavailable' : formatBytes(fileBytes)],
           ]).map(([label, value]) => (
             <View key={label} style={styles.detail}>
               <Text style={styles.detailLabel}>{label}</Text>

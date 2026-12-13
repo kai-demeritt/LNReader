@@ -253,6 +253,21 @@ export function downloadedChapters(id: string) {
   ).map(({ chapter_id, body }) => [chapter_id, body]));
 }
 
+export function downloadStorage(id: string) {
+  return db().getFirstSync<{ count: number; bytes: number }>(
+    'SELECT COUNT(*) AS count, COALESCE(SUM(length(CAST(body AS BLOB))), 0) AS bytes FROM online_chapters WHERE book_id = ?',
+    id,
+  ) ?? { count: 0, bytes: 0 };
+}
+
+export function removeDownloadedChapters(id: string, chapterId?: string) {
+  if (chapterId === undefined) {
+    db().runSync('DELETE FROM online_chapters WHERE book_id = ?', id);
+  } else {
+    db().runSync('DELETE FROM online_chapters WHERE book_id = ? AND chapter_id = ?', id, chapterId);
+  }
+}
+
 export function saveDownloadedChapter(id: string, chapter: string, body: string) {
   db().runSync(`INSERT INTO online_chapters (book_id, chapter_id, body) VALUES (?, ?, ?)
     ON CONFLICT(book_id, chapter_id) DO UPDATE SET body = excluded.body`, id, chapter, body);
