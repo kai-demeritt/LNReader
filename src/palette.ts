@@ -7,8 +7,9 @@ export const day = {
   border: '#e6dfd1',
   muted: '#5c5b51',
   selectedText: '#fffaf0',
-  readerFooter: '#f5f0e7',
-  pdfBackground: '#e8e4db',
+  surface: '#f5f0e7',
+  raised: '#e8e4db',
+  scrim: '#26251f73',
   error: '#922f22',
   night: false,
 };
@@ -20,8 +21,9 @@ export const night = {
   border: '#3d4940',
   muted: '#b5bdb2',
   selectedText: '#172419',
-  readerFooter: '#252b26',
-  pdfBackground: '#303832',
+  surface: '#252b26',
+  raised: '#303832',
+  scrim: '#10131099',
   error: '#ffb3a7',
   night: true,
 };

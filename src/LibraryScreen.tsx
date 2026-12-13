@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { type Book, allBooks, importBooks, readMetadata, removeBook } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
+import { ModalHeader } from './ModalHeader';
+import { actionText, control, displayFont, layout } from './ui';
 import {
   type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, lastOpenedBooks, libraryGroups,
   libraryMemberships, librarySortKey, moveLibrary, progressFor, renameLibrary, saveSetting, setBookLibrary, setting,
@@ -86,12 +88,7 @@ function BookDetails({ book, progress, groups, memberships, group, toggle, remov
   return (
     <EdgeModal onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'slide'}>
       <View style={[styles.screen, { paddingTop: top }]}>
-        <View style={styles.detailsHeader}>
-          <Text style={styles.detailLabel}>Book details</Text>
-          <Pressable accessibilityRole="button" disabled={removing} onPress={goBack} style={styles.plainButton}>
-            <Text style={styles.link}>{confirm ? 'Cancel' : 'Done'}</Text>
-          </Pressable>
-        </View>
+        <ModalHeader title="Book details" close={goBack} cancel={confirm} disabled={removing} />
         <ModalScrollView contentContainerStyle={styles.library}>
           <View style={styles.detailsHero}>
             <BookCover key={book.cover ? 'cover' : 'placeholder'} cover={book.cover} large />
@@ -447,16 +444,10 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
           style={[styles.menuOverlay, editingName && Platform.OS === 'android' && styles.centerMenu]}>
           <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setMenu(undefined)} />
           <View style={styles.menuCard} accessibilityViewIsModal>
+            <ModalHeader close={() => setMenu(undefined)} cancel
+              title={menu === 'create' ? 'New library' : menu === 'rename' ? 'Rename library' : menu === 'delete' ? 'Delete library?' :
+                menu === 'manage' ? managed?.name ?? 'Manage library' : 'Sort books'} />
             <ModalScrollView style={styles.menuScroll} contentContainerStyle={styles.menuContent}>
-            <View style={styles.menuHeader}>
-              <Text accessibilityRole="header" style={styles.menuTitle}>
-                {menu === 'create' ? 'New library' : menu === 'rename' ? 'Rename library' : menu === 'delete' ? 'Delete library?' :
-                  menu === 'manage' ? managed?.name : 'Sort books'}
-              </Text>
-              <Pressable accessibilityRole="button" onPress={() => setMenu(undefined)} style={styles.plainButton}>
-                <Text style={styles.link}>Cancel</Text>
-              </Pressable>
-            </View>
             {editingName && <>
               <TextInput value={name} onChangeText={setName} accessibilityLabel="Library name" placeholder="Library name"
                 placeholderTextColor={styles.empty.color} style={styles.input} maxLength={60} returnKeyType="done"
@@ -513,14 +504,14 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
 const makeStyles = (colors: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   bookList: { flex: 1 },
-  library: { width: '100%', alignSelf: 'center', maxWidth: 680, padding: 24, paddingTop: 24 },
-  heading: { color: colors.ink, fontFamily: Platform.select({ ios: 'Georgia', android: 'serif' }), fontSize: 39, marginTop: 8, marginBottom: 22 },
+  library: { width: '100%', alignSelf: 'center', maxWidth: layout.contentWidth, padding: layout.gutter, paddingTop: 24 },
+  heading: { color: colors.ink, fontFamily: displayFont, fontSize: 38, marginTop: 8, marginBottom: 20 },
   actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, gap: 12 },
-  importButton: { borderRadius: 12, backgroundColor: colors.green, paddingHorizontal: 15, paddingVertical: 13, alignSelf: 'flex-start' },
-  importLabel: { color: colors.selectedText, fontSize: 16, fontWeight: '600' },
+  importButton: { ...control, backgroundColor: colors.green, paddingHorizontal: 14, paddingVertical: 8, alignSelf: 'flex-start' },
+  importLabel: { ...actionText, color: colors.selectedText },
   listTools: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sortButton: { minHeight: 44, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 12, justifyContent: 'center' },
-  searchButton: { width: 44, paddingHorizontal: 0, alignItems: 'center' },
+  sortButton: { ...control, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  searchButton: { width: layout.controlSize, paddingHorizontal: 0 },
   searchLens: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: colors.green, marginRight: 3, marginBottom: 3 },
   searchHandle: { position: 'absolute', width: 7, height: 2, bottom: -3, right: -5, borderRadius: 1,
     backgroundColor: colors.green, transform: [{ rotate: '45deg' }] },
@@ -529,46 +520,43 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   error: { color: colors.error, marginTop: 12 },
   book: { flexDirection: 'row', alignItems: 'center', minHeight: 74, borderTopWidth: 1, borderColor: colors.border },
   bookMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
-  cover: { width: 51, height: 71, borderRadius: 5, backgroundColor: '#dce4d3' },
+  cover: { width: 51, height: 71, borderRadius: 5, backgroundColor: colors.raised },
   largeCover: { width: 94, height: 132, borderRadius: 8 },
   bookText: { flex: 1, gap: 3 },
   bookTitle: { color: colors.ink, fontSize: 16, fontWeight: '600' },
   secondary: { color: colors.muted, fontSize: 13 },
-  detailsButton: { minHeight: 44, justifyContent: 'center', paddingLeft: 12 },
-  plainButton: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  link: { color: colors.green, fontSize: 14, fontWeight: '700' },
-  detail: { gap: 5, paddingVertical: 15, borderTopWidth: 1, borderColor: colors.border },
-  detailLabel: { color: colors.muted, fontSize: 13, fontWeight: '700' },
+  detailsButton: { ...control, paddingLeft: 12 },
+  plainButton: { ...control, alignSelf: 'flex-start', alignItems: 'flex-start' },
+  link: { ...actionText, color: colors.green },
+  detail: { gap: 6, paddingVertical: 16, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  detailLabel: { ...actionText, color: colors.muted },
   detailValue: { color: colors.ink, fontSize: 16 },
-  detailsHeader: { width: '100%', maxWidth: 680, alignSelf: 'center', flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'center', paddingHorizontal: 24, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   detailsHero: { flexDirection: 'row', alignItems: 'center', gap: 18, marginBottom: 24 },
   detailsCopy: { flex: 1, gap: 8 },
-  detailTitle: { color: colors.ink, fontFamily: Platform.select({ ios: 'Georgia', android: 'serif' }), fontSize: 29 },
+  detailTitle: { color: colors.ink, fontFamily: displayFont, fontSize: 29 },
   summary: { color: colors.ink, fontSize: 16, lineHeight: 23, marginVertical: 3 },
   removeBook: { marginTop: 12 },
   tabBar: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12,
-    paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.readerFooter },
+    paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   tabs: { flex: 1, flexGrow: 1 },
   tabStrip: { gap: 4, alignItems: 'center' },
-  tab: { minWidth: 44, minHeight: 44, maxWidth: 150, paddingHorizontal: 11, justifyContent: 'center',
-    alignItems: 'center', borderRadius: 12 },
+  tab: { ...control, maxWidth: 150, paddingHorizontal: 11 },
   selectedTab: { backgroundColor: colors.green },
   selectedTabText: { color: colors.selectedText },
   addTab: { color: colors.green, fontSize: 23, lineHeight: 26 },
-  menuOverlay: { flex: 1, backgroundColor: '#0007', justifyContent: 'flex-end' },
+  menuOverlay: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' },
   centerMenu: { justifyContent: 'center', paddingHorizontal: 16 },
-  menuCard: { width: '100%', maxWidth: 520, maxHeight: '88%', alignSelf: 'center', borderTopLeftRadius: 24, borderTopRightRadius: 24,
+  menuCard: { width: '100%', maxWidth: 520, maxHeight: '88%', alignSelf: 'center',
+    borderTopLeftRadius: layout.sheetRadius, borderTopRightRadius: layout.sheetRadius,
     backgroundColor: colors.paper, overflow: 'hidden' },
   menuScroll: { flexGrow: 0 },
-  menuContent: { padding: 22, gap: 10 },
-  menuHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  menuTitle: { color: colors.ink, fontSize: 23, fontWeight: '700', flexShrink: 1 },
+  menuContent: { paddingHorizontal: layout.gutter, paddingTop: 12, gap: 8 },
+  menuTitle: { color: colors.ink, fontFamily: displayFont, fontSize: 24, flexShrink: 1 },
   disabled: { opacity: 0.4 },
   destructive: { color: colors.error, fontSize: 16, fontWeight: '600' },
   input: { color: colors.ink, fontSize: 16, minHeight: 48, paddingHorizontal: 12, borderWidth: 1,
-    borderColor: colors.border, borderRadius: 12, marginBottom: 6 },
-  option: { minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.readerFooter,
+    borderColor: colors.border, borderRadius: layout.controlRadius, marginBottom: 6, backgroundColor: colors.surface },
+  option: { ...control, paddingHorizontal: 12, backgroundColor: colors.surface,
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
 });
 

@@ -14,6 +14,7 @@ import { progressFor, recordBookOpened, saveProgress, saveSetting, setting } fro
 import { type ReadingSettings, readingSettings, readingSettingsFor, saveBookSettings, saveReadingSetting } from './src/reading-settings';
 import { SettingsScreen } from './src/SettingsScreen';
 import { day, night, PaletteContext, usePalette } from './src/palette';
+import { actionText, control, layout } from './src/ui';
 
 type Epub = ReturnType<typeof openEpub>;
 type Publication = { format: 'epub'; epub: Epub } | { format: 'pdf'; uri: string };
@@ -321,7 +322,7 @@ function Reader({ book, close, settings, onSettings, reduceMotion }: {
           }
           trailing={
             <Pressable accessibilityRole="button" accessibilityLabel="Reading controls" onPress={onSettings} style={styles.settings}>
-              <Text style={styles.settingsLabel}>{book.format === 'epub' ? 'Aa' : 'Menu'}</Text>
+              <Text style={styles.action}>{book.format === 'epub' ? 'Aa' : 'Menu'}</Text>
             </Pressable>
           }
         >
@@ -438,30 +439,28 @@ export default function App() {
   );
 }
 
-const makeStyles = ({ paper, ink, green, border, error, readerFooter, pdfBackground }: typeof day) => StyleSheet.create({
+const makeStyles = ({ paper, ink, green, border, error, surface, raised }: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: paper },
-  overlay: { position: 'absolute', left: 0, right: 0, backgroundColor: `${readerFooter}f5` },
+  overlay: { position: 'absolute', left: 0, right: 0, backgroundColor: `${surface}f5` },
   toolbar: { minHeight: toolbarHeight, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border, paddingHorizontal: 14 },
-  settings: { justifyContent: 'center', alignItems: 'center', minWidth: 46, minHeight: 44, paddingHorizontal: 10, borderRadius: 14, backgroundColor: pdfBackground },
-  settingsLabel: { color: ink, fontSize: 16, fontWeight: '700' },
-  back: { justifyContent: 'center', minHeight: 48 },
-  action: { color: green, fontSize: 15, fontWeight: '700' },
+  settings: { ...control, paddingHorizontal: 8, borderWidth: 1, borderColor: border },
+  back: { ...control, alignItems: 'flex-start', paddingRight: 4 },
+  action: { ...actionText, color: green },
   disabled: { opacity: 0.4 },
   readerTitle: { width: '100%', textAlign: 'center', fontSize: 16, color: ink, fontWeight: '600' },
   web: { flex: 1, backgroundColor: paper },
-  pdf: { flex: 1, width: '100%', backgroundColor: pdfBackground },
+  pdf: { flex: 1, width: '100%', backgroundColor: raised },
   pdfFrame: { overflow: 'hidden' },
-  readerError: { marginVertical: 'auto', color: error, padding: 22, textAlign: 'center' },
+  readerError: { marginVertical: 'auto', color: error, padding: layout.gutter, textAlign: 'center' },
   loading: { flex: 1 },
   controls: { minHeight: progressHeight, paddingHorizontal: 14, borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border },
-  control: { alignItems: 'center', justifyContent: 'center', height: 44, width: 44,
-    borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: border },
+  control: { ...control, borderWidth: 1, borderColor: border },
   chevron: { height: 10, width: 10, borderColor: green, borderTopWidth: 2, borderRightWidth: 2 },
   previousChevron: { transform: [{ translateX: 3 }, { rotate: '-135deg' }] },
   nextChevron: { transform: [{ translateX: -3 }, { rotate: '45deg' }] },
   positionPill: { minHeight: 30, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 5,
-    borderRadius: 20, backgroundColor: pdfBackground },
+    borderRadius: 20, backgroundColor: raised },
   position: { color: ink, textAlign: 'center', fontSize: 14, fontVariant: ['tabular-nums'], includeFontPadding: false },
 });
 

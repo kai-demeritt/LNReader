@@ -1,12 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CenteredBar } from './CenteredBar';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { type Format } from './library';
+import { ModalHeader } from './ModalHeader';
 import { day, night, usePalette } from './palette';
 import { type ReadingSettings, textSize } from './reading-settings';
+import { actionText, control, layout } from './ui';
 
 type Option<T> = { value: T; label: string };
 type Change = <K extends keyof ReadingSettings>(key: K, value: ReadingSettings[K]) => void;
@@ -97,13 +98,7 @@ export function SettingsScreen({ settings, change, close, format, reset, visible
           style={sheet ? styles.sheet : [styles.screen, { paddingTop: insets.top }]}
           accessibilityViewIsModal
         >
-          <CenteredBar style={styles.header} sideWidth={64} trailing={
-            <Pressable accessibilityRole="button" onPress={close} style={styles.close}>
-              <Text style={styles.closeLabel}>Done</Text>
-            </Pressable>
-          }>
-            <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
-          </CenteredBar>
+          <ModalHeader title={title} close={close} />
           <ModalScrollView contentContainerStyle={styles.content}>
             <Text style={styles.scope}>{sheet ? 'Applies to this book' : 'Applies to books you open for the first time'}</Text>
             {format !== 'pdf' && <Typography settings={settings} change={change} />}
@@ -117,7 +112,7 @@ export function SettingsScreen({ settings, change, close, format, reset, visible
             {settings.layout === 'horizontal' && <Choices title="Tap to go forward" value={settings.tap} options={tapOptions}
               select={(value) => change('tap', value)} />}
             {reset && <Pressable accessibilityRole="button" onPress={reset} style={styles.reset}>
-              <Text style={styles.choiceLabel}>Reset to reading defaults</Text>
+              <Text style={styles.resetLabel}>Reset to reading defaults</Text>
             </Pressable>}
           </ModalScrollView>
         </View>
@@ -128,43 +123,34 @@ export function SettingsScreen({ settings, change, close, format, reset, visible
 
 const makeStyles = (colors: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0007' },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
   sheet: {
-    backgroundColor: colors.paper, width: '100%', maxWidth: 680, maxHeight: '72%',
-    alignSelf: 'center', overflow: 'hidden', borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    backgroundColor: colors.paper, width: '100%', maxWidth: layout.contentWidth, maxHeight: '72%',
+    alignSelf: 'center', overflow: 'hidden', borderTopLeftRadius: layout.sheetRadius, borderTopRightRadius: layout.sheetRadius,
   },
-  header: {
-    width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 12, paddingBottom: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
-  },
-  content: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 8 },
+  content: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center', paddingHorizontal: layout.gutter, paddingTop: 8 },
   scope: { color: colors.muted, fontSize: 14, textAlign: 'center', marginTop: 8 },
-  reset: { alignSelf: 'center', justifyContent: 'center', minHeight: 44, marginTop: 10, paddingHorizontal: 12 },
-  close: {
-    minWidth: 58, minHeight: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center',
-    paddingHorizontal: 14, backgroundColor: colors.green,
-  },
-  closeLabel: { fontSize: 14, fontWeight: '700', color: colors.selectedText },
-  heading: { fontSize: 22, fontWeight: '700', color: colors.ink, textAlign: 'center' },
+  reset: { ...control, alignSelf: 'center', marginTop: 10, paddingHorizontal: 12 },
+  resetLabel: { ...actionText, color: colors.green, textAlign: 'center' },
   typography: { marginBottom: 4 },
   group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingVertical: 16, gap: 10 },
   label: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   sizeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
   stepper: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.pdfBackground, borderRadius: 12,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.raised, borderRadius: layout.controlRadius,
   },
-  step: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
+  step: { ...control, minWidth: 48, minHeight: 48 },
   smallA: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   largeA: { color: colors.ink, fontSize: 24, fontWeight: '700' },
   disabled: { opacity: 0.4 },
   sizeValue: { color: colors.ink, fontSize: 16, fontVariant: ['tabular-nums'], minWidth: 36, textAlign: 'center' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
-    minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: 10,
-    flexBasis: 90, flexGrow: 1, paddingHorizontal: 8, paddingVertical: 8, justifyContent: 'center',
+    ...control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+    flexBasis: 90, flexGrow: 1, paddingHorizontal: 8, paddingVertical: 8,
   },
   selected: { backgroundColor: colors.green, borderColor: colors.green },
-  choiceLabel: { color: colors.ink, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  choiceLabel: { ...actionText, color: colors.ink, textAlign: 'center' },
   selectedLabel: { color: colors.selectedText },
 });
 
