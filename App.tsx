@@ -8,6 +8,7 @@ import { CenteredBar } from './src/CenteredBar';
 import { type Location, epubPage } from './src/epub-page';
 import { maxEpubBytes, openEpub } from './src/epub';
 import { FeedbackPressable as Pressable } from './src/FeedbackPressable';
+import { Icon } from './src/Icon';
 import { type Book, allBooks, onlineBook } from './src/library';
 import { LibraryScreen, errorMessage as message } from './src/LibraryScreen';
 import { downloadedChapterIds, downloadedChapters, progressFor, recordBookOpened, saveProgress, saveSetting, setting } from './src/reader-state';
@@ -21,8 +22,8 @@ import { actionText, control, layout } from './src/ui';
 type Epub = ReturnType<typeof openEpub>;
 type Publication = { format: 'epub'; epub: Epub } | { format: 'pdf'; uri: string };
 type Overlay = { visible: boolean; opacity: Animated.Value };
-const toolbarHeight = 60;
-const progressHeight = 54;
+const toolbarHeight = 56;
+const progressHeight = 56;
 
 function ReaderOverlay({ edge, visible, opacity, children }: Overlay & {
   edge: 'top' | 'bottom'; children: ReactNode;
@@ -39,12 +40,11 @@ function ReaderOverlay({ edge, visible, opacity, children }: Overlay & {
   );
 }
 
-function ReaderProgress({ overlay, label, previous, next, pages, first, last }: {
+function ReaderProgress({ overlay, position, previous, next, first, last }: {
   overlay: Overlay;
-  label?: string;
+  position?: { page: number; total: number };
   previous?: () => void;
   next?: () => void;
-  pages?: boolean;
   first?: boolean;
   last?: boolean;
 }) {
@@ -53,24 +53,28 @@ function ReaderProgress({ overlay, label, previous, next, pages, first, last }: 
     <ReaderOverlay edge="bottom" {...overlay}>
       <CenteredBar
         style={styles.controls}
+        sideWidth={52}
         leading={previous && (
-          <Pressable accessibilityRole="button" accessibilityLabel={pages ? 'Previous page' : 'Previous section'}
+          <Pressable accessibilityRole="button" accessibilityLabel="Previous page"
             accessibilityState={{ disabled: first }}
             disabled={first} onPress={previous} style={styles.control}>
             <View style={[styles.chevron, styles.previousChevron, first && styles.disabled]} />
           </Pressable>
         )}
         trailing={next && (
-          <Pressable accessibilityRole="button" accessibilityLabel={pages ? 'Next page' : 'Next section'}
+          <Pressable accessibilityRole="button" accessibilityLabel="Next page"
             accessibilityState={{ disabled: last }}
             disabled={last} onPress={next} style={styles.control}>
             <View style={[styles.chevron, styles.nextChevron, last && styles.disabled]} />
           </Pressable>
         )}
       >
-        {label && (
-          <View style={styles.positionPill}>
-            <Text style={styles.position}>{label}</Text>
+        {position && (
+          <View style={styles.positionGroup}>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${(100 * position.page) / position.total}%` }]} />
+            </View>
+            <Text style={styles.position}>Page {position.page} of {position.total}</Text>
           </View>
         )}
       </CenteredBar>
@@ -176,9 +180,9 @@ function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins }
           style={[styles.web, pageMargins, { backgroundColor: theme.paper }]}
         />
       ) : <Text accessibilityRole="alert" style={styles.readerError}>{contents.error}</Text>}
-      <ReaderProgress overlay={overlay} label={pagination ? `Page ${pagination.page} of ${pagination.total}` : undefined}
+      <ReaderProgress overlay={overlay} position={pagination}
         previous={pagination ? () => move(-1) : undefined} next={pagination ? () => move(1) : undefined}
-        pages first={pagination?.page === 1} last={pagination?.page === pagination?.total} />
+        first={pagination?.page === 1} last={pagination?.page === pagination?.total} />
     </>
   );
 }
@@ -237,9 +241,9 @@ function PdfReader({ uri, id, settings, overlay, toggleControls, reduceMotion, p
           style={styles.pdf}
         />
       </Animated.View>
-      <ReaderProgress overlay={overlay} label={position ? `Page ${position.page} of ${position.total}` : undefined}
+      <ReaderProgress overlay={overlay} position={position}
         previous={position ? () => move(-1) : undefined} next={position ? () => move(1) : undefined}
-        pages first={position?.page === 1} last={position?.page === position?.total} />
+        first={position?.page === 1} last={position?.page === position?.total} />
     </View>
   );
 }
@@ -248,6 +252,7 @@ function Reader({ book, close, settings, onSettings, reduceMotion }: {
   book: Book; close: () => void; settings: ReadingSettings; onSettings: () => void; reduceMotion: boolean;
 }) {
   const styles = useStyles();
+  const colors = usePalette();
   const insets = useSafeAreaInsets();
   const [publication, setPublication] = useState<Publication>();
   const [error, setError] = useState<string>();
@@ -308,21 +313,15 @@ function Reader({ book, close, settings, onSettings, reduceMotion }: {
         : publication.format === 'epub' ? <EpubReader epub={publication.epub} id={book.id} settings={settings} {...controls} />
         : <PdfReader key={`${settings.layout}:${settings.swipe}`} uri={publication.uri} id={book.id} settings={settings} {...controls} />}
       <ReaderOverlay edge="top" {...overlay}>
-        <CenteredBar
-          style={styles.toolbar}
-          leading={
-            <Pressable accessibilityRole="button" accessibilityLabel="Back to library" onPress={close} style={styles.back}>
-              <Text style={styles.action}>‹ Library</Text>
-            </Pressable>
-          }
-          trailing={
-            <Pressable accessibilityRole="button" accessibilityLabel="Reading controls" onPress={onSettings} style={styles.settings}>
-              <Text style={styles.action}>{book.format === 'epub' ? 'Aa' : 'Menu'}</Text>
-            </Pressable>
-          }
-        >
+        <View style={styles.toolbar}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to library" onPress={close} style={styles.control}>
+            <Icon name="back" color={colors.ink} />
+          </Pressable>
           <Text accessibilityRole="header" numberOfLines={1} style={styles.readerTitle}>{title}</Text>
-        </CenteredBar>
+          <Pressable accessibilityRole="button" accessibilityLabel="Reading controls" onPress={onSettings} style={styles.control}>
+            {book.format === 'epub' ? <Text style={styles.action}>Aa</Text> : <Icon name="more" color={colors.ink} />}
+          </Pressable>
+        </View>
       </ReaderOverlay>
     </View>
   );
@@ -448,29 +447,28 @@ export default function App() {
   );
 }
 
-const makeStyles = ({ paper, ink, green, border, error, surface, raised }: typeof day) => StyleSheet.create({
+const makeStyles = ({ paper, ink, accent, border, error, surface, raised }: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: paper },
   overlay: { position: 'absolute', left: 0, right: 0, backgroundColor: `${surface}f5` },
-  toolbar: { minHeight: toolbarHeight, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border, paddingHorizontal: 14 },
-  settings: { ...control, paddingHorizontal: 8, borderWidth: 1, borderColor: border },
-  back: { ...control, alignItems: 'flex-start', paddingRight: 4 },
-  action: { ...actionText, color: green },
+  toolbar: { minHeight: toolbarHeight, flexDirection: 'row', alignItems: 'center', gap: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border, paddingHorizontal: 4 },
+  action: { ...actionText, color: ink, fontSize: 18 },
   disabled: { opacity: 0.4 },
-  readerTitle: { width: '100%', textAlign: 'center', fontSize: 16, color: ink, fontWeight: '600' },
+  readerTitle: { flex: 1, fontSize: 19, color: ink },
   web: { flex: 1, backgroundColor: paper },
   pdf: { flex: 1, width: '100%', backgroundColor: raised },
   pdfFrame: { overflow: 'hidden' },
   readerError: { marginVertical: 'auto', color: error, padding: layout.gutter, textAlign: 'center' },
   loading: { flex: 1 },
-  controls: { minHeight: progressHeight, paddingHorizontal: 14, borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border },
-  control: { ...control, borderWidth: 1, borderColor: border },
-  chevron: { height: 10, width: 10, borderColor: green, borderTopWidth: 2, borderRightWidth: 2 },
+  controls: { minHeight: progressHeight, paddingHorizontal: 4, borderTopWidth: StyleSheet.hairlineWidth, borderColor: border },
+  control,
+  chevron: { height: 10, width: 10, borderColor: accent, borderTopWidth: 2, borderRightWidth: 2 },
   previousChevron: { transform: [{ translateX: 3 }, { rotate: '-135deg' }] },
   nextChevron: { transform: [{ translateX: -3 }, { rotate: '45deg' }] },
-  positionPill: { minHeight: 30, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 5,
-    borderRadius: 20, backgroundColor: raised },
-  position: { color: ink, textAlign: 'center', fontSize: 14, fontVariant: ['tabular-nums'], includeFontPadding: false },
+  positionGroup: { width: '100%', alignItems: 'center', gap: 6, paddingVertical: 6 },
+  progressTrack: { width: '100%', height: 4, backgroundColor: raised, borderRadius: 2, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: accent, borderRadius: 2 },
+  position: { color: ink, textAlign: 'center', fontSize: 12, fontVariant: ['tabular-nums'], includeFontPadding: false },
 });
 
 const dayStyles = makeStyles(day);

@@ -98,7 +98,7 @@ export function SettingsScreen({ settings, change, close, format, reset, visible
           style={sheet ? styles.sheet : [styles.screen, { paddingTop: insets.top }]}
           accessibilityViewIsModal
         >
-          <ModalHeader title={title} close={close} />
+          <ModalHeader title={title} close={close} sheet={sheet} />
           <ModalScrollView contentContainerStyle={styles.content}>
             <Text style={styles.scope}>{sheet ? 'Applies to this book' : 'Applies to books you open for the first time'}</Text>
             {format !== 'pdf' && <Typography settings={settings} change={change} />}
@@ -125,16 +125,16 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
   sheet: {
-    backgroundColor: colors.paper, width: '100%', maxWidth: layout.contentWidth, maxHeight: '72%',
+    backgroundColor: colors.surface, width: '100%', maxWidth: layout.contentWidth, maxHeight: '72%',
     alignSelf: 'center', overflow: 'hidden', borderTopLeftRadius: layout.sheetRadius, borderTopRightRadius: layout.sheetRadius,
   },
   content: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center', paddingHorizontal: layout.gutter, paddingTop: 8 },
-  scope: { color: colors.muted, fontSize: 14, textAlign: 'center', marginTop: 8 },
-  reset: { ...control, alignSelf: 'center', marginTop: 10, paddingHorizontal: 12 },
-  resetLabel: { ...actionText, color: colors.green, textAlign: 'center' },
+  scope: { color: colors.muted, fontSize: 14, marginBottom: 4 },
+  reset: { ...control, alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 12 },
+  resetLabel: { ...actionText, color: colors.accent, textAlign: 'center' },
   typography: { marginBottom: 4 },
-  group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingVertical: 16, gap: 10 },
-  label: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingVertical: 14, gap: 10 },
+  label: { color: colors.ink, fontSize: 16, fontWeight: '500' },
   sizeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
   stepper: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: colors.raised, borderRadius: layout.controlRadius,
@@ -146,12 +146,12 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   sizeValue: { color: colors.ink, fontSize: 16, fontVariant: ['tabular-nums'], minWidth: 36, textAlign: 'center' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
-    ...control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+    ...control, minHeight: 44, borderWidth: 1, borderColor: colors.border,
     flexBasis: 90, flexGrow: 1, paddingHorizontal: 8, paddingVertical: 8,
   },
-  selected: { backgroundColor: colors.green, borderColor: colors.green },
+  selected: { backgroundColor: colors.indicator, borderColor: colors.indicator },
   choiceLabel: { ...actionText, color: colors.ink, textAlign: 'center' },
-  selectedLabel: { color: colors.selectedText },
+  selectedLabel: { color: colors.onIndicator, fontWeight: '700' },
 });
 
 const dayStyles = makeStyles(day);

@@ -168,7 +168,7 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead }: {
           close={back} disabled={!!busy} />
         <ModalScrollView contentContainerStyle={styles.content}>
           {busy && <View style={styles.status} accessibilityLiveRegion="polite">
-            <ActivityIndicator color={colors.green} /><Text style={[styles.secondary, styles.copy]}>{busy}</Text>
+            <ActivityIndicator color={colors.accent} /><Text style={[styles.secondary, styles.copy]}>{busy}</Text>
             {batch.current && button('Stop', () => batch.current?.abort(), { whileBusy: true, label: 'Stop download' })}
           </View>}
           {notice && <Text accessibilityLiveRegion="polite" style={styles.secondary}>{notice}</Text>}
@@ -284,8 +284,8 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
     borderWidth: 1, paddingHorizontal: 14, fontSize: 16 },
   countInput: { minWidth: 90 },
   button: { ...control, backgroundColor: colors.surface, alignSelf: 'flex-start', padding: 10, paddingHorizontal: 14 },
-  primary: { backgroundColor: colors.green },
-  buttonText: { ...actionText, color: colors.green, textAlign: 'center' },
+  primary: { backgroundColor: colors.accent },
+  buttonText: { ...actionText, color: colors.accent, textAlign: 'center' },
   primaryText: { color: colors.selectedText },
   disabled: { opacity: 0.65 },
   title: { fontSize: 17, fontWeight: '600', color: colors.ink },

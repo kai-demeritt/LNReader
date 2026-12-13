@@ -1,36 +1,40 @@
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { CenteredBar } from './CenteredBar';
 import { FeedbackPressable } from './FeedbackPressable';
+import { Icon } from './Icon';
 import { day, night, usePalette } from './palette';
-import { actionText, control, displayFont, layout } from './ui';
+import { actionText, control, layout } from './ui';
 
-export function ModalHeader({ title, close, cancel = false, disabled }: {
-  title: string; close: () => void; cancel?: boolean; disabled?: boolean;
+export function ModalHeader({ title, close, cancel = false, disabled, sheet = false }: {
+  title: string; close: () => void; cancel?: boolean; disabled?: boolean; sheet?: boolean;
 }) {
-  const styles = usePalette().night ? nightStyles : dayStyles;
+  const colors = usePalette();
+  const styles = colors.night ? nightStyles : dayStyles;
+  const label = cancel ? 'Cancel' : sheet ? 'Done' : 'Back';
+  const textAction = cancel || sheet;
+  const button = (
+    <FeedbackPressable accessibilityRole="button" accessibilityLabel={label} onPress={close} disabled={disabled}
+      style={[styles.button, textAction && styles.textAction, disabled && styles.disabled]}>
+      {textAction ? <Text style={styles.label}>{label}</Text> : <Icon name="back" color={colors.ink} />}
+    </FeedbackPressable>
+  );
   return (
-    <CenteredBar style={styles.header} sideWidth={70} trailing={
-      <FeedbackPressable accessibilityRole="button" onPress={close} disabled={disabled}
-        style={[styles.button, cancel && styles.cancel, disabled && styles.disabled]}>
-        <Text style={[styles.label, cancel && styles.cancelLabel]}>{cancel ? 'Cancel' : 'Done'}</Text>
-      </FeedbackPressable>
-    }>
+    <View style={[styles.header, sheet && styles.sheetHeader]}>
+      {!textAction && button}
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-    </CenteredBar>
+      {textAction && button}
+    </View>
   );
 }
 
 const makeStyles = (colors: typeof day) => StyleSheet.create({
-  header: {
-    width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center', paddingHorizontal: layout.gutter,
-    paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
-  },
-  title: { fontFamily: displayFont, fontSize: 24, color: colors.ink, textAlign: 'center' },
-  button: { ...control, minWidth: 62, paddingHorizontal: 9, backgroundColor: colors.green },
-  cancel: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  label: { ...actionText, color: colors.selectedText },
-  cancelLabel: { color: colors.green },
+  header: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center', flexDirection: 'row',
+    alignItems: 'center', minHeight: 56, paddingHorizontal: 4, gap: 4 },
+  sheetHeader: { paddingHorizontal: layout.gutter, paddingTop: 6 },
+  title: { flex: 1, fontSize: 22, color: colors.ink },
+  button: { ...control },
+  textAction: { paddingHorizontal: 12 },
+  label: { ...actionText, color: colors.accent },
   disabled: { opacity: 0.4 },
 });
 
