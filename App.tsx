@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, AppState, BackHandler, Easing, PixelRatio, Platform, StatusBar, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Pdf, { type PdfRef } from 'react-native-pdf';
-import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
 import { CenteredBar } from './src/CenteredBar';
@@ -640,12 +640,12 @@ function AppContent() {
   return (
     <PaletteContext.Provider value={palette}>
       <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
-      <SafeAreaView edges={['top']} style={styles.screen} accessibilityElementsHidden={!!book}
+      <View style={styles.screen} accessibilityElementsHidden={!!book}
         importantForAccessibility={book ? 'no-hide-descendants' : 'auto'}>
         <HomeScreen active={!book && !settingsOpen} reduceMotion={reduceMotion} onOpen={openBook}
           onResume={(entry) => openBook(entry, undefined, 'Back to history')}
           preferences={preferences} onSettings={() => setSettingsOpen(true)} />
-      </SafeAreaView>
+      </View>
       {book && <Animated.View style={[StyleSheet.absoluteFill, { opacity: readerTransition,
         transform: [{ translateX: readerTransition.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }]}>
         <View style={[styles.screen, { paddingHorizontal: readerSideInset }]}>

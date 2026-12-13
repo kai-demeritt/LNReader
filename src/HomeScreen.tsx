@@ -31,7 +31,7 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
 }) {
   const colors = usePalette();
   const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
-  const { bottom, left, right } = useSafeAreaInsets();
+  const { top, bottom, left, right } = useSafeAreaInsets();
   const libraryList = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selectedTab, setSelectedTab] = useState<Tab>('library');
   const [details, setDetails] = useState<DetailsRoute>();
@@ -44,20 +44,24 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
   }, [current.id, selectedTab]);
 
   useEffect(() => {
-    if (!active || downloadsOpen || current.id === 'library' || current.id === 'browse') return;
+    if (!active || details || downloadsOpen || current.id === 'library' || current.id === 'browse') return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       setSelectedTab('library');
       return true;
     });
     return () => listener.remove();
-  }, [active, current.id, downloadsOpen]);
+  }, [active, current.id, details, downloadsOpen]);
 
   return (
     <>
-      <View style={[styles.screen, { paddingLeft: left, paddingRight: right }]}>
+      <View style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}
+        accessibilityElementsHidden={!!details} importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}>
         <View style={current.id === 'library' ? styles.screen : styles.hidden}>
           <LibraryScreen active={active && current.id === 'library' && !details} reduceMotion={reduceMotion}
-            onDetails={(book, group) => setDetails({ book, group })} preferences={preferences} listRef={libraryList} />
+            onDetails={(book, group) => {
+              Keyboard.dismiss();
+              setDetails({ book, group });
+            }} preferences={preferences} listRef={libraryList} />
         </View>
         {preferences.browse && <View style={current.id === 'browse' ? styles.screen : styles.hidden}>
           <SourcesScreen active={active && current.id === 'browse' && !details} reduceMotion={reduceMotion}
@@ -67,7 +71,10 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
             }} />
         </View>}
         {current.id === 'history' && <HistoryScreen active={active && !details}
-          onDetails={(book) => setDetails({ book, fromBrowse: !!book.online })} onResume={onResume} />}
+          onDetails={(book) => {
+            Keyboard.dismiss();
+            setDetails({ book, fromBrowse: !!book.online });
+          }} onResume={onResume} />}
         {current.id === 'more' && <View style={styles.screen}>
           <Text accessibilityRole="header" style={styles.title}>More</Text>
           <Pressable accessibilityRole="button" onPress={() => setDownloadsOpen(true)} style={styles.moreRow}>
@@ -80,7 +87,8 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
           </Pressable>
         </View>}
       </View>
-      <View style={[styles.navigation, { paddingLeft: left, paddingRight: right,
+      <View accessibilityElementsHidden={!!details} importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}
+        style={[styles.navigation, { paddingLeft: left, paddingRight: right,
         paddingBottom: Platform.OS === 'ios' ? Math.max(2, bottom - 6) : bottom }]}>
         {visibleTabs.map(({ id, label }) => (
           <Pressable accessibilityRole="tab" accessibilityState={{ selected: current.id === id }} key={id}
@@ -98,11 +106,14 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
       </View>
       {active && downloadsOpen && !details && <DownloadsScreen reduceMotion={reduceMotion}
         close={() => setDownloadsOpen(false)} onDetails={(novel) => setDetails({ book: onlineBook(novel), fromBrowse: true })} />}
-      {active && details && <BookDetails book={details.book} group={details.group} fromBrowse={details.fromBrowse}
+      {details && <BookDetails active={active} book={details.book} group={details.group} fromBrowse={details.fromBrowse}
         reduceMotion={reduceMotion} close={() => setDetails(details.parent)}
         onSelectBook={(book, fromSeriesList) => setDetails({
           book, fromBrowse: true, parent: fromSeriesList ? details : details.parent,
-        })} onRead={onOpen} />}
+        })} onRead={(book, chapter) => {
+          Keyboard.dismiss();
+          onOpen(book, chapter);
+        }} />}
     </>
   );
 }
