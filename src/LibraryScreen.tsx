@@ -5,13 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { type Book, importBooks, localBooks, readMetadata, samples } from './library';
 import { type BookMetadata, type Progress, progressFor } from './reader-state';
 
-export const colors = {
-  paper: '#fcf8f0',
-  ink: '#26251f',
-  green: '#34482e',
-  border: '#e6dfd1',
-  muted: '#5c5b51',
-};
+import { day, night, usePalette } from './palette';
 
 export function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -25,6 +19,7 @@ function readingPosition(book: Book, progress: Progress | undefined) {
 function BookRow({ book, progress, showFilename, onOpen, onDetails }: {
   book: Book; progress?: Progress; showFilename: boolean; onOpen: () => void; onDetails: () => void;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.book}>
       <Pressable
@@ -54,6 +49,7 @@ const placeholder = require('../assets/placeholder-cover.png');
 
 function BookCover({ cover }: { cover?: string }) {
   const [failed, setFailed] = useState(false);
+  const styles = useStyles();
   return <Image
     accessible={false}
     source={cover && !failed ? { uri: cover } : placeholder}
@@ -66,6 +62,7 @@ function BookCover({ cover }: { cover?: string }) {
 function BookDetails({ book, progress, close }: {
   book: Book; progress?: Progress; close: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Modal onRequestClose={close} animationType="slide">
       <SafeAreaView style={styles.screen}>
@@ -95,6 +92,7 @@ function BookDetails({ book, progress, close }: {
 export function LibraryScreen({ onOpen, onSettings }: {
   onOpen: (book: Book) => void; onSettings?: () => void;
 }) {
+  const styles = useStyles();
   const [books, setBooks] = useState<Book[]>([]);
   const [metadata, setMetadata] = useState<Record<string, BookMetadata>>({});
   const [positions, setPositions] = useState<Record<string, Progress | undefined>>({});
@@ -192,17 +190,17 @@ export function LibraryScreen({ onOpen, onSettings }: {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   library: { width: '100%', alignSelf: 'center', maxWidth: 680, padding: 24, paddingTop: 24 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   brand: { color: colors.green, fontSize: 15, fontWeight: '700' },
   heading: { color: colors.ink, fontFamily: Platform.select({ ios: 'Georgia', android: 'serif' }), fontSize: 39, marginTop: 8, marginBottom: 22 },
   importButton: { borderRadius: 12, backgroundColor: colors.green, paddingHorizontal: 15, paddingVertical: 13, alignSelf: 'flex-start' },
-  importLabel: { color: '#fffaf0', fontSize: 16, fontWeight: '600' },
+  importLabel: { color: colors.selectedText, fontSize: 16, fontWeight: '600' },
   section: { color: colors.ink, fontSize: 19, fontWeight: '700', marginTop: 30, marginBottom: 10 },
   empty: { color: colors.muted, fontSize: 15, lineHeight: 22 },
-  error: { color: '#922f22', marginTop: 12 },
+  error: { color: colors.error, marginTop: 12 },
   book: { flexDirection: 'row', alignItems: 'center', minHeight: 74, borderTopWidth: 1, borderColor: colors.border },
   bookMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
   cover: { width: 51, height: 71, borderRadius: 5, backgroundColor: '#dce4d3' },
@@ -216,3 +214,7 @@ const styles = StyleSheet.create({
   detailLabel: { color: colors.muted, fontSize: 13, fontWeight: '700' },
   detailValue: { color: colors.ink, fontSize: 16 },
 });
+
+const dayStyles = makeStyles(day);
+const nightStyles = makeStyles(night);
+const useStyles = () => usePalette().night ? nightStyles : dayStyles;

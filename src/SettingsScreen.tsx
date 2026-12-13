@@ -1,7 +1,7 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors } from './LibraryScreen';
+import { day, night, usePalette } from './palette';
 import { type ReadingSettings, type Theme, themes } from './reading-settings';
 
 type Option<T> = { value: T; label: string; swatch?: string };
@@ -9,6 +9,7 @@ type Option<T> = { value: T; label: string; swatch?: string };
 function Choices<T extends string>({ title, value, options, select }: {
   title: string; value: T; options: readonly Option<T>[]; select: (value: T) => void;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.group}>
       <Text accessibilityRole="header" style={styles.label}>{title}</Text>
@@ -30,6 +31,10 @@ function Choices<T extends string>({ title, value, options, select }: {
 const themeOptions = (Object.keys(themes) as Theme[]).map((value) => ({
   value, label: themes[value].label, swatch: themes[value].background,
 }));
+const layoutOptions = [
+  { value: 'continuous', label: 'Continuous scroll' },
+  { value: 'horizontal', label: 'Sideways pages' },
+] as const;
 const swipeOptions = [
   { value: 'left', label: 'Swipe left' }, { value: 'right', label: 'Swipe right' }, { value: 'off', label: 'Swipe off' },
 ] as const;
@@ -42,6 +47,7 @@ export function SettingsScreen({ settings, change, close }: {
   change: <K extends keyof ReadingSettings>(key: K, value: ReadingSettings[K]) => void;
   close: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Modal onRequestClose={close} animationType="slide">
       <SafeAreaView style={styles.screen}>
@@ -50,22 +56,36 @@ export function SettingsScreen({ settings, change, close }: {
             <Text style={styles.closeLabel}>Done</Text>
           </Pressable>
           <Text accessibilityRole="header" style={styles.heading}>Reading settings</Text>
-          <Choices title="EPUB color" value={settings.theme} options={themeOptions} select={(value) => change('theme', value)} />
-          <Choices title="Swipe to turn pages" value={settings.swipe} options={swipeOptions} select={(value) => change('swipe', value)} />
-          <Choices title="Tap to turn pages" value={settings.tap} options={tapOptions} select={(value) => change('tap', value)} />
-          <Text style={styles.help}>Use the opposite direction or edge to go back. Previous and Next jump between sections.</Text>
+          <Pressable style={styles.mode} accessibilityRole="switch" accessibilityLabel="Night mode"
+            accessibilityState={{ checked: settings.night }} onPress={() => change('night', !settings.night)}>
+            <View style={styles.modeCopy}>
+              <Text style={styles.label}>Night mode</Text>
+              <Text style={styles.help}>Darkens the app and EPUB pages.</Text>
+            </View>
+            <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+              <Switch value={settings.night} />
+            </View>
+          </Pressable>
+          <Choices title="Reading layout" value={settings.layout} options={layoutOptions} select={(value) => change('layout', value)} />
+          <Choices title="Daytime EPUB color" value={settings.theme} options={themeOptions} select={(value) => change('theme', value)} />
+          <Choices title="EPUB swipe to turn pages" value={settings.swipe} options={swipeOptions} select={(value) => change('swipe', value)} />
+          <Choices title="EPUB tap to turn pages" value={settings.tap} options={tapOptions} select={(value) => change('tap', value)} />
+          <Text style={styles.help}>Use the opposite direction or edge to go back. {settings.layout === 'horizontal'
+            ? 'Previous and Next turn EPUB pages.' : 'Previous and Next jump between EPUB sections.'}</Text>
         </ScrollView>
       </SafeAreaView>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   content: { width: '100%', maxWidth: 680, alignSelf: 'center', padding: 24 },
   close: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   closeLabel: { fontSize: 16, fontWeight: '700', color: colors.green },
   heading: { fontSize: 32, fontWeight: '700', color: colors.ink, marginBottom: 12 },
+  mode: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, paddingVertical: 16, borderTopWidth: 1, borderColor: colors.border },
+  modeCopy: { flex: 1, gap: 4 },
   group: { borderTopWidth: 1, borderColor: colors.border, paddingVertical: 20, gap: 12 },
   label: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -73,7 +93,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 7 },
   selected: { backgroundColor: colors.green, borderColor: colors.green },
   choiceLabel: { color: colors.ink, fontSize: 14, fontWeight: '600' },
-  selectedLabel: { color: '#fffaf0' },
+  selectedLabel: { color: colors.selectedText },
   swatch: { width: 15, height: 15, borderRadius: 8, borderWidth: 1, borderColor: '#a09b89' },
   help: { color: colors.muted, fontSize: 14, lineHeight: 21 },
 });
+
+const dayStyles = makeStyles(day);
+const nightStyles = makeStyles(night);
+const useStyles = () => usePalette().night ? nightStyles : dayStyles;

@@ -4,23 +4,29 @@ import Pdf from 'react-native-pdf';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
-import { epubPage } from './src/epub-page';
+import { type Location, epubPage } from './src/epub-page';
 import { maxEpubBytes, openEpub } from './src/epub';
 import { type Book } from './src/library';
-import { LibraryScreen, colors, errorMessage as message } from './src/LibraryScreen';
+import { LibraryScreen, errorMessage as message } from './src/LibraryScreen';
 import { progressFor, saveProgress } from './src/reader-state';
 import { type ReadingSettings, readingSettings, saveReadingSetting, themes } from './src/reading-settings';
 import { SettingsScreen } from './src/SettingsScreen';
+import { day, night, PaletteContext, usePalette } from './src/palette';
 
 type Epub = ReturnType<typeof openEpub>;
 type Publication = { format: 'epub'; epub: Epub } | { format: 'pdf'; uri: string };
 
 function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: ReadingSettings }) {
+  const styles = useStyles();
   const [saved] = useState(() => progressFor(id));
   const [index, setIndex] = useState(() => Math.min(epub.count - 1, Math.max(0, (saved?.position ?? 1) - 1)));
-  const location = useRef({ index, fraction: saved?.position === index + 1 ? saved.fraction : 0 });
+  const location = useRef<Location>({ index, fraction: saved?.position === index + 1 ? saved.fraction : 0 });
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const theme = themes[settings.theme];
+  const web = useRef<WebView<unknown>>(null);
+  const ready = useRef(false);
+  const theme = themes[settings.night ? 'dark' : settings.theme];
+  const horizontal = settings.layout === 'horizontal';
+  const sourceIndex = horizontal ? index : -1;
 
   function flush() {
     if (pending.current) clearTimeout(pending.current);
@@ -38,75 +44,98 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
     };
   }, [id, epub]);
 
-  function select(next: number, fraction = 0) {
-    if (next < 0 || next >= epub.count) return;
-    location.current = { index: next, fraction };
-    flush();
-    setIndex(next);
+  function move(delta: -1 | 1) {
+    if (!ready.current) return;
+    if (horizontal) {
+      web.current?.injectJavaScript(`window.lnTurn(${delta}); true;`);
+    } else {
+      const next = location.current.index + delta;
+      if (next >= 0 && next < epub.count) {
+        web.current?.injectJavaScript(`window.lnJump(${next}, 0, false); true;`);
+      }
+    }
   }
 
   function receive(data: string) {
-    if (location.current.index !== index) return;
     let event;
     try {
       event = JSON.parse(data);
     } catch {
       return;
     }
-    if (event?.type === 'turn' && (event.delta === -1 || event.delta === 1)) {
-      select(index + event.delta, event.delta === -1 ? 1 : 0);
+    if (event?.type === 'ready') ready.current = true;
+    if (!ready.current || (horizontal && location.current.index !== index)) return;
+    if (event?.type === 'turn' && horizontal && (event.delta === -1 || event.delta === 1)) {
+      const next = index + event.delta;
+      if (next >= 0 && next < epub.count) {
+        location.current = { index: next, fraction: event.delta === -1 ? 1 : 0 };
+        flush();
+        setIndex(next);
+      }
     }
-    if (event?.type === 'scroll' && Number.isFinite(event.fraction) && event.fraction >= 0 && event.fraction <= 1) {
-      location.current.fraction = event.fraction;
-      if (!pending.current) pending.current = setTimeout(flush, 220);
+    if (event?.type === 'scroll' && Number.isInteger(event.index) && event.index >= 0 && event.index < epub.count &&
+      Number.isFinite(event.fraction) && event.fraction >= 0 && event.fraction <= 1) {
+      if (horizontal && event.index !== index) return;
+      const changedSection = location.current.index !== event.index;
+      location.current = { index: event.index, fraction: event.fraction };
+      setIndex(event.index);
+      if (changedSection) flush();
+      else if (!pending.current) pending.current = setTimeout(flush, 220);
     }
   }
 
-  const chapter = useMemo(() => {
+  const contents = useMemo(() => {
     try {
-      return { source: { html: epubPage(epub.chapterBody(index), settings, location.current.fraction) } };
+      if (sourceIndex >= 0) return { body: epub.chapterBody(sourceIndex) };
+      const sections = Array.from({ length: epub.count }, (_, section) => {
+        let body;
+        try { body = epub.chapterBody(section); }
+        catch { body = '<p>This section could not be displayed.</p>'; }
+        return `<section class="ln-section">${body}</section>`;
+      });
+      return { body: sections.join('') };
     } catch (cause) {
       return { error: message(cause, 'Could not open this section.') };
     }
-  }, [epub, index, settings]);
+  }, [epub, sourceIndex]);
+  const source = useMemo(() => contents.body === undefined ? undefined
+    : { html: epubPage(contents.body, settings, location.current) }, [contents, settings]);
 
   return (
     <>
-      {chapter.source ? (
+      {source ? (
         <WebView
-          key={`${index}:${settings.theme}:${settings.swipe}:${settings.tap}`}
-          source={chapter.source}
+          ref={web}
+          key={`${sourceIndex}:${settings.layout}:${settings.theme}:${settings.night}:${settings.swipe}:${settings.tap}`}
+          source={source}
           javaScriptEnabled
           domStorageEnabled={false}
           allowFileAccess={false}
           originWhitelist={['about:blank']}
           onShouldStartLoadWithRequest={({ url }) => url === 'about:blank'}
+          onLoadStart={() => { ready.current = false; }}
           onMessage={({ nativeEvent }) => receive(nativeEvent.data)}
           style={[styles.web, { backgroundColor: theme.background }]}
         />
-      ) : <Text accessibilityRole="alert" style={styles.readerError}>{chapter.error}</Text>}
-      <ChapterControls index={index} total={epub.count} select={select} theme={theme} />
+      ) : <Text accessibilityRole="alert" style={styles.readerError}>{contents.error}</Text>}
+      <View style={[styles.controls, { backgroundColor: theme.background }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={horizontal ? 'Previous page' : 'Previous section'}
+          disabled={!horizontal && index === 0} onPress={() => move(-1)} style={styles.control}>
+          <Text style={[styles.action, { color: theme.text }, !horizontal && index === 0 && styles.disabled]}>Previous</Text>
+        </Pressable>
+        <Text style={[styles.position, { color: theme.text }]}>{index + 1} of {epub.count}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={horizontal ? 'Next page' : 'Next section'}
+          disabled={!horizontal && index + 1 === epub.count} onPress={() => move(1)} style={styles.control}>
+          <Text style={[styles.action, { color: theme.text }, !horizontal && index + 1 === epub.count && styles.disabled]}>Next</Text>
+        </Pressable>
+      </View>
     </>
   );
 }
 
-function ChapterControls({ index, total, select, theme }: {
-  index: number; total: number; select: (index: number) => void; theme: { background: string; text: string };
-}) {
-  return (
-    <View style={[styles.controls, { backgroundColor: theme.background }]}>
-      <Pressable accessibilityRole="button" disabled={index === 0} onPress={() => select(index - 1)} style={styles.control}>
-        <Text style={[styles.action, { color: theme.text }, index === 0 && styles.disabled]}>Previous</Text>
-      </Pressable>
-      <Text style={[styles.position, { color: theme.text }]}>{index + 1} of {total}</Text>
-      <Pressable accessibilityRole="button" disabled={index + 1 === total} onPress={() => select(index + 1)} style={styles.control}>
-        <Text style={[styles.action, { color: theme.text }, index + 1 === total && styles.disabled]}>Next</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-function PdfReader({ uri, id }: { uri: string; id: string }) {
+function PdfReader({ uri, id, settings }: { uri: string; id: string; settings: ReadingSettings }) {
+  const styles = useStyles();
+  const horizontal = settings.layout === 'horizontal';
   const [initialPage] = useState(() => progressFor(id)?.position ?? 1);
   const [position, setPosition] = useState<{ page: number; total: number }>();
   const [error, setError] = useState<string>();
@@ -116,6 +145,9 @@ function PdfReader({ uri, id }: { uri: string; id: string }) {
       <Pdf
         source={{ uri }}
         page={initialPage}
+        horizontal={horizontal}
+        enablePaging={horizontal}
+        enableRTL={horizontal && settings.swipe === 'right'}
         onLoadComplete={(total) => setPosition((current) => current ?? { page: Math.min(initialPage, total), total })}
         onPageChanged={(page, total) => {
           if (page < 1 || page > total) return;
@@ -134,6 +166,7 @@ function PdfReader({ uri, id }: { uri: string; id: string }) {
 function Reader({ book, close, settings, onSettings }: {
   book: Book; close: () => void; settings: ReadingSettings; onSettings: () => void;
 }) {
+  const styles = useStyles();
   const [publication, setPublication] = useState<Publication>();
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -163,14 +196,14 @@ function Reader({ book, close, settings, onSettings }: {
           <Text style={styles.action}>‹ Library</Text>
         </Pressable>
         <Text accessibilityRole="header" numberOfLines={1} style={styles.readerTitle}>{title}</Text>
-        {book.format === 'epub' && <Pressable accessibilityRole="button" onPress={onSettings} style={styles.settings}>
+        <Pressable accessibilityRole="button" onPress={onSettings} style={styles.settings}>
           <Text style={styles.action}>Settings</Text>
-        </Pressable>}
+        </Pressable>
       </View>
       {error ? <Text accessibilityRole="alert" style={styles.readerError}>{error}</Text>
         : !publication ? <ActivityIndicator style={styles.loading} accessibilityLabel="Opening book" />
         : publication.format === 'epub' ? <EpubReader epub={publication.epub} id={book.id} settings={settings} />
-        : <PdfReader uri={publication.uri} id={book.id} />}
+        : <PdfReader key={`${settings.layout}:${settings.swipe}`} uri={publication.uri} id={book.id} settings={settings} />}
     </View>
   );
 }
@@ -192,22 +225,24 @@ export default function App() {
     });
     return () => listener.remove();
   }, [book]);
+  const palette = settings.night ? night : day;
+  const styles = settings.night ? nightStyles : dayStyles;
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle="dark-content" />
-      <SafeAreaView style={styles.screen}>
-        {book
-          ? <Reader key={book.id} book={book} close={() => setBook(undefined)} settings={settings} onSettings={() => setSettingsOpen(true)} />
-          : <LibraryScreen onOpen={setBook} onSettings={() => setSettingsOpen(true)} />}
-        {settingsOpen && <SettingsScreen settings={settings} change={changeSetting} close={() => setSettingsOpen(false)} />}
-      </SafeAreaView>
+      <PaletteContext.Provider value={palette}>
+        <StatusBar barStyle={settings.night ? 'light-content' : 'dark-content'} />
+        <SafeAreaView style={styles.screen}>
+          {book
+            ? <Reader key={book.id} book={book} close={() => setBook(undefined)} settings={settings} onSettings={() => setSettingsOpen(true)} />
+            : <LibraryScreen onOpen={setBook} onSettings={() => setSettingsOpen(true)} />}
+          {settingsOpen && <SettingsScreen settings={settings} change={changeSetting} close={() => setSettingsOpen(false)} />}
+        </SafeAreaView>
+      </PaletteContext.Provider>
     </SafeAreaProvider>
   );
 }
 
-const { paper, ink, green, border } = colors;
-
-const styles = StyleSheet.create({
+const makeStyles = ({ paper, ink, green, border, muted, error, pdfBackground }: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: paper },
   toolbar: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderBottomWidth: 1, borderColor: border, paddingRight: 16 },
   settings: { justifyContent: 'center', minHeight: 48, paddingLeft: 12 },
@@ -216,11 +251,15 @@ const styles = StyleSheet.create({
   disabled: { color: '#77776b' },
   readerTitle: { flex: 1, fontSize: 16, color: ink, fontWeight: '600' },
   web: { flex: 1, backgroundColor: paper },
-  pdf: { flex: 1, width: '100%', backgroundColor: '#e8e4db' },
+  pdf: { flex: 1, width: '100%', backgroundColor: pdfBackground },
   pdfPosition: { textAlign: 'center', color: ink, fontSize: 14, padding: 10 },
-  readerError: { flex: 1, color: '#922f22', padding: 22 },
+  readerError: { flex: 1, color: error, padding: 22 },
   loading: { flex: 1 },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: border },
   control: { padding: 15, minHeight: 48 },
-  position: { color: '#5c5b51', fontSize: 14 },
+  position: { color: muted, fontSize: 14 },
 });
+
+const dayStyles = makeStyles(day);
+const nightStyles = makeStyles(night);
+const useStyles = () => usePalette().night ? nightStyles : dayStyles;

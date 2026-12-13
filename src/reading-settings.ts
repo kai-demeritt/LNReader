@@ -8,7 +8,8 @@ export const themes = {
 
 export type Theme = keyof typeof themes;
 export type Direction = 'left' | 'right' | 'off';
-export type ReadingSettings = { theme: Theme; swipe: Direction; tap: Direction };
+export type Layout = 'continuous' | 'horizontal';
+export type ReadingSettings = { theme: Theme; swipe: Direction; tap: Direction; layout: Layout; night: boolean };
 
 function direction(stored: string | undefined, fallback: Direction): Direction {
   return stored === 'left' || stored === 'right' || stored === 'off' ? stored : fallback;
@@ -20,9 +21,11 @@ export function readingSettings(): ReadingSettings {
     theme: theme === 'light' || theme === 'dark' ? theme : 'sepia',
     swipe: direction(setting('swipe'), 'left'),
     tap: direction(setting('tap'), 'off'),
+    layout: setting('layout') === 'horizontal' ? 'horizontal' : 'continuous',
+    night: setting('night') === 'true',
   };
 }
 
 export function saveReadingSetting<K extends keyof ReadingSettings>(key: K, value: ReadingSettings[K]) {
-  saveSetting(key, value);
+  saveSetting(key, String(value));
 }

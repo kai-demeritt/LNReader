@@ -1,53 +1,93 @@
 import { type ReadingSettings, themes } from './reading-settings';
 
-export function epubPage(body: string, settings: ReadingSettings, fraction: number) {
-  const theme = themes[settings.theme];
-  const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, fraction });
+export type Location = { index: number; fraction: number };
+
+export function epubPage(body: string, settings: ReadingSettings, location: Location) {
+  const theme = themes[settings.night ? 'dark' : settings.theme];
+  const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, ...location });
   // Book HTML is rebuilt from an allowlist. Only this app-owned script receives the CSP nonce.
   return `<!doctype html>
-<html><head>
+<html class="${settings.layout}"><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'nonce-lnreader'; base-uri 'none'; form-action 'none'">
 <style>
   :root { color: ${theme.text}; background: ${theme.background}; touch-action: pan-y pinch-zoom; }
-  body { max-width: 42em; margin: auto; padding: 22px; font: 19px/1.65 Georgia, serif; overflow-wrap: anywhere; }
-  :is(h1, h2, h3, h4) { line-height: 1.2; }
+  body { margin: 0; font: 19px/1.65 Georgia, serif; overflow-wrap: anywhere; }
+  .continuous main { max-width: 42em; margin: auto; padding: 0 22px; }
+  .ln-section { display: flow-root; padding: 22px 0; position: relative; box-sizing: border-box; }
+  .ln-section + .ln-section { border-top: 1px solid currentColor; }
+  .ln-section:last-child { min-height: 100vh; }
+  .horizontal { overflow: hidden; }
+  .horizontal main { box-sizing: border-box; height: 100vh; padding: 16px 22px; column-width: calc(100vw - 44px); column-gap: 44px; column-fill: auto; }
+  .horizontal img { max-height: calc(100vh - 70px); object-fit: contain; }
+  :is(h1, h2, h3, h4) { line-height: 1.2; break-after: avoid; }
   img { display: block; max-width: 100%; height: auto; margin: 18px auto; }
   pre { white-space: pre-wrap; }
   table { display: block; overflow-x: auto; }
-</style></head><body>${body}
+</style></head><body><main>${body}</main>
 <script nonce="lnreader">
   const prefs = ${navigation};
+  const horizontal = prefs.layout === 'horizontal';
+  const sections = Array.from(document.querySelectorAll('.ln-section'));
   const send = (event) => window.ReactNativeWebView.postMessage(JSON.stringify(event));
-  const height = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const limit = () => Math.max(0, horizontal
+    ? document.documentElement.scrollWidth - innerWidth
+    : document.documentElement.scrollHeight - innerHeight);
+  const span = (section) => Math.max(0, section.offsetHeight - innerHeight);
+  const offset = () => horizontal ? scrollX : scrollY;
+  const clamp = (number, min, max) => Math.max(min, Math.min(max, number));
   let ready = false;
-  let lastFraction = prefs.fraction;
+  let last = { index: prefs.index, fraction: prefs.fraction };
   let frame = 0;
   let start = null;
 
-  function turn(delta) {
-    const maximum = height();
-    const offset = Math.max(0, Math.min(maximum, window.scrollY));
-    if ((delta === 1 && maximum - offset < 2) || (delta === -1 && offset < 2)) {
+  function scrollToOffset(target, smooth = false) {
+    const value = clamp(target, 0, limit());
+    window.scrollTo({ left: horizontal ? value : 0, top: horizontal ? 0 : value,
+      behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  }
+
+  window.lnJump = (index, fraction, smooth) => {
+    const pages = Math.ceil(limit() / innerWidth);
+    const target = horizontal ? Math.round(fraction * pages) * innerWidth
+      : sections[index].offsetTop + span(sections[index]) * fraction;
+    scrollToOffset(target, smooth);
+  };
+
+  window.lnTurn = (delta) => {
+    const current = clamp(offset(), 0, limit());
+    if (horizontal && ((delta === 1 && limit() - current < 2) || (delta === -1 && current < 2))) {
       send({ type: 'turn', delta });
       return;
     }
-    const target = offset + delta * window.innerHeight * 0.88;
-    window.scrollTo({ top: Math.max(0, Math.min(maximum, target)), behavior: 'smooth' });
-  }
+    const target = horizontal ? (Math.round(current / innerWidth) + delta) * innerWidth
+      : current + delta * innerHeight * 0.88;
+    scrollToOffset(target, true);
+  };
 
   window.addEventListener('load', () => {
-    window.scrollTo(0, height() * prefs.fraction);
-    requestAnimationFrame(() => { ready = true; });
+    window.lnJump(prefs.index, prefs.fraction, false);
+    requestAnimationFrame(() => { ready = true; send({ type: 'ready' }); });
   });
+
   window.addEventListener('scroll', () => {
     if (!ready || frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      const position = height() ? Math.max(0, Math.min(1, window.scrollY / height())) : 0;
-      if (position === lastFraction) return;
-      lastFraction = position;
-      send({ type: 'scroll', fraction: position });
+      let index = prefs.index;
+      let fraction = 0;
+      if (horizontal) {
+        fraction = limit() ? clamp(scrollX / limit(), 0, 1) : 0;
+      } else {
+        index = 0;
+        while (index + 1 < sections.length && scrollY + 2 >= sections[index + 1].offsetTop) index++;
+        const section = sections[index];
+        const length = span(section);
+        fraction = length ? clamp((scrollY - section.offsetTop) / length, 0, 1) : 0;
+      }
+      if (index === last.index && fraction === last.fraction) return;
+      last = { index, fraction };
+      send({ type: 'scroll', index, fraction });
     });
   }, { passive: true });
 
@@ -65,10 +105,10 @@ export function epubPage(body: string, settings: ReadingSettings, fraction: numb
     const dx = touch.clientX - initial.x;
     const dy = touch.clientY - initial.y;
     if (prefs.swipe !== 'off' && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.6) {
-      turn((dx < 0 ? 'left' : 'right') === prefs.swipe ? 1 : -1);
+      window.lnTurn((dx < 0 ? 'left' : 'right') === prefs.swipe ? 1 : -1);
     } else if (prefs.tap !== 'off' && Math.abs(dx) < 10 && Math.abs(dy) < 10 && Date.now() - initial.time < 250) {
       const edge = touch.clientX < innerWidth * 0.22 ? 'left' : touch.clientX > innerWidth * 0.78 ? 'right' : null;
-      if (edge) turn(edge === prefs.tap ? 1 : -1);
+      if (edge) window.lnTurn(edge === prefs.tap ? 1 : -1);
     }
   }, { passive: true });
 </script></body></html>`;
