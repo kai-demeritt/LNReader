@@ -17,6 +17,7 @@ export type Book = {
   filename: string;
   format: Format;
   imported?: boolean;
+  addedAt?: number;
   file: () => Promise<File>;
 };
 
@@ -60,6 +61,7 @@ export function localBooks(): Book[] {
       filename: entry.name,
       format,
       imported: true,
+      addedAt: entry.creationTime ?? entry.modificationTime ?? 0,
       file: async () => entry,
     }];
   }).sort((left, right) => left.title.localeCompare(right.title));
@@ -107,10 +109,10 @@ export async function importBooks() {
     copyToCacheDirectory: true,
     multiple: true,
   });
-  if (result.canceled) return { imported: 0, failed: 0 };
+  if (result.canceled) return { imported: [], failed: 0 };
 
   shelf.create({ idempotent: true, intermediates: true });
-  let imported = 0;
+  const imported: string[] = [];
   let failed = 0;
   for (const picked of result.assets) {
     const cached = new File(picked.uri);
@@ -129,7 +131,7 @@ export async function importBooks() {
       if (staging.exists) staging.delete();
       await cached.copy(staging);
       await staging.move(destination);
-      imported++;
+      imported.push(`import:${destination.name}`);
     } catch {
       failed++;
     } finally {

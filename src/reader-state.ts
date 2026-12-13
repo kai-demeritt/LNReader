@@ -2,6 +2,7 @@ import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 
 export type BookMetadata = { title?: string; author?: string; cover?: string };
 export type Progress = { position: number; total: number; fraction: number };
+export type LibraryGroup = { id: number; name: string };
 
 let database: SQLiteDatabase | undefined;
 
@@ -19,6 +20,15 @@ function db() {
       total INTEGER NOT NULL, fraction REAL NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS libraries (
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE
+    );
+    CREATE TABLE IF NOT EXISTS library_books (
+      library_id INTEGER NOT NULL, book_id TEXT NOT NULL,
+      PRIMARY KEY (library_id, book_id),
+      FOREIGN KEY (library_id) REFERENCES libraries(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS book_activity (id TEXT PRIMARY KEY, opened_at INTEGER NOT NULL);
   `);
   if ((connection.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0) < 1) {
     connection.execSync(`
@@ -71,4 +81,44 @@ export function saveSetting(key: string, value: string) {
     'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
     key, value,
   );
+}
+
+export function libraryGroups() {
+  return db().getAllSync<LibraryGroup>('SELECT id, name FROM libraries ORDER BY id');
+}
+
+export function createLibrary(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error('Enter a library name.');
+  const result = db().runSync('INSERT INTO libraries (name) VALUES (?) ON CONFLICT(name) DO NOTHING', trimmed);
+  if (!result.changes) throw new Error('A library with that name already exists.');
+  return { id: result.lastInsertRowId, name: trimmed };
+}
+
+export function libraryMemberships() {
+  return db().getAllSync<{ libraryId: number; bookId: string }>(
+    'SELECT library_id AS libraryId, book_id AS bookId FROM library_books',
+  );
+}
+
+export function setBookLibrary(id: string, libraryId: number, included: boolean) {
+  if (included) {
+    db().runSync('INSERT INTO library_books (library_id, book_id) VALUES (?, ?) ON CONFLICT DO NOTHING', libraryId, id);
+  } else {
+    db().runSync('DELETE FROM library_books WHERE library_id = ? AND book_id = ?', libraryId, id);
+  }
+}
+
+export function recordBookOpened(id: string) {
+  db().runSync(
+    'INSERT INTO book_activity (id, opened_at) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET opened_at = excluded.opened_at',
+    id, Date.now(),
+  );
+}
+
+export function lastOpenedBooks() {
+  const entries = db().getAllSync<{ id: string; openedAt: number }>(
+    'SELECT id, opened_at AS openedAt FROM book_activity',
+  );
+  return new Map(entries.map(({ id, openedAt }) => [id, openedAt]));
 }

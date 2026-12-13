@@ -9,7 +9,7 @@ import { type Location, epubPage } from './src/epub-page';
 import { maxEpubBytes, openEpub } from './src/epub';
 import { type Book } from './src/library';
 import { LibraryScreen, errorMessage as message } from './src/LibraryScreen';
-import { progressFor, saveProgress } from './src/reader-state';
+import { progressFor, recordBookOpened, saveProgress } from './src/reader-state';
 import { type ReadingSettings, readingSettings, readingSettingsFor, saveBookSettings, saveReadingSetting } from './src/reading-settings';
 import { SettingsScreen } from './src/SettingsScreen';
 import { day, night, PaletteContext, usePalette } from './src/palette';
@@ -252,7 +252,10 @@ function Reader({ book, close, settings, onSettings, reduceMotion }: {
         const content: Publication = book.format === 'epub'
           ? { format: 'epub', epub: openEpub(await file.bytes()) }
           : { format: 'pdf', uri: file.uri };
-        if (current) setPublication(content);
+        if (current) {
+          recordBookOpened(book.id);
+          setPublication(content);
+        }
       } catch (cause) {
         if (current) setError(message(cause, 'Could not open the book.'));
       }
@@ -354,7 +357,7 @@ function AppContent() {
       <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
       <SafeAreaView style={styles.screen} accessibilityElementsHidden={!!book}
         importantForAccessibility={book ? 'no-hide-descendants' : 'auto'}>
-        <LibraryScreen active={!book} onOpen={openBook} onSettings={() => setSettingsOpen(true)} />
+        <LibraryScreen active={!book} reduceMotion={reduceMotion} onOpen={openBook} onSettings={() => setSettingsOpen(true)} />
       </SafeAreaView>
       {book && <Animated.View style={[StyleSheet.absoluteFill, { opacity: readerTransition,
         transform: [{ translateX: readerTransition.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }]}>
