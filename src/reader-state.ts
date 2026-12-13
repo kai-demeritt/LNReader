@@ -247,10 +247,10 @@ export function downloadedChapterIds(id: string) {
   ).map(({ chapter_id }) => chapter_id));
 }
 
-export function downloadedChapters(id: string) {
-  return new Map(db().getAllSync<{ chapter_id: string; body: string }>(
-    'SELECT chapter_id, body FROM online_chapters WHERE book_id = ?', id,
-  ).map(({ chapter_id, body }) => [chapter_id, body]));
+export function downloadedChapter(bookId: string, chapterId: string) {
+  return db().getFirstSync<{ body: string }>(
+    'SELECT body FROM online_chapters WHERE book_id = ? AND chapter_id = ?', bookId, chapterId,
+  )?.body;
 }
 
 export function downloadStorage(id: string) {
@@ -285,11 +285,4 @@ export function saveSourceRepository(repository: Repository) {
 
 export function removeSourceRepository(url: string) {
   db().runSync('DELETE FROM source_repositories WHERE url = ?', url);
-}
-
-export function saveDownloadedNovelChapter(novel: Novel, chapter: string, body: string) {
-  db().withTransactionSync(() => {
-    saveNovel(novel);
-    saveDownloadedChapter(novel.id, chapter, body);
-  });
 }

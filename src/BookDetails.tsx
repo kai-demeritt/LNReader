@@ -13,7 +13,7 @@ import { ModalHeader } from './ModalHeader';
 import { day, night, usePalette } from './palette';
 import {
   allBooksLibraryId, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor, refreshSavedNovel,
-  removeDownloadedChapters, savedNovels, saveDownloadedChapter, saveDownloadedNovelChapter, saveNovel, setBookLibrary, type LibraryGroup,
+  removeDownloadedChapters, savedNovels, saveDownloadedChapter, saveNovel, setBookLibrary, type LibraryGroup,
 } from './reader-state';
 import { fetchNovelChapter, gutenbergSource, type Chapter, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
@@ -111,24 +111,9 @@ export function BookDetails({ book, group, fromBrowse, close, reduceMotion, onRe
 
   function read(index?: number) {
     if (!resolved || activeWork.current) return;
-    if (!novel) {
-      onRead(resolved, index === undefined ? undefined : { index, total: chapters.length });
-      return;
-    }
-
-    const selected = index ?? resumeIndex;
-    const chapter = novel.chapters[selected];
-    if (!chapter) return;
-    if (available.has(chapter.id)) {
-      onRead(resolved, { index: selected, total: novel.chapters.length });
-      return;
-    }
-
-    void run(`Opening ${chapter.title}…`, async () => {
-      const body = await fetchNovelChapter(novel, chapter);
-      saveDownloadedNovelChapter(novel, chapter.id, body);
-      onRead(resolved, { index: selected, total: novel.chapters.length });
-    });
+    const selected = index ?? (novel ? resumeIndex : undefined);
+    if (selected !== undefined && !chapters[selected]) return;
+    onRead(resolved, selected === undefined ? undefined : { index: selected, total: chapters.length });
   }
 
   function download(book: Novel, chapters: Chapter[]) {

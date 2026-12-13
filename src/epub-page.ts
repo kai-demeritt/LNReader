@@ -3,9 +3,9 @@ import { fontFamilies, lineHeights, type ReadingSettings } from './reading-setti
 
 export type Location = { index: number; fraction: number };
 
-export function epubPage(body: string, settings: ReadingSettings, location: Location, isNight: boolean) {
+export function epubPage(body: string, settings: ReadingSettings, location: Location, isNight: boolean, chapterByChapter = false) {
   const theme = isNight ? night : day;
-  const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, ...location });
+  const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, chapterByChapter, ...location });
   // Book HTML is rebuilt from an allowlist. Only this app-owned script receives the CSP nonce.
   return `<!doctype html>
 <html class="${settings.layout}"><head>
@@ -76,9 +76,14 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   let turnTime = -Infinity;
   window.lnTurn = (delta) => {
     const base = Date.now() - turnTime < 380 ? turnTarget : offset();
+    const end = limit();
+    if (prefs.chapterByChapter && (delta > 0 ? end - base <= 1 : base <= 1)) {
+      send({ type: 'chapter-boundary', delta });
+      return;
+    }
     const distance = step();
     const target = horizontal ? (Math.round(base / distance) + delta) * distance : base + delta * distance;
-    turnTarget = clamp(target, 0, limit());
+    turnTarget = clamp(target, 0, end);
     turnTime = Date.now();
     scrollToOffset(turnTarget, true);
   };
@@ -94,7 +99,7 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
     const length = span(index);
     const fraction = length ? clamp((chapterOffset - starts[index]) / length, 0, 1) : 0;
     last = { index, fraction };
-    send({ type: 'position', index, fraction, page, total });
+    send({ type: 'position', index, fraction, page, total, atStart: current <= 1, atEnd: end - current <= 1 });
   }
 
   function restore() {
