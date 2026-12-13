@@ -12,7 +12,7 @@ import { LibraryScreen } from './LibraryScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { DownloadsScreen } from './DownloadsScreen';
 import { SourcesScreen } from './SourcesScreen';
-import { day, night, usePalette } from './palette';
+import { day, ePaper, night, usePalette } from './palette';
 import { actionText, layout } from './ui';
 
 type Tab = 'library' | OptionalTab | 'more';
@@ -30,7 +30,7 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
   preferences: HomeSettings; reduceMotion: boolean;
 }) {
   const colors = usePalette();
-  const styles = colors.night ? nightStyles : dayStyles;
+  const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const { bottom, left, right } = useSafeAreaInsets();
   const libraryList = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selectedTab, setSelectedTab] = useState<Tab>('library');
@@ -129,3 +129,4 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
 
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
+const paperStyles = makeStyles(ePaper);

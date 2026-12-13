@@ -1,10 +1,9 @@
-import { day, night } from './palette';
+import { type day } from './palette';
 import { fontFamilies, lineHeights, type ReadingSettings } from './reading-settings';
 
 export type Location = { index: number; fraction: number };
 
-export function epubPage(body: string, settings: ReadingSettings, location: Location, isNight: boolean, online = false, reduceMotion = false) {
-  const theme = isNight ? night : day;
+export function epubPage(body: string, settings: ReadingSettings, location: Location, theme: typeof day, online = false, reduceMotion = false) {
   const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, online, reduceMotion, ...location });
   // Book HTML is rebuilt from an allowlist. Only this app-owned script receives the CSP nonce.
   return `<!doctype html>

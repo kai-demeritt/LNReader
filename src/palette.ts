@@ -32,6 +32,21 @@ export const night = {
   night: true,
 };
 
+export const ePaper = {
+  ...day,
+  paper: '#ffffff',
+  ink: '#000000',
+  accent: '#222222',
+  border: '#666666',
+  muted: '#414141',
+  indicator: '#d0d0d0',
+  onIndicator: '#000000',
+  surface: '#f2f2f2',
+  raised: '#dedede',
+  scrim: '#00000066',
+  error: '#292929',
+};
+
 export const PaletteContext = createContext(day);
 
 export function usePalette() {

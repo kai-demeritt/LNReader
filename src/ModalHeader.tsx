@@ -2,14 +2,14 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { FeedbackPressable } from './FeedbackPressable';
 import { Icon } from './Icon';
-import { day, night, usePalette } from './palette';
+import { day, ePaper, night, usePalette } from './palette';
 import { actionText, control, layout } from './ui';
 
 export function ModalHeader({ title, close, cancel = false, disabled, sheet = false }: {
   title: string; close: () => void; cancel?: boolean; disabled?: boolean; sheet?: boolean;
 }) {
   const colors = usePalette();
-  const styles = colors.night ? nightStyles : dayStyles;
+  const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const label = cancel ? 'Cancel' : sheet ? 'Done' : 'Back';
   const textAction = cancel || sheet;
   const button = (
@@ -40,3 +40,4 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
 
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
+const paperStyles = makeStyles(ePaper);

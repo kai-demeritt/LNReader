@@ -6,7 +6,7 @@ import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable } from './FeedbackPressable';
 import { connectKavita, defaultKavitaServer, disconnectKavita } from './kavita';
 import { ModalHeader } from './ModalHeader';
-import { day, night, usePalette } from './palette';
+import { day, ePaper, night, usePalette } from './palette';
 import { removeSourceRepository, saveSourceRepository } from './reader-state';
 import { fetchRepository, type Repository } from './sources';
 import { actionText, control, layout } from './ui';
@@ -20,7 +20,7 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
   onRepositoryChanged: (removedUrl?: string) => void;
 }) {
   const colors = usePalette();
-  const styles = colors.night ? nightStyles : dayStyles;
+  const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const { top, left, right } = useSafeAreaInsets();
   const isKavita = extension.kind === 'kavita';
   const repository = extension.kind === 'repository' ? extension.repository : undefined;
@@ -154,3 +154,4 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
 
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
+const paperStyles = makeStyles(ePaper);

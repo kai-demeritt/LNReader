@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 import { isLegacyKavitaSeries, kavitaSeriesBooks } from './kavita';
 import { type Book, onlineBook, readingPosition, removeBook } from './library';
 import { ModalHeader } from './ModalHeader';
-import { day, night, usePalette } from './palette';
+import { day, ePaper, night, usePalette } from './palette';
 import {
   allBooksLibraryId, chapterReadStates, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor,
   refreshSavedNovel, removeDownloadedChapters, saveDownloadedChapter, savedNovel, saveNovel, setBookLibrary,
@@ -46,7 +46,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
   activeWork: RefObject<boolean>;
 }) {
   const colors = usePalette();
-  const styles = colors.night ? nightStyles : dayStyles;
+  const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const { top, bottom, left, right } = useSafeAreaInsets();
   const opensKavitaSeries = !!book.online?.kavita && book.online.kavita.bookId === undefined
     && (fromBrowse || isLegacyKavitaSeries(book.online));
@@ -506,3 +506,4 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
 
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
+const paperStyles = makeStyles(ePaper);

@@ -17,6 +17,8 @@ export const columnOptions = [
 export type HomeSettings = Record<OptionalTab, boolean> & {
   columns: (typeof columnOptions)[number]['value'];
   coverProgress: boolean;
+  ePaper: boolean;
+  reduceMotion: boolean;
 };
 
 function settingKey(key: keyof HomeSettings) {
@@ -30,6 +32,8 @@ export function homeSettings(): HomeSettings {
     browse: setting(settingKey('browse')) !== 'false',
     columns: columnOptions.find(({ value }) => value === columns)?.value ?? 'auto',
     coverProgress: setting(settingKey('coverProgress')) !== 'false',
+    ePaper: setting(settingKey('ePaper')) === 'true',
+    reduceMotion: setting(settingKey('reduceMotion')) === 'true',
   };
 }
 

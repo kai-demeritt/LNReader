@@ -5,7 +5,7 @@ import { ExtensionSettings, type Extension } from './ExtensionSettings';
 import { FeedbackPressable } from './FeedbackPressable';
 import { Icon } from './Icon';
 import { configuredKavitaServer, kavitaSource } from './kavita';
-import { day, night, usePalette } from './palette';
+import { day, ePaper, night, usePalette } from './palette';
 import { sourceRepositories } from './reader-state';
 import { catalogSource, gutenbergSource, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
@@ -18,7 +18,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   close: () => void; onSelect: (novel: Novel) => void; active: boolean; reduceMotion: boolean;
 }) {
   const colors = usePalette();
-  const styles = colors.night ? nightStyles : dayStyles;
+  const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const [repositories, setRepositories] = useState(sourceRepositories);
   const [kavitaServer, setKavitaServer] = useState<string>();
   const [extension, setExtension] = useState<Extension>();
@@ -219,3 +219,4 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
 });
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
+const paperStyles = makeStyles(ePaper);
