@@ -22,14 +22,15 @@ function readingPosition(book: Book, progress: Progress | undefined) {
   return `${book.format === 'pdf' ? 'Page' : 'Section'} ${progress.position} of ${progress.total}`;
 }
 
-function BookRow({ book, progress, onOpen, onDetails }: {
-  book: Book; progress?: Progress; onOpen: () => void; onDetails: () => void;
+function BookRow({ book, progress, showFilename, onOpen, onDetails }: {
+  book: Book; progress?: Progress; showFilename: boolean; onOpen: () => void; onDetails: () => void;
 }) {
   return (
     <View style={styles.book}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Open ${book.title}, ${book.format.toUpperCase()}`}
+        accessibilityHint={showFilename ? book.filename : undefined}
         onPress={onOpen}
         style={styles.bookMain}
       >
@@ -37,6 +38,7 @@ function BookRow({ book, progress, onOpen, onDetails }: {
         <View style={styles.bookText}>
           <Text style={styles.bookTitle}>{book.title}</Text>
           {book.author && <Text style={styles.secondary}>{book.author}</Text>}
+          {showFilename && <Text numberOfLines={1} style={styles.secondary}>{book.filename}</Text>}
           <Text style={styles.secondary}>{readingPosition(book, progress)}</Text>
         </View>
       </Pressable>
@@ -146,12 +148,20 @@ export function LibraryScreen({ onOpen, onSettings }: {
     }
   }
 
-  const row = (book: Book) => {
+  const displayedBooks = books.map((book) => {
     const info = metadata[book.id];
-    const displayed = { ...book, title: info?.title || book.title, author: info?.author || book.author };
-    return <BookRow key={book.id} book={displayed} progress={positions[book.id]}
-      onOpen={() => onOpen(displayed)} onDetails={() => setDetails(displayed)} />;
-  };
+    return { ...book, title: info?.title || book.title, author: info?.author || book.author };
+  });
+  const editions = new Map<string, number>();
+  const editionKey = (book: Book) => `${book.format}:${book.title}`;
+  for (const book of displayedBooks) {
+    const key = editionKey(book);
+    editions.set(key, (editions.get(key) ?? 0) + 1);
+  }
+  const row = (book: Book, showFilename = false) => (
+    <BookRow key={book.id} book={book} progress={positions[book.id]} showFilename={showFilename}
+      onOpen={() => onOpen(book)} onDetails={() => setDetails(book)} />
+  );
 
   return (
     <>
@@ -168,10 +178,10 @@ export function LibraryScreen({ onOpen, onSettings }: {
         </Pressable>
         {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         <Text accessibilityRole="header" style={styles.section}>Imported books</Text>
-        {books.length ? books.map(row)
+        {displayedBooks.length ? displayedBooks.map((book) => row(book, (editions.get(editionKey(book)) ?? 0) > 1))
           : <Text style={styles.empty}>Import EPUB or PDF files from your device to read them offline.</Text>}
         <Text accessibilityRole="header" style={styles.section}>Sample books</Text>
-        {samples.map(row)}
+        {samples.map((book) => row(book))}
       </ScrollView>
       {details && <BookDetails book={details} progress={positions[details.id]} close={() => setDetails(undefined)} />}
     </>
