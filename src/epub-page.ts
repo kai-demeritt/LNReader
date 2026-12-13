@@ -9,7 +9,7 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   // Book HTML is rebuilt from an allowlist. Only this app-owned script receives the CSP nonce.
   return `<!doctype html>
 <html class="${settings.layout}"><head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'nonce-lnreader'; base-uri 'none'; form-action 'none'">
 <style>
   :root { color: ${theme.ink}; background: ${theme.paper}; touch-action: pan-y pinch-zoom; }
