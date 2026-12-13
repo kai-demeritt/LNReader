@@ -3,9 +3,9 @@ import { fontFamilies, lineHeights, type ReadingSettings } from './reading-setti
 
 export type Location = { index: number; fraction: number };
 
-export function epubPage(body: string, settings: ReadingSettings, location: Location, isNight: boolean, chapterByChapter = false) {
+export function epubPage(body: string, settings: ReadingSettings, location: Location, isNight: boolean, online = false) {
   const theme = isNight ? night : day;
-  const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, chapterByChapter, ...location });
+  const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, online, ...location });
   // Book HTML is rebuilt from an allowlist. Only this app-owned script receives the CSP nonce.
   return `<!doctype html>
 <html class="${settings.layout}"><head>
@@ -15,6 +15,7 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   :root { color: ${theme.ink}; background: ${theme.paper}; touch-action: pan-y pinch-zoom; }
   body { margin: 0; font: ${settings.fontSize}px/${lineHeights[settings.lineSpacing]} ${fontFamilies[settings.fontFamily]}; overflow-wrap: anywhere; }
   .continuous main { max-width: 42em; margin: auto; padding: 0 22px; }
+  .continuous { overflow-anchor: none; }
   .ln-section { display: flow-root; padding: 22px 0; position: relative; box-sizing: border-box; }
   .continuous .ln-page-group + .ln-page-group .ln-section { border-top: 1px solid currentColor; }
   .continuous .ln-page-group:last-child .ln-section { min-height: 100vh; }
@@ -32,7 +33,8 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
 <script nonce="lnreader">
   const prefs = ${navigation};
   const horizontal = prefs.layout === 'horizontal';
-  const sections = Array.from(document.querySelectorAll('.ln-section'));
+  const main = document.querySelector('main');
+  let sections = Array.from(main.querySelectorAll('.ln-section'));
   // Use the rendered column stride. Android's visual viewport can differ from the layout width.
   const pageWidth = () => horizontal ? sections[0].offsetWidth : innerWidth;
   const send = (event) => window.ReactNativeWebView.postMessage(JSON.stringify(event));
@@ -77,8 +79,8 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   window.lnTurn = (delta) => {
     const base = Date.now() - turnTime < 380 ? turnTarget : offset();
     const end = limit();
-    if (prefs.chapterByChapter && (delta > 0 ? end - base <= 1 : base <= 1)) {
-      send({ type: 'chapter-boundary', delta });
+    if (delta > 0 ? end - base <= 1 : base <= 1) {
+      if (prefs.online || delta > 0) send({ type: 'chapter-boundary', delta });
       return;
     }
     const distance = step();
@@ -103,6 +105,7 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   }
 
   function restore() {
+    if (last.index >= sections.length) return;
     measure();
     const distance = span(last.index) * last.fraction;
     const target = starts[last.index] + (horizontal ? Math.round(distance / pageWidth()) * pageWidth() : distance);
@@ -111,7 +114,29 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
     report();
   }
 
-  window.addEventListener('load', () => requestAnimationFrame(restore));
+  window.lnAppend = (markup) => {
+    main.insertAdjacentHTML('beforeend', markup);
+    sections = Array.from(main.querySelectorAll('.ln-section'));
+    if (ready) {
+      measure();
+      report();
+    } else {
+      restore();
+    }
+  };
+
+  window.addEventListener('load', () => requestAnimationFrame(() => {
+    send({ type: 'bridge-ready' });
+    restore();
+  }));
+  if (!horizontal && typeof ResizeObserver !== 'undefined') {
+    // Appended EPUB images can change the chapter offsets after insertion.
+    new ResizeObserver(() => {
+      if (!ready) return;
+      measure();
+      report();
+    }).observe(main);
+  }
   window.addEventListener('resize', () => { if (ready) requestAnimationFrame(restore); });
   window.addEventListener('scroll', () => {
     if (!ready || frame) return;

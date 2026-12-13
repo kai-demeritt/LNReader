@@ -166,15 +166,19 @@ export function kavitaSource(server: string, signal?: AbortSignal): Source {
   };
 }
 
-let archive: { server: string; id: number; epub: Promise<ReturnType<typeof openEpub>> } | undefined;
+let archive: { server: string; id: number; signal?: AbortSignal; epub: Promise<ReturnType<typeof openEpub>> } | undefined;
 
 function openArchive(current: Connection, id: number, signal?: AbortSignal) {
-  if (archive?.server === current.server && archive.id === id) return archive.epub;
-  const epub = request(current, `/api/Download/chapter?chapterId=${id}`, { bytes: true, signal }).then(openEpub).catch((error) => {
+  if (archive?.server === current.server && archive.id === id &&
+    (!archive.signal || (archive.signal === signal && !signal.aborted))) return archive.epub;
+  const epub = request(current, `/api/Download/chapter?chapterId=${id}`, { bytes: true, signal }).then(openEpub).then((content) => {
+    if (archive?.epub === epub) archive.signal = undefined;
+    return content;
+  }).catch((error) => {
     if (archive?.epub === epub) archive = undefined;
     throw error;
   });
-  archive = { server: current.server, id, epub };
+  archive = { server: current.server, id, signal, epub };
   return epub;
 }
 
