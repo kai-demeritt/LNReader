@@ -35,7 +35,7 @@ Use stable book IDs within each catalog and stable chapter IDs within each book.
 
 ## Kavita
 
-Open **Browse → Extensions → Kavita** and enter the server address and a current Auth Key from Kavita’s [3rd Party Clients settings](https://wiki.kavitareader.com/guides/user-settings/3rdpartyclients/). Connected servers appear under the **Kavita** source filter. The connection uses Kavita’s [Auth Key API](https://wiki.kavitareader.com/guides/api/), and the key stays in the device’s secure storage. If iOS offers to save it again as a password, you can dismiss that prompt.
+Open **Browse → Extensions** and tap **Kavita** to enter the server address and a current Auth Key from Kavita’s [3rd Party Clients settings](https://wiki.kavitareader.com/guides/user-settings/3rdpartyclients/). Connected servers appear under the **Kavita** source filter. The connection uses Kavita’s [Auth Key API](https://wiki.kavitareader.com/guides/api/), and the key stays in the device’s secure storage. If iOS offers to save it again as a password, you can dismiss that prompt.
 
 This source supports EPUB series and local reading progress. Standalone EPUBs use their internal chapter order. Open a series with multiple EPUBs to choose an individual book. Each book has its own chapters, downloads, and reading progress. If an earlier version saved an entire volume, that offline copy is still available from the series list. Downloaded entries stay available offline after disconnecting the server. Other Kavita media formats and server-side progress sync are outside this integration.
 

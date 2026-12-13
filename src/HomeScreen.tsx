@@ -56,7 +56,7 @@ export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMoti
             onDetails={(book, group) => setDetails({ book, group })} preferences={preferences} listRef={libraryList} />
         </View>
         {preferences.browse && <View style={current.id === 'browse' ? styles.screen : styles.hidden}>
-          <SourcesScreen active={active && current.id === 'browse' && !details}
+          <SourcesScreen active={active && current.id === 'browse' && !details} reduceMotion={reduceMotion}
             close={() => setSelectedTab('library')} onSelect={(novel) => {
               Keyboard.dismiss();
               setDetails({ book: onlineBook(novel), fromBrowse: true });
