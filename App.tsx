@@ -40,7 +40,7 @@ function ReaderOverlay({ edge, visible, opacity, children }: Overlay & {
       pointerEvents={visible ? 'auto' : 'none'} accessibilityElementsHidden={!visible}
       importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>
       {glass ? <View style={styles.glassControls}>
-        <GlassBackdrop radius={26} />
+        <GlassBackdrop radius={26} dense />
         {children}
       </View> : children}
     </Animated.View>
