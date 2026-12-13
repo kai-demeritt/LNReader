@@ -8,10 +8,12 @@ import { CenteredBar } from './src/CenteredBar';
 import { type Location, epubPage } from './src/epub-page';
 import { maxEpubBytes, openEpub } from './src/epub';
 import { FeedbackPressable as Pressable } from './src/FeedbackPressable';
-import { type Book, allBooks } from './src/library';
+import { type Book, allBooks, onlineBook } from './src/library';
 import { LibraryScreen, errorMessage as message } from './src/LibraryScreen';
-import { progressFor, recordBookOpened, saveProgress, saveSetting, setting } from './src/reader-state';
+import { downloadedChapterIds, downloadedChapters, progressFor, recordBookOpened, saveProgress, saveSetting, setting } from './src/reader-state';
 import { type ReadingSettings, readingSettings, readingSettingsFor, saveBookSettings, saveReadingSetting } from './src/reading-settings';
+import { SourcesScreen } from './src/SourcesScreen';
+import { type Novel } from './src/sources';
 import { SettingsScreen } from './src/SettingsScreen';
 import { day, night, PaletteContext, usePalette } from './src/palette';
 import { actionText, control, layout } from './src/ui';
@@ -270,6 +272,15 @@ function Reader({ book, close, settings, onSettings, reduceMotion }: {
     let current = true;
     async function load() {
       try {
+        if (book.online) {
+          const { title, author, cover, summary, chapters } = book.online;
+          const content = downloadedChapters(book.id);
+          if (!content.size) throw new Error('Download a chapter from Book Details first.');
+          setPublication({ format: 'epub', epub: { title, author, cover, summary, count: chapters.length,
+            chapterBody: (index) => content.get(chapters[index].id) ?? '<p>This chapter has not been downloaded.</p>' } });
+          recordBookOpened(book.id);
+          return;
+        }
         const file = await book.file();
         if (!current) return;
         if (book.format === 'epub' && file.size > maxEpubBytes) throw new Error('This EPUB is too large to open.');
@@ -330,6 +341,7 @@ function AppContent() {
       // The library can still open if the stored file is temporarily unavailable.
     }
   });
+  const [browse, setBrowse] = useState<Novel | 'catalog'>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   const readerTransition = useRef(new Animated.Value(session ? 1 : 0)).current;
@@ -353,6 +365,11 @@ function AppContent() {
   }
 
   function openBook(selected: Book) {
+    if (selected.online && !progressFor(selected.id)) {
+      const available = downloadedChapterIds(selected.id);
+      const index = selected.online.chapters.findIndex(({ id }) => available.has(id));
+      if (index >= 0) saveProgress(selected.id, { position: index + 1, total: selected.online.chapters.length, fraction: 0 });
+    }
     const preferences = readingSettingsFor(selected.id, defaults);
     saveSetting('last-open-book', selected.id);
     readerTransition.setValue(reduceMotion ? 1 : 0);
@@ -397,7 +414,8 @@ function AppContent() {
       <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen} accessibilityElementsHidden={!!book}
         importantForAccessibility={book ? 'no-hide-descendants' : 'auto'}>
-        <LibraryScreen active={!book} reduceMotion={reduceMotion} onOpen={openBook} onSettings={() => setSettingsOpen(true)} />
+        <LibraryScreen active={!book && !browse} reduceMotion={reduceMotion} onOpen={openBook}
+          onBrowse={(novel) => setBrowse(novel ?? 'catalog')} onSettings={() => setSettingsOpen(true)} />
       </SafeAreaView>
       {book && <Animated.View style={[StyleSheet.absoluteFill, { opacity: readerTransition,
         transform: [{ translateX: readerTransition.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }]}>
@@ -406,6 +424,13 @@ function AppContent() {
             reduceMotion={reduceMotion} onSettings={() => setSettingsOpen(true)} />
         </View>
       </Animated.View>}
+      {browse && <SourcesScreen initialNovel={browse === 'catalog' ? undefined : browse}
+        close={() => setBrowse(undefined)} reduceMotion={reduceMotion} onRead={(novel, index) => {
+          const previous = progressFor(novel.id);
+          if (previous?.position !== index + 1) saveProgress(novel.id, { position: index + 1, total: novel.chapters.length, fraction: 0 });
+          setBrowse(undefined);
+          openBook(onlineBook(novel));
+        }} />}
       <SettingsScreen visible={settingsOpen} reduceMotion={reduceMotion} format={book?.format} settings={settings} change={changeSetting}
         reset={session ? () => {
           saveBookSettings(session.book.id, defaults);

@@ -5,7 +5,9 @@ import { fromByteArray } from 'base64-js';
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 
 import { maxEpubBytes, openEpub } from './epub';
-import { type BookMetadata, hiddenSampleIds, metadataFor, removeBookData, saveMetadata } from './reader-state';
+import { type BookMetadata, hiddenSampleIds, metadataFor, removeBookData, savedNovels, saveMetadata } from './reader-state';
+
+import { type Novel } from './sources';
 
 export type Format = 'epub' | 'pdf';
 
@@ -19,8 +21,7 @@ export type Book = {
   format: Format;
   imported?: boolean;
   addedAt?: number;
-  file: () => Promise<File>;
-};
+} & ({ file: () => Promise<File>; online?: never } | { online: Novel; file?: never });
 
 const shelf = new Directory(Paths.document, 'books');
 
@@ -68,17 +69,25 @@ function localBooks(): Book[] {
   }).sort((left, right) => left.title.localeCompare(right.title));
 }
 
+export function onlineBook(novel: Novel, addedAt?: number): Book {
+  return {
+    id: novel.id, title: novel.title, author: novel.author, cover: novel.cover, summary: novel.summary,
+    filename: novel.title, format: 'epub', addedAt, online: novel,
+  };
+}
+
 export function allBooks() {
   const hiddenSamples = hiddenSampleIds();
-  return [...localBooks(), ...samples.filter(({ id }) => !hiddenSamples.has(id))];
+  return [...localBooks(), ...savedNovels().map(({ novel, addedAt }) => onlineBook(novel, addedAt)), ...samples.filter(({ id }) => !hiddenSamples.has(id))];
 }
 
 export async function removeBook(book: Book) {
-  const file = book.imported ? await book.file() : undefined;
+  const file = book.imported && book.file ? await book.file() : undefined;
   removeBookData(book.id, file ? () => { if (file.exists) file.delete(); } : undefined);
 }
 
 export async function readMetadata(book: Book): Promise<BookMetadata> {
+  if (book.online) return { title: book.title, author: book.author, cover: book.cover, summary: book.summary };
   const file = await book.file();
   const size = file.size ?? 0;
   const modified = file.modificationTime ?? 0;

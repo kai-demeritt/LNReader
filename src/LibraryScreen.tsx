@@ -2,13 +2,15 @@ import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { formatBytes } from './downloads';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { type Book, allBooks, importBooks, readMetadata, removeBook } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { ModalHeader } from './ModalHeader';
 import { actionText, control, displayFont, layout } from './ui';
+import { type Novel } from './sources';
 import {
-  type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, lastOpenedBooks, libraryGroups,
+  type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, downloadedChapterIds, downloadStorage, lastOpenedBooks, libraryGroups,
   libraryMemberships, librarySortKey, moveLibrary, progressFor, renameLibrary, saveSetting, setBookLibrary, setting,
 } from './reader-state';
 
@@ -66,10 +68,10 @@ function BookCover({ cover, large }: { cover?: string; large?: boolean }) {
   />;
 }
 
-function BookDetails({ book, progress, groups, memberships, group, toggle, remove, close, reduceMotion }: {
+function BookDetails({ book, progress, groups, memberships, group, toggle, remove, close, reduceMotion, onChapters }: {
   book: Book; progress?: Progress; groups: LibraryGroup[]; memberships: ReturnType<typeof libraryMemberships>;
   group?: LibraryGroup; toggle: (id: number, included: boolean) => void;
-  remove: () => Promise<void>; close: () => void; reduceMotion: boolean;
+  remove: () => Promise<void>; close: () => void; reduceMotion: boolean; onChapters: (novel: Novel) => void;
 }) {
   const styles = useStyles();
   const { top } = useSafeAreaInsets();
@@ -77,7 +79,18 @@ function BookDetails({ book, progress, groups, memberships, group, toggle, remov
   const [expanded, setExpanded] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const removalLabel = group ? 'Remove from library' : book.imported ? 'Delete book' : 'Remove sample';
+  const [fileBytes, setFileBytes] = useState<number>();
+  const offline = book.online ? downloadStorage(book.id) : undefined;
+
+  useEffect(() => {
+    if (!book.file) return;
+    let mounted = true;
+    void book.file().then((file) => {
+      if (mounted) setFileBytes(file.size ?? undefined);
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, [book.file]);
+  const removalLabel = group ? 'Remove from library' : book.imported || book.online ? 'Delete book' : 'Remove sample';
 
   function goBack() {
     if (removing) return;
@@ -101,7 +114,7 @@ function BookDetails({ book, progress, groups, memberships, group, toggle, remov
             <Text accessibilityRole="header" style={styles.menuTitle}>{removalLabel}?</Text>
             <Text style={styles.detailValue}>{group
               ? `This removes the book from ${group.name}. It will remain in All books.`
-              : book.imported ? 'This deletes the copy stored in LNReader and its reading progress.'
+              : book.imported || book.online ? 'This deletes the copy stored in LNReader and its reading progress.'
                 : 'This removes the sample from your library and clears its reading progress.'}</Text>
             <Pressable accessibilityRole="button" disabled={removing} style={styles.option} onPress={async () => {
               setRemoving(true);
@@ -116,6 +129,9 @@ function BookDetails({ book, progress, groups, memberships, group, toggle, remov
             </Pressable>
             {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           </View> : <>
+          {book.online && <Pressable accessibilityRole="button" style={styles.option} onPress={() => {
+            if (book.online) onChapters(book.online);
+          }}><Text style={styles.link}>Manage chapters</Text></Pressable>}
           {book.summary && <View style={styles.detail}>
             <Text style={styles.detailLabel}>Summary</Text>
             <Text style={styles.summary} numberOfLines={expanded ? undefined : 3}>{book.summary}</Text>
@@ -127,6 +143,9 @@ function BookDetails({ book, progress, groups, memberships, group, toggle, remov
           {([
             ['Format', book.format.toUpperCase()],
             ['Reading progress', readingPosition(book, progress)],
+            ['Offline storage', offline
+              ? `${formatBytes(offline.bytes)} · ${offline.count} ${offline.count === 1 ? 'chapter' : 'chapters'}`
+              : fileBytes === undefined ? 'Unavailable' : formatBytes(fileBytes)],
           ]).map(([label, value]) => (
             <View key={label} style={styles.detail}>
               <Text style={styles.detailLabel}>{label}</Text>
@@ -179,8 +198,8 @@ function readSort(libraryId?: number): Sort {
   return sortOptions.find((option) => option.id === saved)?.id ?? 'recently-added';
 }
 
-export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
-  active: boolean; onOpen: (book: Book) => void; onSettings: () => void; reduceMotion: boolean;
+export function LibraryScreen({ active, onOpen, onSettings, onBrowse, reduceMotion }: {
+  active: boolean; onOpen: (book: Book) => void; onSettings: () => void; onBrowse: (novel?: Novel) => void; reduceMotion: boolean;
 }) {
   const styles = useStyles();
   const { bottom } = useSafeAreaInsets();
@@ -360,9 +379,14 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
     const key = editionKey(book);
     editions.set(key, (editions.get(key) ?? 0) + 1);
   }
+  function openBook(book: Book) {
+    if (book.online && !downloadedChapterIds(book.id).size) onBrowse(book.online);
+    else onOpen(book);
+  }
+
   const row = (book: Book, showFilename: boolean) => (
     <BookRow key={book.id} book={book} progress={positions[book.id]} showFilename={showFilename}
-      onOpen={() => onOpen(book)} onDetails={() => setDetails(book)} />
+      onOpen={() => openBook(book)} onDetails={() => setDetails(book)} />
   );
 
   return (
@@ -423,12 +447,16 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
             <Text style={styles.addTab}>+</Text>
           </Pressable>
         </ScrollView>
+        <Pressable accessibilityRole="tab" onPress={() => onBrowse()} style={styles.tab}>
+          <Text style={styles.link}>Browse</Text>
+        </Pressable>
         <Pressable accessibilityRole="tab" onPress={onSettings} style={styles.tab}>
           <Text style={styles.link}>Settings</Text>
         </Pressable>
       </View>
       {details && <BookDetails book={withMetadata(details)} progress={positions[details.id]} groups={customGroups} memberships={memberships}
-        group={group} reduceMotion={reduceMotion} close={() => setDetails(undefined)} toggle={(id, included) => {
+        group={group} reduceMotion={reduceMotion} close={() => setDetails(undefined)}
+        onChapters={(novel) => { setDetails(undefined); onBrowse(novel); }} toggle={(id, included) => {
           setBookLibrary(details.id, id, included);
           setMemberships(libraryMemberships());
         }} remove={async () => {

@@ -31,3 +31,7 @@ Under **Settings**, choose continuous vertical scrolling or sideways pages. Nigh
 The prototype uses native PDF rendering. Run it in a development build or a release build. Simulator release builds bundle the app and samples so you can test them with Metro stopped.
 
 See the [sample sources](assets/samples/README.md).
+
+## Online sources
+
+Browse a selection of public-domain titles and save chapters to read offline. [Source catalogs](docs/source-catalogs.md) explains how to add a compatible HTTPS feed.
