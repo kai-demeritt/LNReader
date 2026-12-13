@@ -1,12 +1,12 @@
 # Online sources
 
-Open **Browse** to search the bundled Project Gutenberg selection or a catalog you have added. Tap a title to open **Book Details**. Use **Start Reading** to pick up where you left off, or tap a chapter to open it directly. LNReader saves the chapter for offline reading when it is fetched. Use **Downloads** in Book Details to manage the chapters you want to keep offline.
+Open **Browse** to search the bundled Project Gutenberg selection or a catalog you have added. Tap a title to open **Book Details**. Use **Start Reading** to pick up where you left off, or tap a chapter to open it directly. LNReader opens chapters as you reach them and remembers your reading position. Saved chapters open offline. To keep chapters offline, add the book to your library and use **Downloads** in Book Details.
 
 Use **Download all** for all remaining chapters. **Download next 5** and **Download a number** start from your current chapter, skip saved chapters, and continue to the end of the book. Stopping a batch keeps chapters that have already been saved.
 
 **Browse → Downloads** shows each downloaded book and the total size of saved chapter content. **Book Details** shows offline storage per book. Use **Remove** on a chapter or **Remove all downloads** in its chapter list to free the downloaded content and keep your library entry and reading position.
 
-The bundled selection uses Project Gutenberg EPUB files. LNReader reads the EPUB chapter order and stores the selected chapter locally. Project Gutenberg provides information about supported catalog and ebook access. [Project Gutenberg](https://www.gutenberg.org/policy/robot_access.html)
+The bundled selection uses Project Gutenberg EPUB files. LNReader loads the source EPUB into memory to read its chapter order and content. Only chapters you explicitly download are saved for offline reading. Project Gutenberg provides information about supported catalog and ebook access. [Project Gutenberg](https://www.gutenberg.org/policy/robot_access.html)
 
 ## Add a catalog
 

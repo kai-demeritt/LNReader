@@ -31,7 +31,9 @@ async function request(url: string, maxBytes: number, sameOrigin = false, signal
   signal?.addEventListener('abort', abort);
   const timer = setTimeout(abort, 20_000);
   try {
-    const response = await fetch(httpsUrl(url), { signal: controller.signal, credentials: 'omit' });
+    const response = await fetch(httpsUrl(url), {
+      signal: controller.signal, credentials: 'omit', headers: { 'Cache-Control': 'no-cache, no-store' },
+    });
     if (!response.ok) throw new Error(`Source returned HTTP ${response.status}.`);
     if (response.url && new URL(httpsUrl(response.url)).origin !== new URL(url).origin && sameOrigin) {
       throw new Error('The source redirected to a different host.');
@@ -120,15 +122,18 @@ function matches(novel: Novel, query: string) {
   return `${novel.title} ${novel.author ?? ''}`.toLowerCase().includes(query.trim().toLowerCase());
 }
 
-let archive: { url: string; epub: Promise<ReturnType<typeof openEpub>> } | undefined;
+let archive: { url: string; signal?: AbortSignal; epub: Promise<ReturnType<typeof openEpub>> } | undefined;
 
 function openArchive(url: string, signal?: AbortSignal) {
-  if (archive?.url === url) return archive.epub;
-  const epub = request(url, maxEpubBytes, true, signal).then(openEpub).catch((cause) => {
+  if (archive?.url === url && (!archive.signal || (archive.signal === signal && !signal.aborted))) return archive.epub;
+  const epub = request(url, maxEpubBytes, true, signal).then(openEpub).then((content) => {
+    if (archive?.epub === epub) archive.signal = undefined;
+    return content;
+  }).catch((cause) => {
     if (archive?.epub === epub) archive = undefined;
     throw cause;
   });
-  archive = { url, epub };
+  archive = { url, signal, epub };
   return epub;
 }
 
