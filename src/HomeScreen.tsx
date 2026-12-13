@@ -1,0 +1,122 @@
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { FeedbackPressable as Pressable } from './FeedbackPressable';
+import { optionalTabs, type HomeSettings, type OptionalTab } from './home-settings';
+import { Icon } from './Icon';
+import { BookDetails } from './BookDetails';
+import { onlineBook, type Book } from './library';
+import { type LibraryGroup } from './reader-state';
+import { LibraryScreen } from './LibraryScreen';
+import { SourcesScreen } from './SourcesScreen';
+import { day, night, usePalette } from './palette';
+import { actionText, layout } from './ui';
+
+type Tab = 'library' | OptionalTab | 'more';
+
+const tabs: ReadonlyArray<{ id: Tab; label: string }> = [
+  { id: 'library', label: 'Library' },
+  ...optionalTabs,
+  { id: 'more', label: 'More' },
+];
+
+export function HomeScreen({ active, onOpen, onSettings, preferences, reduceMotion }: {
+  active: boolean; onOpen: (book: Book, chapter?: { index: number; total: number }) => void; onSettings: () => void;
+  preferences: HomeSettings; reduceMotion: boolean;
+}) {
+  const colors = usePalette();
+  const styles = colors.night ? nightStyles : dayStyles;
+  const { bottom, left, right } = useSafeAreaInsets();
+  const libraryList = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [selectedTab, setSelectedTab] = useState<Tab>('library');
+  const [details, setDetails] = useState<{ book: Book; group?: LibraryGroup; fromBrowse?: boolean }>();
+  const visibleTabs = tabs.filter(({ id }) => id === 'library' || id === 'more' || preferences[id]);
+  const current = visibleTabs.find(({ id }) => id === selectedTab) ?? visibleTabs[0];
+
+  useEffect(() => {
+    if (current.id !== selectedTab) setSelectedTab(current.id);
+  }, [current.id, selectedTab]);
+
+  useEffect(() => {
+    if (!active || current.id === 'library' || current.id === 'browse') return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSelectedTab('library');
+      return true;
+    });
+    return () => listener.remove();
+  }, [active, current.id]);
+
+  return (
+    <>
+      <View style={[styles.screen, { paddingLeft: left, paddingRight: right }]}>
+        <View style={current.id === 'library' ? styles.screen : styles.hidden}>
+          <LibraryScreen active={active && current.id === 'library' && !details} reduceMotion={reduceMotion}
+            onDetails={(book, group) => setDetails({ book, group })} preferences={preferences} listRef={libraryList} />
+        </View>
+        {preferences.browse && <View style={current.id === 'browse' ? styles.screen : styles.hidden}>
+          <SourcesScreen active={active && current.id === 'browse' && !details}
+            close={() => setSelectedTab('library')} onSelect={(novel) => {
+              Keyboard.dismiss();
+              setDetails({ book: onlineBook(novel), fromBrowse: true });
+            }} />
+        </View>}
+        {current.id !== 'library' && current.id !== 'browse' && <View style={styles.screen}>
+          <Text accessibilityRole="header" style={styles.title}>{current.label}</Text>
+          {current.id === 'more' ? <Pressable accessibilityRole="button" onPress={onSettings} style={styles.moreRow}>
+            <Text style={styles.moreLabel}>Settings</Text>
+            <View style={styles.chevron} />
+          </Pressable> : <View style={styles.emptyState}>
+            <Icon name={current.id} color={colors.muted} />
+            <Text style={styles.emptyLabel}>
+              {current.id === 'updates' ? 'No updates' : 'No recent activity'}
+            </Text>
+          </View>}
+        </View>}
+      </View>
+      <View style={[styles.navigation, { paddingLeft: left, paddingRight: right,
+        paddingBottom: Platform.OS === 'ios' ? Math.max(2, bottom - 6) : bottom }]}>
+        {visibleTabs.map(({ id, label }) => (
+          <Pressable accessibilityRole="tab" accessibilityState={{ selected: current.id === id }} key={id}
+            onPress={() => {
+              if (id === 'library' && current.id === id) libraryList.current?.scrollTo({ y: 0, animated: !reduceMotion });
+              setSelectedTab(id);
+            }} style={styles.destination}>
+            <View style={styles.navIcon}>
+              {current.id === id && <View style={styles.navSelected} />}
+              <Icon name={id} color={current.id === id ? colors.onIndicator : colors.muted} />
+            </View>
+            <Text style={[styles.navLabel, current.id === id && styles.navLabelSelected]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {active && details && <BookDetails key={details.book.id} {...details} reduceMotion={reduceMotion}
+        close={() => setDetails(undefined)} onRead={onOpen} />}
+    </>
+  );
+}
+
+const makeStyles = (colors: typeof day) => StyleSheet.create({
+  screen: { flex: 1 },
+  hidden: { display: 'none' },
+  title: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center', padding: layout.gutter,
+    minHeight: 56, fontSize: 22, color: colors.ink },
+  emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: layout.gutter, gap: 10 },
+  emptyLabel: { fontSize: 15, color: colors.muted },
+  moreRow: { width: '100%', maxWidth: layout.contentWidth, minHeight: 60, alignSelf: 'center',
+    paddingHorizontal: layout.gutter, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  moreLabel: { fontSize: 16, color: colors.ink },
+  chevron: { width: 8, height: 8, marginRight: 5, borderTopWidth: 2, borderRightWidth: 2,
+    borderColor: colors.muted, transform: [{ rotate: '45deg' }] },
+  navigation: { flexDirection: 'row', justifyContent: 'center', paddingTop: 4,
+    backgroundColor: colors.surface, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  destination: { flex: 1, maxWidth: 144, alignItems: 'center', justifyContent: 'flex-end',
+    minHeight: 48, paddingHorizontal: 4, paddingBottom: 2, gap: 2 },
+  navIcon: { width: '100%', maxWidth: 64, height: 28, alignItems: 'center', justifyContent: 'center' },
+  navSelected: { ...StyleSheet.absoluteFill, borderRadius: 16, backgroundColor: colors.indicator },
+  navLabel: { ...actionText, color: colors.muted, fontSize: 12, textAlign: 'center' },
+  navLabelSelected: { color: colors.ink },
+});
+
+const dayStyles = makeStyles(day);
+const nightStyles = makeStyles(night);

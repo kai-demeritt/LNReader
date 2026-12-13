@@ -1,8 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
+import { columnOptions, optionalTabs, type HomeSettings } from './home-settings';
 import { type Format } from './library';
 import { ModalHeader } from './ModalHeader';
 import { day, night, usePalette } from './palette';
@@ -82,38 +84,94 @@ function Typography({ settings, change }: { settings: ReadingSettings; change: C
   );
 }
 
-export function SettingsScreen({ settings, change, close, format, reset, visible, reduceMotion }: {
-  settings: ReadingSettings; change: Change; close: () => void; format?: Format; reset?: () => void;
-  visible: boolean; reduceMotion: boolean;
+type HomeChange = <K extends keyof HomeSettings>(key: K, value: HomeSettings[K]) => void;
+
+const sections = [
+  { title: 'Appearance', subtitle: 'Night mode and navigation tabs' },
+  { title: 'Library', subtitle: 'Cover grid and reading progress' },
+  { title: 'Reader', subtitle: 'Default page layout, gestures, and typography' },
+] as const;
+
+function SwitchRow({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
+  const colors = usePalette();
+  const styles = useStyles();
+  return (
+    <View style={styles.settingRow}>
+      <Text accessible={false} importantForAccessibility="no" style={[styles.settingLabel, styles.switchLabel]}>{label}</Text>
+      <Switch accessibilityLabel={label} value={value} onValueChange={onChange}
+        trackColor={{ false: colors.raised, true: colors.accent }} />
+    </View>
+  );
+}
+
+function ReaderOptions({ settings, change, format }: { settings: ReadingSettings; change: Change; format?: Format }) {
+  return (
+    <>
+      {format !== 'pdf' && <Typography settings={settings} change={change} />}
+      {format !== undefined && <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
+        select={(value) => change('appearance', value)} />}
+      <Choices title="Reading layout" value={settings.layout} options={layoutOptions} select={(value) => change('layout', value)} />
+      {format !== 'pdf' && <Choices title="EPUB swipe to turn pages" value={settings.swipe} options={swipeOptions}
+        select={(value) => change('swipe', value)} />}
+      {settings.layout === 'horizontal' && <Choices title="Tap to go forward" value={settings.tap} options={tapOptions}
+        select={(value) => change('tap', value)} />}
+    </>
+  );
+}
+
+export function SettingsScreen({ settings, change, preferences, changePreference, close, format, reset, visible, reduceMotion }: {
+  settings: ReadingSettings; change: Change; preferences: HomeSettings; changePreference: HomeChange;
+  close: () => void; format?: Format; reset?: () => void; visible: boolean; reduceMotion: boolean;
 }) {
   const styles = useStyles();
   const sheet = format !== undefined;
-  const title = sheet ? 'Book settings' : 'Reading defaults';
+  const [section, setSection] = useState<(typeof sections)[number]['title']>();
   const insets = useSafeAreaInsets();
+
+  function goBack() {
+    if (!sheet && section) setSection(undefined);
+    else close();
+  }
+
   return (
-    <EdgeModal visible={visible} onRequestClose={close} animationType={reduceMotion ? 'none' : 'slide'} transparent={sheet}>
+    <EdgeModal visible={visible} onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'slide'} transparent={sheet}>
       <View style={sheet ? styles.overlay : styles.screen}>
         {sheet && <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />}
-        <View
-          style={sheet ? styles.sheet : [styles.screen, { paddingTop: insets.top }]}
-          accessibilityViewIsModal
-        >
-          <ModalHeader title={title} close={close} />
-          <ModalScrollView contentContainerStyle={styles.content}>
-            <Text style={styles.scope}>{sheet ? 'Applies to this book' : 'Applies to books you open for the first time'}</Text>
-            {format !== 'pdf' && <Typography settings={settings} change={change} />}
-            <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
-              select={(value) => change('appearance', value)} />
-            <Choices title="Reading layout" value={settings.layout} options={layoutOptions} select={(value) => change('layout', value)} />
-            {format !== 'pdf' && <>
-              <Choices title="EPUB swipe to turn pages" value={settings.swipe} options={swipeOptions}
-                select={(value) => change('swipe', value)} />
-            </>}
-            {settings.layout === 'horizontal' && <Choices title="Tap to go forward" value={settings.tap} options={tapOptions}
-              select={(value) => change('tap', value)} />}
-            {reset && <Pressable accessibilityRole="button" onPress={reset} style={styles.reset}>
-              <Text style={styles.resetLabel}>Reset to reading defaults</Text>
-            </Pressable>}
+        <View style={sheet ? styles.sheet : [styles.screen, { paddingTop: insets.top }]} accessibilityViewIsModal>
+          <ModalHeader title={sheet ? 'Book settings' : section ?? 'Settings'} close={goBack} sheet={sheet} />
+          <ModalScrollView key={sheet ? 'book' : section ?? 'settings'} contentContainerStyle={styles.content}>
+            {sheet ? <>
+              <Text style={styles.scope}>Applies to this book</Text>
+              <ReaderOptions settings={settings} change={change} format={format} />
+              {reset && <Pressable accessibilityRole="button" onPress={reset} style={styles.reset}>
+                <Text style={styles.resetLabel}>Reset to reading defaults</Text>
+              </Pressable>}
+            </> : section === 'Appearance' ? <>
+              <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
+                select={(value) => change('appearance', value)} />
+              <Text accessibilityRole="header" style={styles.subheading}>Navigation tabs</Text>
+              {optionalTabs.map(({ id, label }) => (
+                <SwitchRow key={id} label={`Show ${label} tab`} value={preferences[id]}
+                  onChange={(value) => changePreference(id, value)} />
+              ))}
+            </> : section === 'Library' ? <>
+              <Choices title="Cover columns" value={preferences.columns} options={columnOptions}
+                select={(value) => changePreference('columns', value)} />
+              <SwitchRow label="Show reading progress on covers" value={preferences.coverProgress}
+                onChange={(value) => changePreference('coverProgress', value)} />
+            </> : section === 'Reader' ? <>
+              <Text style={styles.scope}>Defaults for books you open for the first time</Text>
+              <ReaderOptions settings={settings} change={change} />
+            </> : sections.map(({ title, subtitle }) => (
+              <Pressable key={title} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={subtitle}
+                style={styles.category} onPress={() => setSection(title)}>
+                <View style={styles.categoryCopy}>
+                  <Text style={styles.settingLabel}>{title}</Text>
+                  <Text style={styles.subtitle}>{subtitle}</Text>
+                </View>
+                <View style={styles.chevron} />
+              </Pressable>
+            ))}
           </ModalScrollView>
         </View>
       </View>
@@ -125,16 +183,26 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
   sheet: {
-    backgroundColor: colors.paper, width: '100%', maxWidth: layout.contentWidth, maxHeight: '72%',
+    backgroundColor: colors.surface, width: '100%', maxWidth: layout.contentWidth, maxHeight: '72%',
     alignSelf: 'center', overflow: 'hidden', borderTopLeftRadius: layout.sheetRadius, borderTopRightRadius: layout.sheetRadius,
   },
   content: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center', paddingHorizontal: layout.gutter, paddingTop: 8 },
-  scope: { color: colors.muted, fontSize: 14, textAlign: 'center', marginTop: 8 },
-  reset: { ...control, alignSelf: 'center', marginTop: 10, paddingHorizontal: 12 },
-  resetLabel: { ...actionText, color: colors.green, textAlign: 'center' },
+  scope: { color: colors.muted, fontSize: 14, marginBottom: 4 },
+  reset: { ...control, alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 12 },
+  resetLabel: { ...actionText, color: colors.accent, textAlign: 'center' },
   typography: { marginBottom: 4 },
-  group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingVertical: 16, gap: 10 },
-  label: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  settingRow: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 58, paddingVertical: 8 },
+  settingLabel: { flexShrink: 1, color: colors.ink, fontSize: 16 },
+  switchLabel: { flex: 1 },
+  subheading: { ...actionText, color: colors.accent, paddingTop: 16, paddingBottom: 4 },
+  category: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 66, paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  categoryCopy: { flex: 1, gap: 4 },
+  subtitle: { color: colors.muted, fontSize: 14 },
+  chevron: { width: 8, height: 8, marginRight: 5, borderTopWidth: 2, borderRightWidth: 2,
+    borderColor: colors.muted, transform: [{ rotate: '45deg' }] },
+  group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingVertical: 14, gap: 10 },
+  label: { color: colors.ink, fontSize: 16, fontWeight: '500' },
   sizeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
   stepper: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: colors.raised, borderRadius: layout.controlRadius,
@@ -146,12 +214,12 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   sizeValue: { color: colors.ink, fontSize: 16, fontVariant: ['tabular-nums'], minWidth: 36, textAlign: 'center' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
-    ...control, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+    ...control, minHeight: 44, borderWidth: 1, borderColor: colors.border,
     flexBasis: 90, flexGrow: 1, paddingHorizontal: 8, paddingVertical: 8,
   },
-  selected: { backgroundColor: colors.green, borderColor: colors.green },
+  selected: { backgroundColor: colors.indicator, borderColor: colors.indicator },
   choiceLabel: { ...actionText, color: colors.ink, textAlign: 'center' },
-  selectedLabel: { color: colors.selectedText },
+  selectedLabel: { color: colors.onIndicator, fontWeight: '700' },
 });
 
 const dayStyles = makeStyles(day);

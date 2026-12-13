@@ -1,6 +1,6 @@
 # Online sources
 
-Open **Browse** to search the bundled Project Gutenberg selection or a catalog you have added. Open a title, add it to the library, and download the chapters you want to keep offline. Downloaded chapters and reading progress stay in LNReader. Use **Manage chapters** in Book Details to download or open individual chapters later.
+Open **Browse** to search the bundled Project Gutenberg selection or a catalog you have added. Tap a title to open **Book Details**. Use **Start Reading** to pick up where you left off, or tap a chapter to open it directly. LNReader saves the chapter for offline reading when it is fetched. Use **Downloads** in Book Details to manage the chapters you want to keep offline.
 
 Use **Download all** for all remaining chapters. **Download next 5** and **Download a number** start from your current chapter, skip saved chapters, and continue to the end of the book. Stopping a batch keeps chapters that have already been saved.
 

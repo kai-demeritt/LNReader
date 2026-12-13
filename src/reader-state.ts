@@ -286,3 +286,10 @@ export function saveSourceRepository(repository: Repository) {
 export function removeSourceRepository(url: string) {
   db().runSync('DELETE FROM source_repositories WHERE url = ?', url);
 }
+
+export function saveDownloadedNovelChapter(novel: Novel, chapter: string, body: string) {
+  db().withTransactionSync(() => {
+    saveNovel(novel);
+    saveDownloadedChapter(novel.id, chapter, body);
+  });
+}

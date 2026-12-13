@@ -1,0 +1,396 @@
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { BookCover } from './BookCover';
+import { formatBytes, pendingChapters } from './downloads';
+import { EdgeModal, ModalScrollView } from './EdgeModal';
+import { maxEpubBytes, openEpub } from './epub';
+import { FeedbackPressable as Pressable } from './FeedbackPressable';
+import { Icon } from './Icon';
+import { type Book, onlineBook, readingPosition, removeBook } from './library';
+import { ModalHeader } from './ModalHeader';
+import { day, night, usePalette } from './palette';
+import {
+  allBooksLibraryId, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor, refreshSavedNovel,
+  removeDownloadedChapters, savedNovels, saveDownloadedChapter, saveDownloadedNovelChapter, saveNovel, setBookLibrary, type LibraryGroup,
+} from './reader-state';
+import { fetchNovelChapter, gutenbergSource, type Chapter, type Novel } from './sources';
+import { actionText, control, layout } from './ui';
+
+type DetailAction = { primary?: boolean; disabled?: boolean; destructive?: boolean; whileBusy?: boolean };
+
+export function BookDetails({ book, group, fromBrowse, close, reduceMotion, onRead }: {
+  book: Book; group?: LibraryGroup; fromBrowse?: boolean; close: () => void; reduceMotion: boolean;
+  onRead: (book: Book, chapter?: { index: number; total: number }) => void;
+}) {
+  const colors = usePalette();
+  const styles = colors.night ? nightStyles : dayStyles;
+  const { top, bottom, left, right } = useSafeAreaInsets();
+  const [resolved, setResolved] = useState(fromBrowse ? undefined : book);
+  const [inLibrary, setInLibrary] = useState(!fromBrowse);
+  const [available, setAvailable] = useState(() => downloadedChapterIds(book.id));
+  const [fileBytes, setFileBytes] = useState<number>();
+  const [localCount, setLocalCount] = useState(0);
+  const [loadError, setLoadError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const [expanded, setExpanded] = useState(false);
+  const [manage, setManage] = useState(false);
+  const [manageLibrary, setManageLibrary] = useState(false);
+  const [custom, setCustom] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [memberships, setMemberships] = useState(libraryMemberships);
+  const [groups] = useState(() => libraryGroups().filter(({ id }) => id !== allBooksLibraryId));
+  const activeWork = useRef(false);
+  const batch = useRef<AbortController | undefined>(undefined);
+  const novel = resolved?.online;
+  const shown = resolved ?? book;
+  const offline = novel ? downloadStorage(book.id) : undefined;
+  const progress = progressFor(book.id);
+  const chapters = novel?.chapters ?? Array.from({ length: localCount }, (_, index) => ({
+    id: String(index), title: `Chapter ${index + 1}`,
+  }));
+  const resumeIndex = Math.max(0, Math.min(chapters.length - 1, (progress?.position ?? 1) - 1));
+  const hasUpcoming = novel?.chapters.some(({ id }, index) => index >= resumeIndex && !available.has(id));
+  const removalLabel = group ? 'Remove from library' : book.imported || book.online ? 'Delete book' : 'Remove sample';
+
+  useEffect(() => () => batch.current?.abort(), []);
+
+  useEffect(() => {
+    let current = true;
+    async function load() {
+      if (book.online && fromBrowse) {
+        const incoming = book.online;
+        try {
+          const saved = savedNovels().find(({ novel }) => novel.id === book.id)?.novel;
+          const details = saved ? (incoming.epub ? saved : refreshSavedNovel(saved, incoming))
+            : incoming.epub && !incoming.chapters.length ? await gutenbergSource.details(incoming) : incoming;
+          if (!current) return;
+          setAvailable(downloadedChapterIds(book.id));
+          setInLibrary(!!saved);
+          setResolved(onlineBook(details));
+        } catch (cause) {
+          if (current) setLoadError(cause instanceof Error ? cause.message : 'Could not load this book.');
+        }
+      } else if (book.file) {
+        try {
+          const file = await book.file();
+          if (!current) return;
+          setFileBytes(file.size ?? undefined);
+          if (book.format === 'epub' && file.size <= maxEpubBytes) {
+            const bytes = await file.bytes();
+            if (current) setLocalCount(openEpub(bytes).count);
+          }
+        } catch {
+          // Leave the reading action available so the reader can report file errors.
+        }
+      }
+    }
+    void load();
+    return () => { current = false; };
+  }, [book, fromBrowse, attempt]);
+
+  async function run(label: string, work: () => void | Promise<void>) {
+    if (activeWork.current) return;
+    activeWork.current = true;
+    setBusy(label);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      await work();
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message ? cause.message : 'Could not complete this action.');
+    } finally {
+      activeWork.current = false;
+      setBusy(undefined);
+    }
+  }
+
+  function read(index?: number) {
+    if (!resolved || activeWork.current) return;
+    if (!novel) {
+      onRead(resolved, index === undefined ? undefined : { index, total: chapters.length });
+      return;
+    }
+
+    const selected = index ?? resumeIndex;
+    const chapter = novel.chapters[selected];
+    if (!chapter) return;
+    if (available.has(chapter.id)) {
+      onRead(resolved, { index: selected, total: novel.chapters.length });
+      return;
+    }
+
+    void run(`Opening ${chapter.title}…`, async () => {
+      const body = await fetchNovelChapter(novel, chapter);
+      saveDownloadedNovelChapter(novel, chapter.id, body);
+      onRead(resolved, { index: selected, total: novel.chapters.length });
+    });
+  }
+
+  function download(book: Novel, chapters: Chapter[]) {
+    if (!chapters.length) return;
+    void run('Preparing downloads…', async () => {
+      const controller = new AbortController();
+      batch.current = controller;
+      let completed = 0;
+      try {
+        for (const chapter of chapters) {
+          if (controller.signal.aborted) break;
+          setBusy(`Downloading ${completed + 1} of ${chapters.length}…`);
+          const body = await fetchNovelChapter(book, chapter, controller.signal);
+          if (controller.signal.aborted) break;
+          saveDownloadedChapter(book.id, chapter.id, body);
+          completed++;
+        }
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          const reason = cause instanceof Error ? cause.message : 'The source could not be reached.';
+          throw new Error(`Saved ${completed} of ${chapters.length}. ${reason}`);
+        }
+      } finally {
+        batch.current = undefined;
+        setAvailable(downloadedChapterIds(book.id));
+      }
+      setNotice(controller.signal.aborted
+        ? `Stopped. Saved ${completed} of ${chapters.length} chapters.`
+        : `Downloaded ${completed} ${completed === 1 ? 'chapter' : 'chapters'}.`);
+    });
+  }
+
+  function downloadUpcoming(book: Novel, count: number) {
+    download(book, pendingChapters(book.chapters, available, resumeIndex, count));
+  }
+
+  function confirmRemoval(book: Novel, chapter?: Chapter) {
+    Alert.alert(chapter ? `Remove download for ${chapter.title}?` : 'Remove all downloads?',
+      'Your book and reading progress will stay in the library.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: () => {
+          void run('Removing downloads…', async () => {
+            removeDownloadedChapters(book.id, chapter?.id);
+            setAvailable(downloadedChapterIds(book.id));
+            setNotice(chapter ? 'Download removed.' : 'All downloads removed.');
+          });
+        } },
+      ]);
+  }
+
+  function button(label: string, action: () => void, options: DetailAction = {}) {
+    const disabled = options.disabled || (!!busy && !options.whileBusy);
+    return <Pressable accessibilityRole="button" disabled={disabled} onPress={action}
+      style={[styles.button, options.primary && styles.primary, disabled && styles.disabled]}>
+      <Text style={[styles.buttonText, options.primary && styles.primaryText, options.destructive && styles.error]}>{label}</Text>
+    </Pressable>;
+  }
+
+  function confirmBookRemoval() {
+    Alert.alert(`${removalLabel}?`, group
+      ? `This removes the book from ${group.name}. It will remain in All books.`
+      : book.imported || book.online ? 'This deletes the copy stored in LNReader and its reading progress.'
+        : 'This removes the sample from your library and clears its reading progress.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: removalLabel, style: 'destructive', onPress: () => void run('Removing book…', async () => {
+        if (group) setBookLibrary(book.id, group.id, false);
+        else await removeBook(book);
+        close();
+      }) },
+    ]);
+  }
+
+  function closeDetails() {
+    if (!activeWork.current) close();
+  }
+
+  return (
+    <EdgeModal onRequestClose={closeDetails} animationType={reduceMotion ? 'none' : 'slide'}>
+      <View style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}>
+        <ModalHeader title="Book Details" close={closeDetails} disabled={!!busy} />
+        <ModalScrollView contentContainerStyle={styles.content}>
+          <View style={styles.hero}>
+            <BookCover cover={shown.cover} large />
+            <View style={styles.heroCopy}>
+              <Text accessibilityRole="header" style={styles.title}>{shown.title}</Text>
+              {shown.author && <Text style={styles.secondary}>{shown.author}</Text>}
+              <Text style={styles.secondary}>{shown.online?.source ?? shown.format.toUpperCase()}</Text>
+              <Text style={styles.secondary}>{readingPosition(shown, progress)}</Text>
+            </View>
+          </View>
+          {!resolved && <View style={styles.detail} accessibilityLiveRegion="polite">
+            {loadError ? <>
+              <Text accessibilityRole="alert" style={styles.error}>{loadError}</Text>
+              {button('Retry', () => { setLoadError(undefined); setAttempt((previous) => previous + 1); })}
+            </> : <View style={styles.status}>
+              <ActivityIndicator color={colors.accent} />
+              <Text style={styles.secondary}>Loading chapters…</Text>
+            </View>}
+          </View>}
+          {resolved && <>
+            <View style={styles.actions}>
+              {novel && !inLibrary && <Pressable accessibilityRole="button" disabled={!!busy} style={styles.toolbarAction}
+                onPress={() => void run('Adding to library…', () => {
+                  saveNovel(novel);
+                  setInLibrary(true);
+                })}>
+                <Icon name="add" color={colors.accent} />
+                <Text style={styles.buttonText}>Add to library</Text>
+              </Pressable>}
+              {inLibrary && <Pressable accessibilityRole="button" accessibilityLabel="Manage library membership"
+                accessibilityState={{ expanded: manageLibrary }} disabled={!!busy} style={styles.toolbarAction}
+                onPress={() => setManageLibrary(!manageLibrary)}>
+                <Icon name="library" color={colors.accent} />
+                <Text style={styles.buttonText}>In library</Text>
+              </Pressable>}
+              {inLibrary && novel && <Pressable accessibilityRole="button" accessibilityLabel="Manage downloads"
+                accessibilityState={{ expanded: manage }} disabled={!!busy} style={styles.toolbarAction} onPress={() => setManage(!manage)}>
+                <Icon name="download" color={colors.accent} />
+                <Text style={styles.buttonText}>Downloads</Text>
+              </Pressable>}
+            </View>
+            {shown.summary && <View style={styles.detail}>
+              <Text style={styles.label}>Summary</Text>
+              <Text style={styles.summary} numberOfLines={expanded ? undefined : 3}>{shown.summary}</Text>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded }} style={styles.linkButton}
+                onPress={() => setExpanded(!expanded)}>
+                <Text style={styles.buttonText}>{expanded ? 'Show less' : 'Read full summary'}</Text>
+              </Pressable>
+            </View>}
+            <View style={styles.detail}>
+              <Text style={styles.label}>Offline storage</Text>
+              <Text style={styles.secondary}>{offline
+                ? `${formatBytes(offline.bytes)} · ${offline.count} ${offline.count === 1 ? 'chapter' : 'chapters'}`
+                : fileBytes === undefined ? 'Unavailable' : formatBytes(fileBytes)}</Text>
+            </View>
+            {busy && <View style={styles.status} accessibilityLiveRegion="polite">
+              <ActivityIndicator color={colors.accent} />
+              <Text style={[styles.secondary, styles.copy]}>{busy}</Text>
+              {batch.current && button('Stop download', () => batch.current?.abort(), { whileBusy: true })}
+            </View>}
+            {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+            {notice && <Text accessibilityLiveRegion="polite" style={styles.secondary}>{notice}</Text>}
+            {inLibrary && manageLibrary && <View style={styles.detail}>
+              {!!groups.length && <Text accessibilityRole="header" style={styles.label}>Libraries</Text>}
+              {groups.map((entry) => {
+                const checked = memberships.some(({ libraryId, bookId }) => libraryId === entry.id && bookId === book.id);
+                return (
+                  <Pressable key={entry.id} accessibilityRole="checkbox" accessibilityState={{ checked }} disabled={!!busy}
+                    accessibilityLabel={entry.name} onPress={() => {
+                      try {
+                        setBookLibrary(book.id, entry.id, !checked);
+                        setMemberships(libraryMemberships());
+                        setError(undefined);
+                      } catch {
+                        setError('Could not update this library.');
+                      }
+                    }} style={styles.libraryRow}>
+                    <Text style={styles.chapterTitle}>{entry.name}</Text>
+                    <Text style={styles.buttonText}>{checked ? '✓' : '+'}</Text>
+                  </Pressable>
+                );
+              })}
+              {button(removalLabel, confirmBookRemoval, { destructive: true })}
+            </View>}
+            {novel && manage && <View style={styles.detail}>
+              <View style={styles.actions}>
+                {button('Download all', () => download(novel, pendingChapters(novel.chapters, available, 0, novel.chapters.length)),
+                  { disabled: available.size >= novel.chapters.length })}
+                {button('Download next 5', () => downloadUpcoming(novel, 5), { disabled: !hasUpcoming })}
+                {button('Download a number', () => setCustom(!custom), { disabled: !hasUpcoming })}
+              </View>
+              {custom && <View style={styles.actions}>
+                <TextInput accessibilityLabel="Number of chapters" value={amount} onChangeText={setAmount}
+                  style={styles.countInput} keyboardType="number-pad" editable={!busy}
+                  placeholder="Chapters" placeholderTextColor={colors.muted} maxLength={4} />
+                {button('Download', () => {
+                  const count = Number(amount);
+                  if (!/^\d+$/.test(amount) || count < 1) {
+                    setError('Enter a whole number of chapters greater than zero.');
+                    return;
+                  }
+                  setCustom(false);
+                  downloadUpcoming(novel, count);
+                }, { primary: true, disabled: !hasUpcoming })}
+              </View>}
+              {available.size > 0 && button('Remove all downloads', () => confirmRemoval(novel), { destructive: true })}
+            </View>}
+            {chapters.length > 0 && <View style={styles.detail}>
+              <Text accessibilityRole="header" style={styles.chapterHeading}>
+                {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'}
+              </Text>
+              {chapters.map((chapter, index) => {
+                const current = progress?.position === index + 1;
+                const saved = available.has(chapter.id);
+                return (
+                  <View key={chapter.id} style={styles.chapterRow}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Read ${chapter.title}`} disabled={!!busy}
+                      onPress={() => read(index)} style={[styles.chapterLink, current && styles.currentChapter]}>
+                      <Text style={styles.chapterTitle}>{chapter.title}</Text>
+                      {(current || saved) && <Text style={styles.secondary}>{[current && 'Current chapter', saved && 'Downloaded'].filter(Boolean).join(' · ')}</Text>}
+                    </Pressable>
+                    {novel && inLibrary && <Pressable accessibilityRole="button"
+                      accessibilityLabel={saved ? `Remove download for ${chapter.title}` : `Download ${chapter.title}`}
+                      disabled={!!busy} style={styles.downloadAction} onPress={() => {
+                        if (saved) confirmRemoval(novel, chapter);
+                        else download(novel, [chapter]);
+                      }}>
+                      <Icon name={saved ? 'check' : 'download'} color={saved ? colors.accent : colors.muted} />
+                    </Pressable>}
+                  </View>
+                );
+              })}
+            </View>}
+            <View style={styles.readSpace} />
+          </>}
+        </ModalScrollView>
+        {resolved && <Pressable accessibilityRole="button" onPress={() => read()} disabled={!!busy}
+          style={[styles.readButton, { right: layout.gutter + right, bottom: Math.max(12, bottom) }, busy && styles.disabled]}>
+          {busy ? <ActivityIndicator size="small" color={colors.selectedText} /> : <View style={styles.play} />}
+          <Text style={styles.primaryText}>Start Reading</Text>
+        </Pressable>}
+      </View>
+    </EdgeModal>
+  );
+}
+
+const makeStyles = (colors: typeof day) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.paper },
+  content: { width: '100%', alignSelf: 'center', maxWidth: layout.contentWidth, padding: layout.gutter, gap: 12 },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingBottom: 4 },
+  heroCopy: { flex: 1, gap: 5 },
+  title: { color: colors.ink, fontSize: 25, fontWeight: '700' },
+  secondary: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  summary: { color: colors.ink, fontSize: 15, lineHeight: 22 },
+  detail: { gap: 8, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  label: { ...actionText, color: colors.accent },
+  linkButton: { ...control, alignSelf: 'flex-start' },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  copy: { flex: 1 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  toolbarAction: { ...control, flexDirection: 'row', gap: 6, paddingHorizontal: 10 },
+  downloadAction: control,
+  button: { ...control, alignSelf: 'flex-start', backgroundColor: colors.surface, paddingHorizontal: 14 },
+  buttonText: { ...actionText, color: colors.accent },
+  primary: { backgroundColor: colors.accent },
+  primaryText: { ...actionText, fontWeight: '700', color: colors.selectedText },
+  disabled: { opacity: 0.55 },
+  error: { color: colors.error },
+  countInput: { ...control, minWidth: 90, borderColor: colors.border, borderWidth: 1, paddingHorizontal: 12, color: colors.ink },
+  chapterHeading: { color: colors.ink, fontSize: 18, fontWeight: '700', marginBottom: 2 },
+  chapterRow: { flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  chapterLink: { flex: 1, minHeight: 54, paddingHorizontal: 10, paddingVertical: 8, justifyContent: 'center', gap: 3 },
+  currentChapter: { backgroundColor: colors.surface, borderRadius: 10 },
+  chapterTitle: { color: colors.ink, fontSize: 16, fontWeight: '500' },
+  libraryRow: { ...control, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 10 },
+  readSpace: { height: 58 },
+  readButton: { ...control, position: 'absolute', flexDirection: 'row', gap: 10, minHeight: 52, paddingHorizontal: 18,
+    backgroundColor: colors.accent, elevation: 3, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
+  play: { width: 0, height: 0, borderTopWidth: 6, borderBottomWidth: 6, borderLeftWidth: 9,
+    borderTopColor: 'transparent', borderBottomColor: 'transparent', borderLeftColor: colors.selectedText },
+});
+
+const dayStyles = makeStyles(day);
+const nightStyles = makeStyles(night);
