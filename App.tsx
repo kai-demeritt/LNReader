@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, Pressable, StatusBar, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Pdf from 'react-native-pdf';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
 import { CenteredBar } from './src/CenteredBar';
@@ -42,7 +42,11 @@ function ReaderProgress({ label, previous, next, horizontal, first, last }: {
         </Pressable>
       )}
     >
-      {label && <Text style={styles.position}>{label}</Text>}
+      {label && (
+        <View style={styles.positionPill}>
+          <Text style={styles.position}>{label}</Text>
+        </View>
+      )}
     </CenteredBar>
   );
 }
@@ -236,10 +240,12 @@ function Reader({ book, close, settings, onSettings }: {
   );
 }
 
-export default function App() {
+function AppContent() {
   const [book, setBook] = useState<Book>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState(readingSettings);
+  const insets = useSafeAreaInsets();
+  const readerSideInset = Math.max(insets.left, insets.right);
 
   function changeSetting<K extends keyof ReadingSettings>(key: K, value: ReadingSettings[K]) {
     saveReadingSetting(key, value);
@@ -258,21 +264,30 @@ export default function App() {
   const palette = isNight ? night : day;
   const styles = isNight ? nightStyles : dayStyles;
   return (
+    <PaletteContext.Provider value={palette}>
+      <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
+      <SafeAreaView
+        edges={book ? ['top', 'bottom'] : undefined}
+        style={[styles.screen, book && { paddingHorizontal: readerSideInset }]}
+      >
+        {book
+          ? <Reader key={book.id} book={book} close={() => setBook(undefined)} settings={settings} onSettings={() => setSettingsOpen(true)} />
+          : <LibraryScreen onOpen={setBook} onSettings={() => setSettingsOpen(true)} />}
+        {settingsOpen && <SettingsScreen format={book?.format} settings={settings} change={changeSetting} close={() => setSettingsOpen(false)} />}
+      </SafeAreaView>
+    </PaletteContext.Provider>
+  );
+}
+
+export default function App() {
+  return (
     <SafeAreaProvider>
-      <PaletteContext.Provider value={palette}>
-        <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
-        <SafeAreaView style={styles.screen}>
-          {book
-            ? <Reader key={book.id} book={book} close={() => setBook(undefined)} settings={settings} onSettings={() => setSettingsOpen(true)} />
-            : <LibraryScreen onOpen={setBook} onSettings={() => setSettingsOpen(true)} />}
-          {settingsOpen && <SettingsScreen format={book?.format} settings={settings} change={changeSetting} close={() => setSettingsOpen(false)} />}
-        </SafeAreaView>
-      </PaletteContext.Provider>
+      <AppContent />
     </SafeAreaProvider>
   );
 }
 
-const makeStyles = ({ paper, ink, green, border, muted, error, pdfBackground }: typeof day) => StyleSheet.create({
+const makeStyles = ({ paper, ink, green, border, muted, error, readerFooter, pdfBackground }: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: paper },
   toolbar: { minHeight: 60, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border, paddingHorizontal: 14 },
   settings: { justifyContent: 'center', alignItems: 'center', minWidth: 46, minHeight: 44, paddingHorizontal: 10, borderRadius: 14, backgroundColor: pdfBackground },
@@ -285,10 +300,12 @@ const makeStyles = ({ paper, ink, green, border, muted, error, pdfBackground }: 
   pdf: { flex: 1, width: '100%', backgroundColor: pdfBackground },
   readerError: { flex: 1, color: error, padding: 22 },
   loading: { flex: 1 },
-  controls: { minHeight: 54, paddingHorizontal: 14, borderTopWidth: StyleSheet.hairlineWidth, borderColor: border, backgroundColor: paper },
+  controls: { minHeight: 54, paddingHorizontal: 14, borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border, backgroundColor: readerFooter },
   control: { justifyContent: 'center', minHeight: 48, minWidth: 44 },
-  position: { color: ink, textAlign: 'center', fontSize: 14, fontVariant: ['tabular-nums'], paddingHorizontal: 12,
-    paddingVertical: 5, borderRadius: 20, overflow: 'hidden', backgroundColor: pdfBackground },
+  positionPill: { minHeight: 30, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 5,
+    borderRadius: 20, backgroundColor: pdfBackground },
+  position: { color: ink, textAlign: 'center', fontSize: 14, fontVariant: ['tabular-nums'], includeFontPadding: false },
 });
 
 const dayStyles = makeStyles(day);
