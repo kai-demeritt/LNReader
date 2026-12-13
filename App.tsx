@@ -426,7 +426,7 @@ function AppContent() {
   return (
     <PaletteContext.Provider value={palette}>
       <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen} accessibilityElementsHidden={!!book}
+      <SafeAreaView edges={['top']} style={styles.screen} accessibilityElementsHidden={!!book}
         importantForAccessibility={book ? 'no-hide-descendants' : 'auto'}>
         <HomeScreen active={!book && !browse && !settingsOpen} reduceMotion={reduceMotion} onOpen={openBook}
           preferences={preferences} onSettings={() => setSettingsOpen(true)} onChapters={setBrowse} onRead={readChapter} />

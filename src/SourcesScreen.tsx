@@ -18,10 +18,14 @@ import { actionText, control, layout } from './ui';
 const browseTabs = ['Sources', 'Extensions', 'Migrate'] as const;
 type BrowseTab = (typeof browseTabs)[number];
 
-export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embedded = false, active = false }: {
-  initialNovel?: Novel; close: () => void; reduceMotion: boolean; onRead: (novel: Novel, index: number) => void;
-  embedded?: boolean; active?: boolean;
-}) {
+type SourcesScreenProps = { close: () => void; reduceMotion: boolean } & (
+  | { embedded: true; active: boolean; onSelect: (novel: Novel) => void;
+      initialNovel?: never; loadDetails?: never; onRead?: never }
+  | { embedded?: false; active?: never; onSelect?: never; initialNovel: Novel; loadDetails?: boolean;
+      onRead: (novel: Novel, index: number) => void }
+);
+
+export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, onSelect, embedded, active, loadDetails }: SourcesScreenProps) {
   const colors = usePalette();
   const styles = colors.night ? nightStyles : dayStyles;
   const { top } = useSafeAreaInsets();
@@ -32,9 +36,11 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
   const [sourceUrl, setSourceUrl] = useState<string>();
   const [url, setUrl] = useState('');
   const [results, setResults] = useState<Novel[]>([]);
-  const [novel, setNovel] = useState(initialNovel);
-  const [inLibrary, setInLibrary] = useState(!!initialNovel);
-  const [available, setAvailable] = useState(() => initialNovel ? downloadedChapterIds(initialNovel.id) : new Set<string>());
+  const [novel, setNovel] = useState(loadDetails ? undefined : initialNovel);
+  const [inLibrary, setInLibrary] = useState(!!initialNovel && !loadDetails);
+  const [available, setAvailable] = useState(() => novel ? downloadedChapterIds(novel.id) : new Set<string>());
+  const [loadError, setLoadError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -43,7 +49,7 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
   const activeWork = useRef(false);
   const batch = useRef<AbortController | undefined>(undefined);
   const offline = useMemo(() => novel ? downloadStorage(novel.id) : undefined, [novel, available]);
-  const downloadedBooks = showDownloads && !novel
+  const downloadedBooks = showDownloads
     ? savedNovels().map(({ novel: book }) => ({ book, storage: downloadStorage(book.id) }))
       .filter(({ storage }) => storage.count > 0) : [];
   const resumeIndex = novel ? Math.max(0, (progressFor(novel.id)?.position ?? 1) - 1) : 0;
@@ -52,12 +58,32 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
   useEffect(() => () => batch.current?.abort(), []);
 
   useEffect(() => {
-    if (!active || !novel) return;
-    setInLibrary(savedNovels().some(({ novel: saved }) => saved.id === novel.id));
-    setAvailable(downloadedChapterIds(novel.id));
-  }, [active, novel]);
+    if (!loadDetails || !initialNovel) return;
+    const book = initialNovel;
+    let current = true;
+
+    async function openTitle() {
+      try {
+        const saved = savedNovels().find(({ novel }) => novel.id === book.id)?.novel;
+        const details = saved ? (book.epub ? saved : refreshSavedNovel(saved, book))
+          : book.epub ? await gutenbergSource.details(book) : book;
+        if (!current) return;
+        const downloads = downloadedChapterIds(details.id);
+        setInLibrary(!!saved);
+        setAvailable(downloads);
+        setNovel(details);
+      } catch (cause) {
+        if (!current) return;
+        setLoadError(cause instanceof Error && cause.message ? cause.message : 'The source could not be reached.');
+      }
+    }
+
+    void openTitle();
+    return () => { current = false; };
+  }, [attempt, initialNovel, loadDetails]);
 
   useEffect(() => {
+    if (!embedded) return;
     let current = true;
     const selected = repositories.find((entry) => entry.url === sourceUrl);
     const sources = selected ? [catalogSource(selected)]
@@ -66,15 +92,14 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
       if (current) setResults(books.flat());
     });
     return () => { current = false; };
-  }, [repositories, query, sourceUrl]);
+  }, [embedded, repositories, query, sourceUrl]);
 
   function back() {
     if (busy) return;
     setError(undefined);
     setNotice(undefined);
     setCustom(false);
-    if (novel && !initialNovel) setNovel(undefined);
-    else if (showDownloads) setShowDownloads(false);
+    if (showDownloads) setShowDownloads(false);
     else close();
   }
 
@@ -102,17 +127,6 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
       activeWork.current = false;
       setBusy(undefined);
     }
-  }
-
-  function select(book: Novel) {
-    void run('Opening title…', async () => {
-      const saved = savedNovels().find(({ novel }) => novel.id === book.id)?.novel;
-      const details = saved ? (book.epub ? saved : refreshSavedNovel(saved, book))
-        : book.epub ? await gutenbergSource.details(book) : book;
-      setNovel(details);
-      setInLibrary(!!saved);
-      setAvailable(downloadedChapterIds(details.id));
-    });
   }
 
   function download(book: Novel, chapters: Chapter[]) {
@@ -195,7 +209,7 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
     );
   }
 
-  const atBrowseRoot = embedded && !novel && !showDownloads;
+  const atBrowseRoot = embedded && !showDownloads;
   const ContentScroll = embedded ? ScrollView : ModalScrollView;
   const content = (
     <View style={[styles.screen, !embedded && { paddingTop: top }]}>
@@ -214,8 +228,22 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
             </FeedbackPressable>
           ))}
         </View>
-      </> : <ModalHeader title={novel ? 'Chapters' : 'Downloads'} close={back} disabled={!!busy} />}
-      {atBrowseRoot && section === 'Migrate' ? <View style={styles.emptyState}>
+      </> : <ModalHeader title={embedded ? 'Downloads' : 'Chapters'} close={back} disabled={!!busy} />}
+      {initialNovel && !novel ? <View style={styles.emptyState} accessibilityLiveRegion="polite">
+        <Text accessibilityRole="header" style={[styles.title, styles.loadingCopy]}>{initialNovel.title}</Text>
+        {loadError ? <>
+          <Text accessibilityRole="alert" style={[styles.error, styles.loadingCopy]}>{loadError}</Text>
+          <View>
+            {button('Retry', () => {
+              setLoadError(undefined);
+              setAttempt((previous) => previous + 1);
+            }, { primary: true })}
+          </View>
+        </> : <>
+          <ActivityIndicator color={colors.accent} />
+          <Text style={[styles.secondary, styles.loadingCopy]}>Loading chapters…</Text>
+        </>}
+      </View> : atBrowseRoot && section === 'Migrate' ? <View style={styles.emptyState}>
         <Icon name="browse" color={colors.muted} />
         <Text style={styles.secondary}>No sources to migrate</Text>
       </View> : <ContentScroll key={novel?.id ?? (showDownloads ? 'downloads' : section)}
@@ -283,10 +311,7 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
             <View key={chapter.id} style={[styles.entry, styles.chapter]}>
               <Text style={[styles.title, styles.copy]}>{chapter.title}</Text>
               {available.has(chapter.id) ? <View style={styles.actions}>
-                {button('Read', () => {
-                  if (embedded) setNovel(undefined);
-                  onRead(novel, index);
-                }, { label: `Read ${chapter.title}` })}
+                {button('Read', () => onRead?.(novel, index), { label: `Read ${chapter.title}` })}
                 {button('Remove', () => confirmRemoval(novel, chapter), { label: `Remove download for ${chapter.title}` })}
               </View>
                 : inLibrary ? button('Download', () => download(novel, [chapter]), { label: `Download ${chapter.title}` })
@@ -298,7 +323,7 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
             {formatBytes(downloadedBooks.reduce((total, { storage }) => total + storage.bytes, 0))} downloaded across {downloadedBooks.length} {downloadedBooks.length === 1 ? 'book' : 'books'}
           </Text>
           {downloadedBooks.map(({ book, storage }) => (
-            <FeedbackPressable key={book.id} accessibilityRole="button" onPress={() => select(book)} style={styles.entry}>
+            <FeedbackPressable key={book.id} accessibilityRole="button" onPress={() => onSelect?.(book)} style={styles.entry}>
               <Text style={styles.title}>{book.title}</Text>
               <Text style={styles.secondary}>{storage.count} {storage.count === 1 ? 'chapter' : 'chapters'} · {formatBytes(storage.bytes)}</Text>
             </FeedbackPressable>
@@ -318,7 +343,7 @@ export function SourcesScreen({ initialNovel, close, reduceMotion, onRead, embed
           </View>
           {results.map((item) => (
             <FeedbackPressable key={item.id} accessibilityRole="button" accessibilityLabel={`Browse ${item.title}`}
-              disabled={!!busy} onPress={() => select(item)} style={styles.entry}>
+              disabled={!!busy} onPress={() => onSelect?.(item)} style={styles.entry}>
               <Text style={styles.title}>{item.title}</Text>
               <Text style={styles.secondary}>{[item.author, item.source].filter(Boolean).join(' · ')}</Text>
             </FeedbackPressable>
@@ -348,6 +373,7 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   underline: { position: 'absolute', bottom: 0, width: 52, height: 3, borderTopLeftRadius: 3,
     borderTopRightRadius: 3, backgroundColor: colors.accent },
   emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: layout.gutter, gap: 10 },
+  loadingCopy: { textAlign: 'center' },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { ...control, color: colors.ink, backgroundColor: colors.surface, borderColor: colors.border,
     borderWidth: 1, paddingHorizontal: 14, fontSize: 16 },
