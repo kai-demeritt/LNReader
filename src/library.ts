@@ -27,8 +27,8 @@ function sample(format: Format, module: number): Book {
 }
 
 export const samples = [
-  sample('epub', require('../assets/samples/alice.epub')),
-  sample('pdf', require('../assets/samples/alice.pdf')),
+  sample('epub', require('../assets/samples/alice-text.epub')),
+  sample('pdf', require('../assets/samples/alice-pages.pdf')),
 ];
 
 function formatOf(name: string): Format | undefined {
