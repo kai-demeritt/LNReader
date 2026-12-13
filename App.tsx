@@ -38,9 +38,9 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
     };
   }, [id, epub]);
 
-  function select(next: number) {
+  function select(next: number, fraction = 0) {
     if (next < 0 || next >= epub.count) return;
-    location.current = { index: next, fraction: 0 };
+    location.current = { index: next, fraction };
     flush();
     setIndex(next);
   }
@@ -53,7 +53,9 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
     } catch {
       return;
     }
-    if (event?.type === 'turn' && (event.delta === -1 || event.delta === 1)) select(index + event.delta);
+    if (event?.type === 'turn' && (event.delta === -1 || event.delta === 1)) {
+      select(index + event.delta, event.delta === -1 ? 1 : 0);
+    }
     if (event?.type === 'scroll' && Number.isFinite(event.fraction) && event.fraction >= 0 && event.fraction <= 1) {
       location.current.fraction = event.fraction;
       if (!pending.current) pending.current = setTimeout(flush, 220);

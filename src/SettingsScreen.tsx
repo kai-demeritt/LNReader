@@ -51,9 +51,9 @@ export function SettingsScreen({ settings, change, close }: {
           </Pressable>
           <Text accessibilityRole="header" style={styles.heading}>Reading settings</Text>
           <Choices title="EPUB color" value={settings.theme} options={themeOptions} select={(value) => change('theme', value)} />
-          <Choices title="Swipe to next section" value={settings.swipe} options={swipeOptions} select={(value) => change('swipe', value)} />
-          <Choices title="Tap to next section" value={settings.tap} options={tapOptions} select={(value) => change('tap', value)} />
-          <Text style={styles.help}>Use the opposite direction or edge to go back. The Previous and Next buttons stay available.</Text>
+          <Choices title="Swipe to turn pages" value={settings.swipe} options={swipeOptions} select={(value) => change('swipe', value)} />
+          <Choices title="Tap to turn pages" value={settings.tap} options={tapOptions} select={(value) => change('tap', value)} />
+          <Text style={styles.help}>Use the opposite direction or edge to go back. Previous and Next jump between sections.</Text>
         </ScrollView>
       </SafeAreaView>
     </Modal>

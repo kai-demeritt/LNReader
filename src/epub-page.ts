@@ -25,6 +25,17 @@ export function epubPage(body: string, settings: ReadingSettings, fraction: numb
   let frame = 0;
   let start = null;
 
+  function turn(delta) {
+    const maximum = height();
+    const offset = Math.max(0, Math.min(maximum, window.scrollY));
+    if ((delta === 1 && maximum - offset < 2) || (delta === -1 && offset < 2)) {
+      send({ type: 'turn', delta });
+      return;
+    }
+    const target = offset + delta * window.innerHeight * 0.88;
+    window.scrollTo({ top: Math.max(0, Math.min(maximum, target)), behavior: 'smooth' });
+  }
+
   window.addEventListener('load', () => {
     window.scrollTo(0, height() * prefs.fraction);
     requestAnimationFrame(() => { ready = true; });
@@ -54,10 +65,10 @@ export function epubPage(body: string, settings: ReadingSettings, fraction: numb
     const dx = touch.clientX - initial.x;
     const dy = touch.clientY - initial.y;
     if (prefs.swipe !== 'off' && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.6) {
-      send({ type: 'turn', delta: (dx < 0 ? 'left' : 'right') === prefs.swipe ? 1 : -1 });
+      turn((dx < 0 ? 'left' : 'right') === prefs.swipe ? 1 : -1);
     } else if (prefs.tap !== 'off' && Math.abs(dx) < 10 && Math.abs(dy) < 10 && Date.now() - initial.time < 250) {
       const edge = touch.clientX < innerWidth * 0.22 ? 'left' : touch.clientX > innerWidth * 0.78 ? 'right' : null;
-      if (edge) send({ type: 'turn', delta: edge === prefs.tap ? 1 : -1 });
+      if (edge) turn(edge === prefs.tap ? 1 : -1);
     }
   }, { passive: true });
 </script></body></html>`;

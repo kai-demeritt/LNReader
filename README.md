@@ -26,7 +26,7 @@ Open either included edition of *Alice’s Adventures in Wonderland* from Sample
 
 The EPUB reader supports reflowable, DRM-free books with scrolling, illustrations in common raster formats, and previous and next section controls. The PDF reader supports scrolling and zoom on the original pages. The app remembers each book’s place independently, including the scroll position within an EPUB section or the current PDF page.
 
-Under **Settings**, choose a light, sepia, or dark EPUB theme. Choose which direction to swipe or which edge to tap to advance a section. The opposite gesture goes back.
+Under **Settings**, choose a light, sepia, or dark EPUB theme. Choose which direction to swipe or which edge to tap to turn a reading page. The opposite gesture goes back. The Previous and Next buttons jump between sections.
 
 The prototype uses native PDF rendering. Run it in a development build or a release build. Simulator release builds bundle the app and samples so you can test them with Metro stopped.
 
