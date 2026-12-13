@@ -23,9 +23,12 @@ export function httpsUrl(value: string, base?: string) {
   return url.href;
 }
 
-async function request(url: string, maxBytes: number, sameOrigin = false) {
+async function request(url: string, maxBytes: number, sameOrigin = false, signal?: AbortSignal) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20_000);
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener('abort', abort);
+  const timer = setTimeout(abort, 20_000);
   try {
     const response = await fetch(httpsUrl(url), { signal: controller.signal, credentials: 'omit' });
     if (!response.ok) throw new Error(`Source returned HTTP ${response.status}.`);
@@ -38,6 +41,7 @@ async function request(url: string, maxBytes: number, sameOrigin = false) {
     return new Uint8Array(bytes);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
   }
 }
 
@@ -117,9 +121,9 @@ function matches(novel: Novel, query: string) {
 
 let archive: { url: string; epub: Promise<ReturnType<typeof openEpub>> } | undefined;
 
-function openArchive(url: string) {
+function openArchive(url: string, signal?: AbortSignal) {
   if (archive?.url === url) return archive.epub;
-  const epub = request(url, maxEpubBytes, true).then(openEpub).catch((cause) => {
+  const epub = request(url, maxEpubBytes, true, signal).then(openEpub).catch((cause) => {
     if (archive?.epub === epub) archive = undefined;
     throw cause;
   });
@@ -155,10 +159,10 @@ export function catalogSource(repository: Repository): Source {
   };
 }
 
-export async function fetchNovelChapter(novel: Novel, chapter: Chapter) {
-  if (novel.epub) return gutenbergSource.chapter(novel, chapter);
+export async function fetchNovelChapter(novel: Novel, chapter: Chapter, signal?: AbortSignal) {
+  if (novel.epub) return (await openArchive(novel.epub, signal)).chapterBody(Number(chapter.id));
   if (!chapter.url) throw new Error('Missing chapter address.');
-  const text = strFromU8(await request(chapter.url, maxTextBytes, true));
+  const text = strFromU8(await request(chapter.url, maxTextBytes, true, signal));
   if (!text.trim()) throw new Error('The source returned an empty chapter.');
   return textHtml(text);
 }
