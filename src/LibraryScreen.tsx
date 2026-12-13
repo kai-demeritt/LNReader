@@ -1,9 +1,10 @@
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, type Ref, useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatBytes } from './downloads';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
+import { type HomeSettings } from './home-settings';
 import { Icon } from './Icon';
 import { type Book, allBooks, importBooks, readMetadata, removeBook } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
@@ -26,8 +27,8 @@ function readingPosition(book: Book, progress: Progress | undefined) {
   return `${book.format === 'pdf' ? 'Page' : 'Chapter'} ${progress.position} of ${progress.total}`;
 }
 
-function BookTile({ book, width, progress, showFilename, onOpen, onDetails }: {
-  book: Book; width: number; progress?: Progress; showFilename: boolean; onOpen: () => void; onDetails: () => void;
+function BookTile({ book, width, progress, showProgress, showFilename, onOpen, onDetails }: {
+  book: Book; width: number; progress?: Progress; showProgress: boolean; showFilename: boolean; onOpen: () => void; onDetails: () => void;
 }) {
   const styles = useStyles();
   const { onIndicator } = usePalette();
@@ -35,18 +36,19 @@ function BookTile({ book, width, progress, showFilename, onOpen, onDetails }: {
   return (
     <View style={{ width }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${book.title}, ${format}`}
-        accessibilityHint={showFilename ? book.filename : undefined} accessibilityValue={{ text: readingPosition(book, progress) }}
+        accessibilityHint={showFilename ? book.filename : undefined}
+        accessibilityValue={showProgress ? { text: readingPosition(book, progress) } : undefined}
         onLongPress={onDetails} onPress={onOpen} style={[styles.book, { height: width * 1.5 }]}>
         <BookCover key={book.cover ? 'cover' : 'placeholder'} cover={book.cover} />
-        <View style={styles.formatBadge}><Text style={styles.formatLabel}>{format}</Text></View>
+        <View style={[styles.formatBadge, width < 78 && styles.stackedBadge]}><Text style={styles.formatLabel}>{format}</Text></View>
         <View style={styles.tileCaption}>
           <Text numberOfLines={2} style={styles.bookTitle}>{book.title}</Text>
-          {progress && <Text numberOfLines={1} style={styles.tileDetail}>{readingPosition(book, progress)}</Text>}
           {showFilename && <Text numberOfLines={1} style={styles.tileDetail}>{book.filename}</Text>}
+          {showProgress && progress && <Text numberOfLines={1} style={styles.tileDetail}>{readingPosition(book, progress)}</Text>}
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Details for ${book.title}, ${format}`}
-        accessibilityHint={showFilename ? book.filename : undefined} onPress={onDetails} style={styles.detailsButton}>
+        onPress={onDetails} style={styles.detailsButton}>
         <View style={styles.tileMenu}><Icon name="more" color={onIndicator} /></View>
       </Pressable>
     </View>
@@ -197,15 +199,17 @@ function readSort(libraryId?: number): Sort {
   return sortOptions.find((option) => option.id === saved)?.id ?? 'recently-added';
 }
 
-export function LibraryScreen({ active, onOpen, onSettings, onBrowse, reduceMotion }: {
-  active: boolean; onOpen: (book: Book) => void; onSettings: () => void; onBrowse: (novel?: Novel) => void; reduceMotion: boolean;
+export function LibraryScreen({ active, onOpen, onBrowse, reduceMotion, preferences, listRef }: {
+  active: boolean; onOpen: (book: Book) => void; onBrowse: (novel: Novel) => void; reduceMotion: boolean;
+  preferences: HomeSettings; listRef: Ref<ComponentRef<typeof ScrollView>>;
 }) {
   const styles = useStyles();
-  const { bottom, left, right } = useSafeAreaInsets();
+  const { left, right } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const colors = usePalette();
   const gridWidth = Math.min(layout.contentWidth, width - left - right) - 2 * layout.gutter;
-  const columns = gridWidth >= 560 ? 4 : gridWidth >= 420 ? 3 : 2;
+  const automaticColumns = gridWidth >= 560 ? 4 : gridWidth >= 420 ? 3 : 2;
+  const columns = preferences.columns === 'auto' ? automaticColumns : Number(preferences.columns);
   const tileWidth = Math.floor((gridWidth - gridGap * (columns - 1)) / columns);
   const [books, setBooks] = useState<Book[]>([]);
   const [metadata, setMetadata] = useState<Record<string, BookMetadata>>({});
@@ -227,7 +231,6 @@ export function LibraryScreen({ active, onOpen, onSettings, onBrowse, reduceMoti
   const [importing, setImporting] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const bookList = useRef<ComponentRef<typeof ScrollView>>(null);
   const tabs = useRef<ComponentRef<typeof ScrollView>>(null);
   const revealNewTab = useRef(false);
   const revealSavedTab = useRef(true);
@@ -451,12 +454,12 @@ export function LibraryScreen({ active, onOpen, onSettings, onBrowse, reduceMoti
           </Pressable>
         </ScrollView>
       </View>
-      <ScrollView ref={bookList} style={styles.bookList} contentContainerStyle={styles.library}
+      <ScrollView ref={listRef} style={styles.bookList} contentContainerStyle={styles.library}
         contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled">
         {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {displayedBooks.length ? <View style={styles.grid}>
           {displayedBooks.map((book) => <BookTile key={book.id} book={book} width={tileWidth}
-            progress={positions[book.id]} showFilename={(editions.get(editionKey(book)) ?? 0) > 1}
+            progress={positions[book.id]} showProgress={preferences.coverProgress} showFilename={(editions.get(editionKey(book)) ?? 0) > 1}
             onOpen={() => openBook(book)} onDetails={() => setDetails(book)} />)}
         </View> : <View style={styles.emptyState}>
           <Icon name="library" color={colors.muted} />
@@ -466,20 +469,6 @@ export function LibraryScreen({ active, onOpen, onSettings, onBrowse, reduceMoti
           </Pressable>}
         </View>}
       </ScrollView>
-      <View style={[styles.navigation, { paddingBottom: Math.max(6, bottom) }]}>
-        <Pressable accessibilityRole="tab" accessibilityState={{ selected: true }} style={styles.destination}
-          onPress={() => bookList.current?.scrollTo({ y: 0, animated: !reduceMotion })}>
-          <View style={[styles.navIcon, styles.navSelected]}><Icon name="library" color={colors.onIndicator} /></View>
-          <Text style={styles.navLabel}>Library</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => onBrowse()} style={styles.destination}>
-          <Text style={styles.navLabel}>Browse</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={onSettings} style={styles.destination}>
-          <View style={styles.navIcon}><Icon name="more" color={colors.muted} /></View>
-          <Text style={styles.navLabel}>Settings</Text>
-        </Pressable>
-      </View>
       {details && <BookDetails book={withMetadata(details)} progress={positions[details.id]} groups={customGroups} memberships={memberships}
         group={group} reduceMotion={reduceMotion} close={() => setDetails(undefined)}
         onChapters={(novel) => { setDetails(undefined); onBrowse(novel); }} toggle={(id, included) => {
@@ -587,6 +576,7 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   tileDetail: { color: '#e1e1ea', fontSize: 12 },
   formatBadge: { position: 'absolute', top: 7, left: 7, paddingHorizontal: 6, paddingVertical: 3,
     borderRadius: 4, backgroundColor: colors.indicator },
+  stackedBadge: { top: 40 },
   formatLabel: { color: colors.onIndicator, fontSize: 11, fontWeight: '700' },
   secondary: { color: colors.muted, fontSize: 14 },
   detailsButton: { ...control, position: 'absolute', right: 0, top: 0 },
@@ -602,12 +592,6 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   detailTitle: { color: colors.ink, fontSize: 26, fontWeight: '600' },
   summary: { color: colors.ink, fontSize: 16, lineHeight: 23, marginVertical: 3 },
   removeBook: { marginTop: 12 },
-  navigation: { flexDirection: 'row', justifyContent: 'center', paddingTop: 8,
-    backgroundColor: colors.surface, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  destination: { flex: 1, maxWidth: 144, alignItems: 'center', minHeight: 54, paddingHorizontal: 8, gap: 3 },
-  navIcon: { width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  navSelected: { backgroundColor: colors.indicator },
-  navLabel: { ...actionText, color: colors.ink, fontSize: 12 },
   menuOverlay: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' },
   menuCard: { width: '100%', maxWidth: 520, maxHeight: '88%', alignSelf: 'center',
     borderTopLeftRadius: layout.sheetRadius, borderTopRightRadius: layout.sheetRadius,

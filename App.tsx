@@ -8,9 +8,11 @@ import { CenteredBar } from './src/CenteredBar';
 import { type Location, epubPage } from './src/epub-page';
 import { maxEpubBytes, openEpub } from './src/epub';
 import { FeedbackPressable as Pressable } from './src/FeedbackPressable';
+import { HomeScreen } from './src/HomeScreen';
+import { type HomeSettings, homeSettings, saveHomeSetting } from './src/home-settings';
 import { Icon } from './src/Icon';
 import { type Book, allBooks, onlineBook } from './src/library';
-import { LibraryScreen, errorMessage as message } from './src/LibraryScreen';
+import { errorMessage as message } from './src/LibraryScreen';
 import { downloadedChapterIds, downloadedChapters, progressFor, recordBookOpened, saveProgress, saveSetting, setting } from './src/reader-state';
 import { type ReadingSettings, readingSettings, readingSettingsFor, saveBookSettings, saveReadingSetting } from './src/reading-settings';
 import { SourcesScreen } from './src/SourcesScreen';
@@ -329,6 +331,7 @@ function Reader({ book, close, settings, onSettings, reduceMotion }: {
 
 function AppContent() {
   const [defaults, setDefaults] = useState(readingSettings);
+  const [preferences, setPreferences] = useState(homeSettings);
   const [session, setSession] = useState<{ book: Book; settings: ReadingSettings } | undefined>(() => {
     const id = setting('last-open-book');
     if (!id) return;
@@ -340,7 +343,7 @@ function AppContent() {
       // The library can still open if the stored file is temporarily unavailable.
     }
   });
-  const [browse, setBrowse] = useState<Novel | 'catalog'>();
+  const [browse, setBrowse] = useState<Novel>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   const readerTransition = useRef(new Animated.Value(session ? 1 : 0)).current;
@@ -375,6 +378,13 @@ function AppContent() {
     setSession({ book: selected, settings: preferences });
   }
 
+  function readChapter(novel: Novel, index: number) {
+    const previous = progressFor(novel.id);
+    if (previous?.position !== index + 1) saveProgress(novel.id, { position: index + 1, total: novel.chapters.length, fraction: 0 });
+    setBrowse(undefined);
+    openBook(onlineBook(novel));
+  }
+
   function closeBook() {
     if (closingReader.current) return;
     saveSetting('last-open-book', '');
@@ -383,6 +393,11 @@ function AppContent() {
       setSession(undefined);
       closingReader.current = false;
     });
+  }
+
+  function changePreference<K extends keyof HomeSettings>(key: K, value: HomeSettings[K]) {
+    saveHomeSetting(key, value);
+    setPreferences((current) => ({ ...current, [key]: value }));
   }
 
   function changeSetting<K extends keyof ReadingSettings>(key: K, value: ReadingSettings[K]) {
@@ -413,8 +428,8 @@ function AppContent() {
       <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen} accessibilityElementsHidden={!!book}
         importantForAccessibility={book ? 'no-hide-descendants' : 'auto'}>
-        <LibraryScreen active={!book && !browse} reduceMotion={reduceMotion} onOpen={openBook}
-          onBrowse={(novel) => setBrowse(novel ?? 'catalog')} onSettings={() => setSettingsOpen(true)} />
+        <HomeScreen active={!book && !browse && !settingsOpen} reduceMotion={reduceMotion} onOpen={openBook}
+          preferences={preferences} onSettings={() => setSettingsOpen(true)} onChapters={setBrowse} onRead={readChapter} />
       </SafeAreaView>
       {book && <Animated.View style={[StyleSheet.absoluteFill, { opacity: readerTransition,
         transform: [{ translateX: readerTransition.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }]}>
@@ -423,14 +438,10 @@ function AppContent() {
             reduceMotion={reduceMotion} onSettings={() => setSettingsOpen(true)} />
         </View>
       </Animated.View>}
-      {browse && <SourcesScreen initialNovel={browse === 'catalog' ? undefined : browse}
-        close={() => setBrowse(undefined)} reduceMotion={reduceMotion} onRead={(novel, index) => {
-          const previous = progressFor(novel.id);
-          if (previous?.position !== index + 1) saveProgress(novel.id, { position: index + 1, total: novel.chapters.length, fraction: 0 });
-          setBrowse(undefined);
-          openBook(onlineBook(novel));
-        }} />}
+      {browse && <SourcesScreen initialNovel={browse}
+        close={() => setBrowse(undefined)} reduceMotion={reduceMotion} onRead={readChapter} />}
       <SettingsScreen visible={settingsOpen} reduceMotion={reduceMotion} format={book?.format} settings={settings} change={changeSetting}
+        preferences={preferences} changePreference={changePreference}
         reset={session ? () => {
           saveBookSettings(session.book.id, defaults);
           setSession({ book: session.book, settings: defaults });

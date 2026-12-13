@@ -1,8 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 
-type Name = 'search' | 'sort' | 'add' | 'more' | 'library' | 'back';
+export type IconName = 'search' | 'sort' | 'add' | 'more' | 'library' | 'back' | 'updates' | 'history' | 'browse';
 
-export function Icon({ name, color }: { name: Name; color: string }) {
+export function Icon({ name, color }: { name: IconName; color: string }) {
   const fill = { backgroundColor: color };
   const stroke = { borderColor: color };
   return (
@@ -26,6 +26,18 @@ export function Icon({ name, color }: { name: Name; color: string }) {
         <View style={[styles.book, stroke, fill]} />
         <View style={styles.bookmark} />
       </>}
+      {name === 'updates' && <View style={[styles.ring, stroke]}>
+        <View style={[styles.line, styles.notificationMark, fill]} />
+        <View style={[styles.dot, styles.notificationDot, fill]} />
+      </View>}
+      {name === 'history' && <>
+        <View style={[styles.ring, stroke, styles.historyRing]} />
+        <View style={[styles.historyArrow, stroke]} />
+        <View style={[styles.clockHands, stroke]} />
+      </>}
+      {name === 'browse' && <View style={[styles.ring, stroke]}>
+        <View style={[styles.needle, fill]} />
+      </View>}
       {name === 'back' && <>
         <View style={[styles.line, styles.back, fill]} />
         <View style={[styles.arrow, stroke]} />
@@ -48,6 +60,13 @@ const styles = StyleSheet.create({
     borderRadius: 2, left: 4, top: 5 },
   book: { position: 'absolute', width: 12, height: 17, borderRadius: 2, left: 8, top: 2 },
   bookmark: { position: 'absolute', width: 3, height: 8, borderRadius: 1, left: 14, top: 2, backgroundColor: '#7d89aa' },
+  ring: { width: 19, height: 19, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  notificationMark: { width: 2, height: 6, marginBottom: 2 },
+  notificationDot: { width: 2, height: 2 },
+  historyRing: { borderLeftColor: 'transparent' },
+  historyArrow: { position: 'absolute', top: 5, left: 2, width: 6, height: 6, borderLeftWidth: 2, borderBottomWidth: 2 },
+  clockHands: { position: 'absolute', top: 7, left: 11, width: 5, height: 6, borderLeftWidth: 2, borderBottomWidth: 2 },
+  needle: { width: 4, height: 10, borderTopLeftRadius: 4, borderBottomRightRadius: 4, transform: [{ rotate: '42deg' }] },
   back: { position: 'absolute', width: 17, left: 4 },
   arrow: { position: 'absolute', width: 10, height: 10, left: 4, borderLeftWidth: 2, borderBottomWidth: 2,
     transform: [{ rotate: '45deg' }] },
