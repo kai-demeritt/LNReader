@@ -8,7 +8,7 @@ import { CenteredBar } from './src/CenteredBar';
 import { type Location, epubPage } from './src/epub-page';
 import { maxEpubBytes, openEpub } from './src/epub';
 import { FeedbackPressable as Pressable } from './src/FeedbackPressable';
-import { type Book, localBooks, samples } from './src/library';
+import { type Book, allBooks } from './src/library';
 import { LibraryScreen, errorMessage as message } from './src/LibraryScreen';
 import { progressFor, recordBookOpened, saveProgress, saveSetting, setting } from './src/reader-state';
 import { type ReadingSettings, readingSettings, readingSettingsFor, saveBookSettings, saveReadingSetting } from './src/reading-settings';
@@ -338,7 +338,7 @@ function AppContent() {
     const id = setting('last-open-book');
     if (!id) return;
     try {
-      const book = samples.find((sample) => sample.id === id) ?? localBooks().find((entry) => entry.id === id);
+      const book = allBooks().find((entry) => entry.id === id);
       if (book) return { book, settings: readingSettingsFor(id, defaults) };
       saveSetting('last-open-book', '');
     } catch {

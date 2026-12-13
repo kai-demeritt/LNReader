@@ -1,7 +1,8 @@
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CenteredBar } from './CenteredBar';
+import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { type Format } from './library';
 import { day, night, usePalette } from './palette';
@@ -89,8 +90,7 @@ export function SettingsScreen({ settings, change, close, format, reset, visible
   const title = sheet ? 'Book settings' : 'Reading defaults';
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} onRequestClose={close} animationType={reduceMotion ? 'none' : 'slide'} transparent={sheet}
-      statusBarTranslucent navigationBarTranslucent>
+    <EdgeModal visible={visible} onRequestClose={close} animationType={reduceMotion ? 'none' : 'slide'} transparent={sheet}>
       <View style={sheet ? styles.overlay : styles.screen}>
         {sheet && <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />}
         <View
@@ -104,8 +104,7 @@ export function SettingsScreen({ settings, change, close, format, reset, visible
           }>
             <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
           </CenteredBar>
-          <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false}
-            contentContainerStyle={[styles.content, { paddingBottom: 18 + insets.bottom }]}>
+          <ModalScrollView contentContainerStyle={styles.content}>
             <Text style={styles.scope}>{sheet ? 'Applies to this book' : 'Applies to books you open for the first time'}</Text>
             {format !== 'pdf' && <Typography settings={settings} change={change} />}
             <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
@@ -120,10 +119,10 @@ export function SettingsScreen({ settings, change, close, format, reset, visible
             {reset && <Pressable accessibilityRole="button" onPress={reset} style={styles.reset}>
               <Text style={styles.choiceLabel}>Reset to reading defaults</Text>
             </Pressable>}
-          </ScrollView>
+          </ModalScrollView>
         </View>
       </View>
-    </Modal>
+    </EdgeModal>
   );
 }
 

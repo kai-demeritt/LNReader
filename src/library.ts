@@ -5,7 +5,7 @@ import { fromByteArray } from 'base64-js';
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 
 import { maxEpubBytes, openEpub } from './epub';
-import { type BookMetadata, metadataFor, saveMetadata } from './reader-state';
+import { type BookMetadata, hiddenSampleIds, metadataFor, removeBookData, saveMetadata } from './reader-state';
 
 export type Format = 'epub' | 'pdf';
 
@@ -14,6 +14,7 @@ export type Book = {
   title: string;
   author?: string;
   cover?: string;
+  summary?: string;
   filename: string;
   format: Format;
   imported?: boolean;
@@ -38,7 +39,7 @@ function sample(format: Format, filename: string, module: number): Book {
   };
 }
 
-export const samples = [
+const samples = [
   sample('epub', 'alice-text.epub', require('../assets/samples/alice-text.epub')),
   sample('pdf', 'alice-pages.pdf', require('../assets/samples/alice-pages.pdf')),
 ];
@@ -48,7 +49,7 @@ function formatOf(name: string): Format | undefined {
   if (extension === 'epub' || extension === 'pdf') return extension;
 }
 
-export function localBooks(): Book[] {
+function localBooks(): Book[] {
   if (!shelf.exists) return [];
 
   return shelf.list().flatMap((entry) => {
@@ -67,20 +68,31 @@ export function localBooks(): Book[] {
   }).sort((left, right) => left.title.localeCompare(right.title));
 }
 
+export function allBooks() {
+  const hiddenSamples = hiddenSampleIds();
+  return [...localBooks(), ...samples.filter(({ id }) => !hiddenSamples.has(id))];
+}
+
+export async function removeBook(book: Book) {
+  const file = book.imported ? await book.file() : undefined;
+  removeBookData(book.id, file ? () => { if (file.exists) file.delete(); } : undefined);
+}
+
 export async function readMetadata(book: Book): Promise<BookMetadata> {
   const file = await book.file();
   const size = file.size ?? 0;
   const modified = file.modificationTime ?? 0;
   const cached = metadataFor(book.id, size, modified);
-  if (cached) return { title: cached.title ?? undefined, author: cached.author ?? undefined, cover: cached.cover ?? undefined };
+  if (cached) return { title: cached.title ?? undefined, author: cached.author ?? undefined,
+    cover: cached.cover ?? undefined, summary: cached.summary ?? undefined };
 
   let metadata: BookMetadata = {};
   if (size <= maxEpubBytes) {
     try {
       const bytes = await file.bytes();
       if (book.format === 'epub') {
-        const { title, author, cover } = openEpub(bytes);
-        metadata = { title, author, cover };
+        const { title, author, cover, summary } = openEpub(bytes);
+        metadata = { title, author, cover, summary };
       } else {
         const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
         const thumbnail = pdf.getPages()[0]?.node.lookup(PDFName.of('Thumb'));
@@ -89,6 +101,7 @@ export async function readMetadata(book: Book): Promise<BookMetadata> {
           thumbnail.getContentsSize() <= 2 * 1024 * 1024;
         metadata = {
           title: pdf.getTitle()?.trim(), author: pdf.getAuthor()?.trim(),
+          summary: pdf.getSubject()?.trim() || undefined,
           cover: jpeg ? `data:image/jpeg;base64,${fromByteArray(thumbnail.getContents())}` : undefined,
         };
       }

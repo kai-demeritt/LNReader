@@ -1,8 +1,9 @@
 import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 
-export type BookMetadata = { title?: string; author?: string; cover?: string };
+export type BookMetadata = { title?: string; author?: string; cover?: string; summary?: string };
 export type Progress = { position: number; total: number; fraction: number };
 export type LibraryGroup = { id: number; name: string };
+export const allBooksLibraryId = 0;
 
 let database: SQLiteDatabase | undefined;
 
@@ -30,6 +31,7 @@ function db() {
       FOREIGN KEY (library_id) REFERENCES libraries(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS book_activity (id TEXT PRIMARY KEY, opened_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS hidden_samples (id TEXT PRIMARY KEY);
   `);
   const version = connection.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
   if (version < 1) {
@@ -50,23 +52,33 @@ function db() {
       COMMIT;
     `);
   }
+  if (version < 3) {
+    connection.execSync(`
+      BEGIN;
+      ALTER TABLE metadata ADD COLUMN summary TEXT;
+      DELETE FROM metadata;
+      INSERT INTO libraries (id, name, sort_position) VALUES (0, '', 0);
+      PRAGMA user_version = 3;
+      COMMIT;
+    `);
+  }
   database = connection;
   return connection;
 }
 
 export function metadataFor(id: string, size: number, modified: number) {
-  return db().getFirstSync<{ title: string | null; author: string | null; cover: string | null }>(
-    'SELECT title, author, cover FROM metadata WHERE id = ? AND size = ? AND modified = ?',
+  return db().getFirstSync<{ title: string | null; author: string | null; cover: string | null; summary: string | null }>(
+    'SELECT title, author, cover, summary FROM metadata WHERE id = ? AND size = ? AND modified = ?',
     id, size, modified,
   );
 }
 
 export function saveMetadata(id: string, size: number, modified: number, metadata: BookMetadata) {
   db().runSync(
-    `INSERT INTO metadata (id, size, modified, title, author, cover) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO metadata (id, size, modified, title, author, cover, summary) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET size = excluded.size, modified = excluded.modified,
-       title = excluded.title, author = excluded.author, cover = excluded.cover`,
-    id, size, modified, metadata.title ?? null, metadata.author ?? null, metadata.cover ?? null,
+       title = excluded.title, author = excluded.author, cover = excluded.cover, summary = excluded.summary`,
+    id, size, modified, metadata.title ?? null, metadata.author ?? null, metadata.cover ?? null, metadata.summary ?? null,
   );
 }
 
@@ -95,7 +107,9 @@ export function saveSetting(key: string, value: string) {
 }
 
 export function libraryGroups() {
-  return db().getAllSync<LibraryGroup>('SELECT id, name FROM libraries ORDER BY sort_position, id');
+  return db().getAllSync<LibraryGroup>(
+    "SELECT id, CASE WHEN id = 0 THEN 'All books' ELSE name END AS name FROM libraries ORDER BY sort_position, id",
+  );
 }
 
 export function librarySortKey(id?: number) {
@@ -114,6 +128,7 @@ export function createLibrary(name: string) {
 }
 
 export function renameLibrary(id: number, name: string) {
+  if (id === allBooksLibraryId) return;
   const trimmed = name.trim();
   if (!trimmed) throw new Error('Enter a library name.');
   const result = db().runSync('UPDATE OR IGNORE libraries SET name = ? WHERE id = ?', trimmed, id);
@@ -136,6 +151,7 @@ export function moveLibrary(id: number, direction: -1 | 1) {
 }
 
 export function deleteLibrary(id: number) {
+  if (id === allBooksLibraryId) return;
   const connection = db();
   connection.withTransactionSync(() => {
     connection.runSync('DELETE FROM libraries WHERE id = ?', id);
@@ -151,11 +167,30 @@ export function libraryMemberships() {
 }
 
 export function setBookLibrary(id: string, libraryId: number, included: boolean) {
+  if (libraryId === allBooksLibraryId) return;
   if (included) {
     db().runSync('INSERT INTO library_books (library_id, book_id) VALUES (?, ?) ON CONFLICT DO NOTHING', libraryId, id);
   } else {
     db().runSync('DELETE FROM library_books WHERE library_id = ? AND book_id = ?', libraryId, id);
   }
+}
+
+export function hiddenSampleIds() {
+  return new Set(db().getAllSync<{ id: string }>('SELECT id FROM hidden_samples').map(({ id }) => id));
+}
+
+export function removeBookData(id: string, deleteFile?: () => void) {
+  const connection = db();
+  connection.withTransactionSync(() => {
+    if (!deleteFile) connection.runSync('INSERT OR IGNORE INTO hidden_samples (id) VALUES (?)', id);
+    connection.runSync('DELETE FROM library_books WHERE book_id = ?', id);
+    connection.runSync('DELETE FROM metadata WHERE id = ?', id);
+    connection.runSync('DELETE FROM progress WHERE id = ?', id);
+    connection.runSync('DELETE FROM book_activity WHERE id = ?', id);
+    connection.runSync("DELETE FROM settings WHERE key = ? OR (key = 'last-open-book' AND value = ?)",
+      `book-settings:${id}`, id);
+    deleteFile?.();
+  });
 }
 
 export function recordBookOpened(id: string) {

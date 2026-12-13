@@ -78,6 +78,8 @@ export function openEpub(bytes: Uint8Array) {
   const title = metadata?.getElementsByTagNameNS(dc, 'title').item(0)?.textContent?.trim();
   const author = Array.from(metadata?.getElementsByTagNameNS(dc, 'creator') ?? [])
     .map((creator) => creator.textContent?.trim()).filter(Boolean).join(', ') || undefined;
+  const summary = metadata?.getElementsByTagNameNS(dc, 'description').item(0)?.textContent
+    ?.replace(/<\/?[a-z][^>]*>/gi, ' ').replace(/\s+/g, ' ').trim() || undefined;
   const spine = publication.getElementsByTagNameNS('*', 'spine').item(0);
   const items = Array.from(publication.getElementsByTagNameNS('*', 'item'));
   const manifest = new Map(items.map((item) => [
@@ -97,6 +99,7 @@ export function openEpub(bytes: Uint8Array) {
   return {
     title,
     author,
+    summary,
     cover: coverPath ? imageUri(files, coverPath, 2 * 1024 * 1024) : undefined,
     count: chapters.length,
     chapterBody(index: number) {
