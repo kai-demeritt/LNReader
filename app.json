@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "LNReader",
+    "slug": "lnreader",
+    "version": "0.1.0",
+    "platforms": ["ios", "android"],
+    "ios": {
+      "bundleIdentifier": "com.kaidemeritt.lnreader",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.kaidemeritt.lnreader"
+    }
+  }
+}
