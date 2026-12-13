@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import Pdf from 'react-native-pdf';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -187,6 +187,7 @@ export default function App() {
   }, [book]);
   return (
     <SafeAreaProvider>
+      <StatusBar barStyle="dark-content" />
       <SafeAreaView style={styles.screen}>
         {book ? <Reader key={book.id} book={book} close={() => setBook(undefined)} /> : <Library onOpen={setBook} />}
       </SafeAreaView>
