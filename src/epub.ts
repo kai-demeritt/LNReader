@@ -12,6 +12,13 @@ const imageTypes: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
 };
 
+function imageUri(files: Record<string, Uint8Array>, path: string, limit = Infinity) {
+  const extension = path.split('.').pop()?.toLowerCase() ?? '';
+  const type = Object.hasOwn(imageTypes, extension) ? imageTypes[extension] : undefined;
+  const bytes = Object.hasOwn(files, path) ? files[path] : undefined;
+  if (type && bytes && bytes.length <= limit) return `data:${type};base64,${fromByteArray(bytes)}`;
+}
+
 function escape(text: string) {
   return text.replace(/[&<>"']/g, (character) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -72,9 +79,15 @@ export function openEpub(bytes: Uint8Array) {
   const author = Array.from(metadata?.getElementsByTagNameNS(dc, 'creator') ?? [])
     .map((creator) => creator.textContent?.trim()).filter(Boolean).join(', ') || undefined;
   const spine = publication.getElementsByTagNameNS('*', 'spine').item(0);
-  const manifest = new Map(Array.from(publication.getElementsByTagNameNS('*', 'item'), (item) => [
+  const items = Array.from(publication.getElementsByTagNameNS('*', 'item'));
+  const manifest = new Map(items.map((item) => [
     item.getAttribute('id'), resolvePath(packagePath, item.getAttribute('href') ?? ''),
   ]));
+  const legacyCover = Array.from(metadata?.getElementsByTagNameNS('*', 'meta') ?? [])
+    .find((meta) => meta.getAttribute('name')?.toLowerCase() === 'cover')?.getAttribute('content');
+  const coverId = items.find((item) => item.getAttribute('properties')?.split(/\s+/).includes('cover-image'))
+    ?.getAttribute('id') || legacyCover;
+  const coverPath = coverId ? manifest.get(coverId) : undefined;
   const chapters = Array.from(spine?.getElementsByTagNameNS('*', 'itemref') ?? [])
     .filter((item) => item.getAttribute('linear') !== 'no')
     .map((item) => manifest.get(item.getAttribute('idref')))
@@ -84,6 +97,7 @@ export function openEpub(bytes: Uint8Array) {
   return {
     title,
     author,
+    cover: coverPath ? imageUri(files, coverPath, 2 * 1024 * 1024) : undefined,
     count: chapters.length,
     chapterBody(index: number) {
       const path = chapters[index];
@@ -92,12 +106,9 @@ export function openEpub(bytes: Uint8Array) {
       if (!body) throw new Error('This section has no reader content.');
 
       function renderImage(reference: string, description: string) {
-        const image = resolvePath(path, reference);
-        const extension = image.split('.').pop()?.toLowerCase() ?? '';
-        const type = Object.hasOwn(imageTypes, extension) ? imageTypes[extension] : undefined;
-        const data = Object.hasOwn(files, image) ? files[image] : undefined;
+        const image = imageUri(files, resolvePath(path, reference));
         const alt = escape(description);
-        return type && data ? `<img alt="${alt}" src="data:${type};base64,${fromByteArray(data)}">` : alt;
+        return image ? `<img alt="${alt}" src="${image}">` : alt;
       }
 
       function render(node: XmlNode): string {

@@ -1,7 +1,8 @@
 import { Asset } from 'expo-asset';
 import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
-import { PDFDocument } from 'pdf-lib';
+import { fromByteArray } from 'base64-js';
+import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 
 import { maxEpubBytes, openEpub } from './epub';
 import { type BookMetadata, metadataFor, saveMetadata } from './reader-state';
@@ -12,8 +13,10 @@ export type Book = {
   id: string;
   title: string;
   author?: string;
+  cover?: string;
   filename: string;
   format: Format;
+  imported?: boolean;
   file: () => Promise<File>;
 };
 
@@ -56,34 +59,43 @@ export function localBooks(): Book[] {
       title: entry.name.slice(0, -format.length - 1),
       filename: entry.name,
       format,
+      imported: true,
       file: async () => entry,
     }];
   }).sort((left, right) => left.title.localeCompare(right.title));
 }
 
 export async function readMetadata(book: Book): Promise<BookMetadata> {
-  if (book.author) return { title: book.title, author: book.author };
   const file = await book.file();
   const size = file.size ?? 0;
   const modified = file.modificationTime ?? 0;
   const cached = metadataFor(book.id, size, modified);
-  if (cached) return { title: cached.title ?? undefined, author: cached.author ?? undefined };
+  if (cached) return { title: cached.title ?? undefined, author: cached.author ?? undefined, cover: cached.cover ?? undefined };
 
   let metadata: BookMetadata = {};
   if (size <= maxEpubBytes) {
     try {
       const bytes = await file.bytes();
       if (book.format === 'epub') {
-        const { title, author } = openEpub(bytes);
-        metadata = { title, author };
+        const { title, author, cover } = openEpub(bytes);
+        metadata = { title, author, cover };
       } else {
         const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
-        metadata = { title: pdf.getTitle()?.trim(), author: pdf.getAuthor()?.trim() };
+        const thumbnail = pdf.getPages()[0]?.node.lookup(PDFName.of('Thumb'));
+        const jpeg = thumbnail instanceof PDFRawStream &&
+          thumbnail.dict.lookup(PDFName.of('Filter')) === PDFName.of('DCTDecode') &&
+          thumbnail.getContentsSize() <= 2 * 1024 * 1024;
+        metadata = {
+          title: pdf.getTitle()?.trim(), author: pdf.getAuthor()?.trim(),
+          cover: jpeg ? `data:image/jpeg;base64,${fromByteArray(thumbnail.getContents())}` : undefined,
+        };
       }
     } catch {
       // Some readable files have missing, encrypted or malformed metadata.
     }
   }
+  // Bundled examples have curated credits. Imported editions use the file's metadata.
+  if (!book.imported) metadata = { ...metadata, title: book.title, author: book.author };
   saveMetadata(book.id, size, modified, metadata);
   return metadata;
 }

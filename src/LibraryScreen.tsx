@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { type Book, importBooks, localBooks, readMetadata, samples } from './library';
@@ -34,12 +34,12 @@ function BookRow({ book, progress, showFilename, onOpen, onDetails }: {
         onPress={onOpen}
         style={styles.bookMain}
       >
-        <View style={styles.bookFormat}><Text style={styles.format}>{book.format.toUpperCase()}</Text></View>
+        <BookCover key={book.cover ? 'cover' : 'placeholder'} cover={book.cover} />
         <View style={styles.bookText}>
           <Text style={styles.bookTitle}>{book.title}</Text>
           {book.author && <Text style={styles.secondary}>{book.author}</Text>}
           {showFilename && <Text numberOfLines={1} style={styles.secondary}>{book.filename}</Text>}
-          <Text style={styles.secondary}>{readingPosition(book, progress)}</Text>
+          <Text style={styles.secondary}>{book.format.toUpperCase()} · {readingPosition(book, progress)}</Text>
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Details for ${book.title}, ${book.format.toUpperCase()}`}
@@ -50,18 +50,22 @@ function BookRow({ book, progress, showFilename, onOpen, onDetails }: {
   );
 }
 
+const placeholder = require('../assets/placeholder-cover.png');
+
+function BookCover({ cover }: { cover?: string }) {
+  const [failed, setFailed] = useState(false);
+  return <Image
+    accessible={false}
+    source={cover && !failed ? { uri: cover } : placeholder}
+    onError={() => setFailed(true)}
+    resizeMode="cover"
+    style={styles.cover}
+  />;
+}
+
 function BookDetails({ book, progress, close }: {
   book: Book; progress?: Progress; close: () => void;
 }) {
-  const [uri, setUri] = useState('Locating file…');
-  useEffect(() => {
-    let current = true;
-    void book.file().then(
-      (file) => { if (current) setUri(file.uri); },
-      () => { if (current) setUri('File unavailable'); },
-    );
-    return () => { current = false; };
-  }, [book]);
   return (
     <Modal onRequestClose={close} animationType="slide">
       <SafeAreaView style={styles.screen}>
@@ -74,7 +78,7 @@ function BookDetails({ book, progress, close }: {
             ['Author', book.author || 'Unknown'],
             ['Format', book.format.toUpperCase()],
             ['File name', book.filename],
-            ['Local path', uri],
+            ['Storage', book.imported ? 'In this app' : 'Included with LNReader'],
             ['Reading progress', readingPosition(book, progress)],
           ]).map(([label, value]) => (
             <View key={label} style={styles.detail}>
@@ -115,7 +119,7 @@ export function LibraryScreen({ onOpen, onSettings }: {
   useEffect(() => {
     let current = true;
     async function enrich() {
-      for (const book of books) {
+      for (const book of [...books, ...samples]) {
         if (!current) return;
         try {
           const result = await readMetadata(book);
@@ -159,7 +163,7 @@ export function LibraryScreen({ onOpen, onSettings }: {
     editions.set(key, (editions.get(key) ?? 0) + 1);
   }
   const row = (book: Book, showFilename = false) => (
-    <BookRow key={book.id} book={book} progress={positions[book.id]} showFilename={showFilename}
+    <BookRow key={book.id} book={{ ...book, cover: metadata[book.id]?.cover }} progress={positions[book.id]} showFilename={showFilename}
       onOpen={() => onOpen(book)} onDetails={() => setDetails(book)} />
   );
 
@@ -201,8 +205,7 @@ const styles = StyleSheet.create({
   error: { color: '#922f22', marginTop: 12 },
   book: { flexDirection: 'row', alignItems: 'center', minHeight: 74, borderTopWidth: 1, borderColor: colors.border },
   bookMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
-  bookFormat: { width: 49, borderRadius: 7, paddingVertical: 7, backgroundColor: '#e8ecdf', alignItems: 'center' },
-  format: { color: colors.green, fontSize: 12, fontWeight: '700' },
+  cover: { width: 51, height: 71, borderRadius: 5, backgroundColor: '#dce4d3' },
   bookText: { flex: 1, gap: 3 },
   bookTitle: { color: colors.ink, fontSize: 16, fontWeight: '600' },
   secondary: { color: colors.muted, fontSize: 13 },

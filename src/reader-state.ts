@@ -1,6 +1,6 @@
 import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 
-export type BookMetadata = { title?: string; author?: string };
+export type BookMetadata = { title?: string; author?: string; cover?: string };
 export type Progress = { position: number; total: number; fraction: number };
 
 let database: SQLiteDatabase | undefined;
@@ -20,23 +20,32 @@ function db() {
     );
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `);
+  if ((connection.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0) < 1) {
+    connection.execSync(`
+      BEGIN;
+      ALTER TABLE metadata ADD COLUMN cover TEXT;
+      DELETE FROM metadata;
+      PRAGMA user_version = 1;
+      COMMIT;
+    `);
+  }
   database = connection;
   return connection;
 }
 
 export function metadataFor(id: string, size: number, modified: number) {
-  return db().getFirstSync<{ title: string | null; author: string | null }>(
-    'SELECT title, author FROM metadata WHERE id = ? AND size = ? AND modified = ?',
+  return db().getFirstSync<{ title: string | null; author: string | null; cover: string | null }>(
+    'SELECT title, author, cover FROM metadata WHERE id = ? AND size = ? AND modified = ?',
     id, size, modified,
   );
 }
 
 export function saveMetadata(id: string, size: number, modified: number, metadata: BookMetadata) {
   db().runSync(
-    `INSERT INTO metadata (id, size, modified, title, author) VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO metadata (id, size, modified, title, author, cover) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET size = excluded.size, modified = excluded.modified,
-       title = excluded.title, author = excluded.author`,
-    id, size, modified, metadata.title ?? null, metadata.author ?? null,
+       title = excluded.title, author = excluded.author, cover = excluded.cover`,
+    id, size, modified, metadata.title ?? null, metadata.author ?? null, metadata.cover ?? null,
   );
 }
 
