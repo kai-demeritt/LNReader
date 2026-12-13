@@ -286,7 +286,8 @@ export function LibraryScreen({ active, onOpen, onSettings, reduceMotion }: {
           setMemberships(libraryMemberships());
         }} />}
       <Modal visible={menu !== undefined} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setMenu(undefined)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.menuOverlay}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={[styles.menuOverlay, menu === 'create' && Platform.OS === 'android' && styles.centerMenu]}>
           <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setMenu(undefined)} />
           <SafeAreaView edges={['bottom']} style={styles.menuCard} accessibilityViewIsModal>
             <View style={styles.menuHeader}>
@@ -353,6 +354,7 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   selectedTabText: { color: colors.selectedText },
   addTab: { color: colors.green, fontSize: 23, lineHeight: 26 },
   menuOverlay: { flex: 1, backgroundColor: '#0007', justifyContent: 'flex-end' },
+  centerMenu: { justifyContent: 'center', paddingHorizontal: 16 },
   menuCard: { width: '100%', maxWidth: 520, alignSelf: 'center', borderTopLeftRadius: 24, borderTopRightRadius: 24,
     backgroundColor: colors.paper, padding: 22, gap: 10 },
   menuHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },

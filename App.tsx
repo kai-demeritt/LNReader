@@ -17,11 +17,11 @@ import { day, night, PaletteContext, usePalette } from './src/palette';
 type Epub = ReturnType<typeof openEpub>;
 type Publication = { format: 'epub'; epub: Epub } | { format: 'pdf'; uri: string };
 
-function ReaderProgress({ label, previous, next, horizontal, first, last }: {
+function ReaderProgress({ label, previous, next, pages, first, last }: {
   label?: string;
   previous?: () => void;
   next?: () => void;
-  horizontal?: boolean;
+  pages?: boolean;
   first?: boolean;
   last?: boolean;
 }) {
@@ -30,14 +30,14 @@ function ReaderProgress({ label, previous, next, horizontal, first, last }: {
     <CenteredBar
       style={styles.controls}
       leading={previous && (
-        <Pressable accessibilityRole="button" accessibilityLabel={horizontal ? 'Previous page' : 'Previous section'}
+        <Pressable accessibilityRole="button" accessibilityLabel={pages ? 'Previous page' : 'Previous section'}
           accessibilityState={{ disabled: first }}
           disabled={first} onPress={previous} style={styles.control}>
           <View style={[styles.chevron, styles.previousChevron, first && styles.disabled]} />
         </Pressable>
       )}
       trailing={next && (
-        <Pressable accessibilityRole="button" accessibilityLabel={horizontal ? 'Next page' : 'Next section'}
+        <Pressable accessibilityRole="button" accessibilityLabel={pages ? 'Next page' : 'Next section'}
           accessibilityState={{ disabled: last }}
           disabled={last} onPress={next} style={styles.control}>
           <View style={[styles.chevron, styles.nextChevron, last && styles.disabled]} />
@@ -164,7 +164,7 @@ function EpubReader({ epub, id, settings, controlsVisible, toggleControls }: {
         />
       ) : <Text accessibilityRole="alert" style={styles.readerError}>{contents.error}</Text>}
       {controlsVisible && <ReaderProgress label={`${index + 1} of ${epub.count}`} previous={() => move(-1)} next={() => move(1)}
-        horizontal={horizontal} first={!horizontal && index === 0} last={!horizontal && index + 1 === epub.count} />}
+        pages={horizontal} first={!horizontal && index === 0} last={!horizontal && index + 1 === epub.count} />}
     </>
   );
 }
@@ -218,14 +218,14 @@ function PdfReader({ uri, id, settings, controlsVisible, toggleControls, reduceM
             const edge = fraction < 0.28 ? 'left' : fraction > 0.72 ? 'right' : null;
             if (!edge) toggleControls();
             else if (!horizontal) move(1);
-            else if (settings.tap !== 'off') move(edge === settings.tap ? 1 : -1);
+            else move(edge === settings.tap ? 1 : -1);
           }}
           style={styles.pdf}
         />
       </Animated.View>
       {controlsVisible && <ReaderProgress label={position ? `Page ${position.page} of ${position.total}` : undefined}
         previous={position ? () => move(-1) : undefined} next={position ? () => move(1) : undefined}
-        horizontal={horizontal} first={position?.page === 1} last={position?.page === position?.total} />}
+        pages first={position?.page === 1} last={position?.page === position?.total} />}
     </View>
   );
 }

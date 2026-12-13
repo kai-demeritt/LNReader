@@ -43,7 +43,7 @@ const swipeOptions = [
   { value: 'left', label: 'Swipe left' }, { value: 'right', label: 'Swipe right' }, { value: 'off', label: 'Swipe off' },
 ] as const;
 const tapOptions = [
-  { value: 'left', label: 'Left edge' }, { value: 'right', label: 'Right edge' }, { value: 'off', label: 'Tap off' },
+  { value: 'left', label: 'Left edge' }, { value: 'right', label: 'Right edge' },
 ] as const;
 const fonts = [{ value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans serif' }] as const;
 const spacing = [

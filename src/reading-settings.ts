@@ -9,7 +9,7 @@ export const textSize = { default: 19, min: 13, max: 33, step: 2 };
 export type ReadingSettings = {
   appearance: Appearance;
   swipe: Direction;
-  tap: Direction;
+  tap: Exclude<Direction, 'off'>;
   layout: Layout;
   fontSize: number;
   fontFamily: keyof typeof fontFamilies;
@@ -27,7 +27,7 @@ function readSettings(read: (key: keyof ReadingSettings) => string | undefined):
   return {
     appearance: appearance === 'on' || appearance === 'off' ? appearance : 'system',
     swipe: direction(read('swipe'), 'left'),
-    tap: direction(read('tap'), 'right'),
+    tap: read('tap') === 'left' ? 'left' : 'right',
     layout: read('layout') === 'horizontal' ? 'horizontal' : 'continuous',
     fontSize: Number.isInteger(fontSize) && fontSize >= textSize.min && fontSize <= textSize.max ? fontSize : textSize.default,
     fontFamily: read('fontFamily') === 'sans' ? 'sans' : 'serif',

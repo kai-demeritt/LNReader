@@ -127,7 +127,7 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
       const edge = touch.clientX < innerWidth * 0.28 ? 'left' : touch.clientX > innerWidth * 0.72 ? 'right' : null;
       if (!edge) send({ type: 'toggle-chrome' });
       else if (!horizontal) window.lnTurn(1);
-      else if (prefs.tap !== 'off') window.lnTurn(edge === prefs.tap ? 1 : -1);
+      else window.lnTurn(edge === prefs.tap ? 1 : -1);
     }
   }, { passive: true });
 </script></body></html>`;
