@@ -31,14 +31,16 @@ function ReaderProgress({ label, previous, next, horizontal, first, last }: {
       style={styles.controls}
       leading={previous && (
         <Pressable accessibilityRole="button" accessibilityLabel={horizontal ? 'Previous page' : 'Previous section'}
+          accessibilityState={{ disabled: first }}
           disabled={first} onPress={previous} style={styles.control}>
-          <Text style={[styles.action, first && styles.disabled]}>Previous</Text>
+          <View style={[styles.chevron, styles.previousChevron, first && styles.disabled]} />
         </Pressable>
       )}
       trailing={next && (
         <Pressable accessibilityRole="button" accessibilityLabel={horizontal ? 'Next page' : 'Next section'}
+          accessibilityState={{ disabled: last }}
           disabled={last} onPress={next} style={styles.control}>
-          <Text style={[styles.action, last && styles.disabled]}>Next</Text>
+          <View style={[styles.chevron, styles.nextChevron, last && styles.disabled]} />
         </Pressable>
       )}
     >
@@ -287,14 +289,14 @@ export default function App() {
   );
 }
 
-const makeStyles = ({ paper, ink, green, border, muted, error, readerFooter, pdfBackground }: typeof day) => StyleSheet.create({
+const makeStyles = ({ paper, ink, green, border, error, readerFooter, pdfBackground }: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: paper },
   toolbar: { minHeight: 60, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border, paddingHorizontal: 14 },
   settings: { justifyContent: 'center', alignItems: 'center', minWidth: 46, minHeight: 44, paddingHorizontal: 10, borderRadius: 14, backgroundColor: pdfBackground },
   settingsLabel: { color: ink, fontSize: 16, fontWeight: '700' },
   back: { justifyContent: 'center', minHeight: 48 },
   action: { color: green, fontSize: 15, fontWeight: '700' },
-  disabled: { color: muted, opacity: 0.6 },
+  disabled: { opacity: 0.4 },
   readerTitle: { width: '100%', textAlign: 'center', fontSize: 16, color: ink, fontWeight: '600' },
   web: { flex: 1, backgroundColor: paper },
   pdf: { flex: 1, width: '100%', backgroundColor: pdfBackground },
@@ -302,7 +304,11 @@ const makeStyles = ({ paper, ink, green, border, muted, error, readerFooter, pdf
   loading: { flex: 1 },
   controls: { minHeight: 54, paddingHorizontal: 14, borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border, backgroundColor: readerFooter },
-  control: { justifyContent: 'center', minHeight: 48, minWidth: 44 },
+  control: { alignItems: 'center', justifyContent: 'center', height: 44, width: 44,
+    borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: border },
+  chevron: { height: 10, width: 10, borderColor: green, borderTopWidth: 2, borderRightWidth: 2 },
+  previousChevron: { transform: [{ translateX: 3 }, { rotate: '-135deg' }] },
+  nextChevron: { transform: [{ translateX: -3 }, { rotate: '45deg' }] },
   positionPill: { minHeight: 30, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 5,
     borderRadius: 20, backgroundColor: pdfBackground },
   position: { color: ink, textAlign: 'center', fontSize: 14, fontVariant: ['tabular-nums'], includeFontPadding: false },
