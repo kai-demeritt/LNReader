@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Pressable, StatusBar, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Pdf from 'react-native-pdf';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -9,7 +9,7 @@ import { maxEpubBytes, openEpub } from './src/epub';
 import { type Book } from './src/library';
 import { LibraryScreen, errorMessage as message } from './src/LibraryScreen';
 import { progressFor, saveProgress } from './src/reader-state';
-import { type ReadingSettings, readingSettings, saveReadingSetting, themes } from './src/reading-settings';
+import { type ReadingSettings, readingSettings, saveReadingSetting } from './src/reading-settings';
 import { SettingsScreen } from './src/SettingsScreen';
 import { day, night, PaletteContext, usePalette } from './src/palette';
 
@@ -24,7 +24,7 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const web = useRef<WebView<unknown>>(null);
   const ready = useRef(false);
-  const theme = themes[settings.night ? 'dark' : settings.theme];
+  const theme = usePalette();
   const horizontal = settings.layout === 'horizontal';
   const sourceIndex = horizontal ? index : -1;
 
@@ -99,14 +99,14 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
     }
   }, [epub, sourceIndex]);
   const source = useMemo(() => contents.body === undefined ? undefined
-    : { html: epubPage(contents.body, settings, location.current) }, [contents, settings]);
+    : { html: epubPage(contents.body, settings, location.current, theme.night) }, [contents, settings, theme.night]);
 
   return (
     <>
       {source ? (
         <WebView
           ref={web}
-          key={`${sourceIndex}:${settings.layout}:${settings.theme}:${settings.night}:${settings.swipe}:${settings.tap}`}
+          key={`${sourceIndex}:${settings.layout}:${theme.night}:${settings.swipe}:${settings.tap}`}
           source={source}
           javaScriptEnabled
           domStorageEnabled={false}
@@ -115,18 +115,18 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
           onShouldStartLoadWithRequest={({ url }) => url === 'about:blank'}
           onLoadStart={() => { ready.current = false; }}
           onMessage={({ nativeEvent }) => receive(nativeEvent.data)}
-          style={[styles.web, { backgroundColor: theme.background }]}
+          style={[styles.web, { backgroundColor: theme.paper }]}
         />
       ) : <Text accessibilityRole="alert" style={styles.readerError}>{contents.error}</Text>}
-      <View style={[styles.controls, { backgroundColor: theme.background }]}>
+      <View style={[styles.controls, { backgroundColor: theme.paper }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={horizontal ? 'Previous page' : 'Previous section'}
           disabled={!horizontal && index === 0} onPress={() => move(-1)} style={styles.control}>
-          <Text style={[styles.action, { color: theme.text }, !horizontal && index === 0 && styles.disabled]}>Previous</Text>
+          <Text style={[styles.action, { color: theme.ink }, !horizontal && index === 0 && styles.disabled]}>Previous</Text>
         </Pressable>
-        <Text style={[styles.position, { color: theme.text }]}>{index + 1} of {epub.count}</Text>
+        <Text style={[styles.position, { color: theme.ink }]}>{index + 1} of {epub.count}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={horizontal ? 'Next page' : 'Next section'}
           disabled={!horizontal && index + 1 === epub.count} onPress={() => move(1)} style={styles.control}>
-          <Text style={[styles.action, { color: theme.text }, !horizontal && index + 1 === epub.count && styles.disabled]}>Next</Text>
+          <Text style={[styles.action, { color: theme.ink }, !horizontal && index + 1 === epub.count && styles.disabled]}>Next</Text>
         </Pressable>
       </View>
     </>
@@ -225,12 +225,14 @@ export default function App() {
     });
     return () => listener.remove();
   }, [book]);
-  const palette = settings.night ? night : day;
-  const styles = settings.night ? nightStyles : dayStyles;
+  const scheme = useColorScheme();
+  const isNight = settings.appearance === 'on' || (settings.appearance === 'system' && scheme === 'dark');
+  const palette = isNight ? night : day;
+  const styles = isNight ? nightStyles : dayStyles;
   return (
     <SafeAreaProvider>
       <PaletteContext.Provider value={palette}>
-        <StatusBar barStyle={settings.night ? 'light-content' : 'dark-content'} />
+        <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
         <SafeAreaView style={styles.screen}>
           {book
             ? <Reader key={book.id} book={book} close={() => setBook(undefined)} settings={settings} onSettings={() => setSettingsOpen(true)} />

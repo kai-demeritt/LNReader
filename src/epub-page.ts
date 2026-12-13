@@ -1,9 +1,10 @@
-import { type ReadingSettings, themes } from './reading-settings';
+import { day, night } from './palette';
+import { type ReadingSettings } from './reading-settings';
 
 export type Location = { index: number; fraction: number };
 
-export function epubPage(body: string, settings: ReadingSettings, location: Location) {
-  const theme = themes[settings.night ? 'dark' : settings.theme];
+export function epubPage(body: string, settings: ReadingSettings, location: Location, isNight: boolean) {
+  const theme = isNight ? night : day;
   const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, ...location });
   // Book HTML is rebuilt from an allowlist. Only this app-owned script receives the CSP nonce.
   return `<!doctype html>
@@ -11,7 +12,7 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'nonce-lnreader'; base-uri 'none'; form-action 'none'">
 <style>
-  :root { color: ${theme.text}; background: ${theme.background}; touch-action: pan-y pinch-zoom; }
+  :root { color: ${theme.ink}; background: ${theme.paper}; touch-action: pan-y pinch-zoom; }
   body { margin: 0; font: 19px/1.65 Georgia, serif; overflow-wrap: anywhere; }
   .continuous main { max-width: 42em; margin: auto; padding: 0 22px; }
   .ln-section { display: flow-root; padding: 22px 0; position: relative; box-sizing: border-box; }

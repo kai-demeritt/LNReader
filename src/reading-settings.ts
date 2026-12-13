@@ -1,28 +1,21 @@
 import { saveSetting, setting } from './reader-state';
 
-export const themes = {
-  light: { label: 'Light', background: '#ffffff', text: '#242424' },
-  sepia: { label: 'Sepia', background: '#fcf8f0', text: '#26251f' },
-  dark: { label: 'Dark', background: '#171917', text: '#f0ede2' },
-} as const;
-
-export type Theme = keyof typeof themes;
 export type Direction = 'left' | 'right' | 'off';
 export type Layout = 'continuous' | 'horizontal';
-export type ReadingSettings = { theme: Theme; swipe: Direction; tap: Direction; layout: Layout; night: boolean };
+export type Appearance = 'system' | 'on' | 'off';
+export type ReadingSettings = { appearance: Appearance; swipe: Direction; tap: Direction; layout: Layout };
 
 function direction(stored: string | undefined, fallback: Direction): Direction {
   return stored === 'left' || stored === 'right' || stored === 'off' ? stored : fallback;
 }
 
 export function readingSettings(): ReadingSettings {
-  const theme = setting('theme');
+  const appearance = setting('appearance');
   return {
-    theme: theme === 'light' || theme === 'dark' ? theme : 'sepia',
+    appearance: appearance === 'on' || appearance === 'off' ? appearance : 'system',
     swipe: direction(setting('swipe'), 'left'),
     tap: direction(setting('tap'), 'off'),
     layout: setting('layout') === 'horizontal' ? 'horizontal' : 'continuous',
-    night: setting('night') === 'true',
   };
 }
 
