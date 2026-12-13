@@ -85,7 +85,7 @@ export function openEpub(bytes: Uint8Array) {
     title,
     author,
     count: chapters.length,
-    chapter(index: number) {
+    chapterBody(index: number) {
       const path = chapters[index];
       const document = markup(files, path);
       const body = document.getElementsByTagNameNS('*', 'body').item(0);
@@ -120,18 +120,7 @@ export function openEpub(bytes: Uint8Array) {
         return readableTags.has(tag) ? `<${tag}>${children}</${tag}>` : children;
       }
 
-      return `<!doctype html>
-<html><head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-<style>
-  :root { color: #26251f; background: #fcf8f0; }
-  body { max-width: 42em; margin: auto; padding: 22px; font: 19px/1.65 Georgia, serif; overflow-wrap: anywhere; }
-  :is(h1, h2, h3, h4) { line-height: 1.2; }
-  img { display: block; max-width: 100%; height: auto; margin: 18px auto; }
-  pre { white-space: pre-wrap; }
-  table { display: block; overflow-x: auto; }
-</style></head><body>${Array.from(body.childNodes, render).join('')}</body></html>`;
+      return Array.from(body.childNodes, render).join('');
     },
   };
 }

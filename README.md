@@ -22,9 +22,11 @@ After installing a development build, use `npm start` to start Metro. Run `npm r
 
 ## Offline reader prototype
 
-Open either included edition of *Alice’s Adventures in Wonderland* from Sample books. Use **Import a book** to add a local EPUB or PDF to the library. Imported files are copied to the app’s storage and stay in the library after relaunch.
+Open either included edition of *Alice’s Adventures in Wonderland* from Sample books. Use **Import books** to select one or more local EPUB or PDF files. Imported files are copied to the app’s storage and stay in the library after relaunch. **Details** shows the embedded title and author when available, along with the format, file name, local path, and reading progress.
 
-The EPUB reader supports reflowable, DRM-free books with scrolling, illustrations in common raster formats, and previous and next section controls. It applies its own reading styles. The PDF reader supports scrolling and zoom on the original pages. Reading position resets when a book is reopened.
+The EPUB reader supports reflowable, DRM-free books with scrolling, illustrations in common raster formats, and previous and next section controls. The PDF reader supports scrolling and zoom on the original pages. The app remembers each book’s place independently, including the scroll position within an EPUB section or the current PDF page.
+
+Under **Settings**, choose a light, sepia, or dark EPUB theme. Choose which direction to swipe or which edge to tap to advance a section. The opposite gesture goes back.
 
 The prototype uses native PDF rendering. Run it in a development build or a release build. Simulator release builds bundle the app and samples so you can test them with Metro stopped.
 
