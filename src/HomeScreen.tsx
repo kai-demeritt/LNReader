@@ -71,7 +71,8 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
   return (
     <>
       <Animated.View {...tabSwipe} style={[styles.screen, styles.tabViewport, { paddingTop: top, paddingLeft: left, paddingRight: right }, tabMotion]}
-        accessibilityElementsHidden={!!details} importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}>
+        pointerEvents={details ? 'none' : 'auto'} accessibilityElementsHidden={!!details}
+        importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}>
         <View style={current.id === 'library' ? styles.screen : styles.hidden}>
           <LibraryScreen active={active && current.id === 'library' && !details} reduceMotion={reduceMotion}
             onDetails={(book, group) => {
@@ -103,7 +104,8 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
           </Pressable>
         </View>}
       </Animated.View>
-      <View accessibilityElementsHidden={!!details} importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}
+      <View pointerEvents={details ? 'none' : 'auto'} accessibilityElementsHidden={!!details}
+        importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}
         style={[styles.navigationInset, { paddingLeft: left, paddingRight: right,
         paddingBottom: Platform.OS === 'ios' ? Math.max(2, bottom - 6) : bottom },
         glass && styles.glassNavigationInset]}>
