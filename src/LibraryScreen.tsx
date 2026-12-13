@@ -20,7 +20,7 @@ export function errorMessage(error: unknown, fallback: string) {
 
 function readingPosition(book: Book, progress: Progress | undefined) {
   if (!progress) return 'Unread';
-  return `${book.format === 'pdf' ? 'Page' : 'Section'} ${progress.position} of ${progress.total}`;
+  return `${book.format === 'pdf' ? 'Page' : 'Chapter'} ${progress.position} of ${progress.total}`;
 }
 
 function BookRow({ book, progress, showFilename, onOpen, onDetails }: {
@@ -126,8 +126,6 @@ function BookDetails({ book, progress, groups, memberships, group, toggle, remov
           </View>}
           {([
             ['Format', book.format.toUpperCase()],
-            ['File name', book.filename],
-            ['Storage', book.imported ? 'In this app' : 'Included with LNReader'],
             ['Reading progress', readingPosition(book, progress)],
           ]).map(([label, value]) => (
             <View key={label} style={styles.detail}>

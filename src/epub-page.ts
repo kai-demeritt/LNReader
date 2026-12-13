@@ -3,7 +3,7 @@ import { fontFamilies, lineHeights, type ReadingSettings } from './reading-setti
 
 export type Location = { index: number; fraction: number };
 
-export function epubPage(body: string, settings: ReadingSettings, location: Location, isNight: boolean, turn = 0) {
+export function epubPage(body: string, settings: ReadingSettings, location: Location, isNight: boolean) {
   const theme = isNight ? night : day;
   const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, ...location });
   // Book HTML is rebuilt from an allowlist. Only this app-owned script receives the CSP nonce.
@@ -16,15 +16,14 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   body { margin: 0; font: ${settings.fontSize}px/${lineHeights[settings.lineSpacing]} ${fontFamilies[settings.fontFamily]}; overflow-wrap: anywhere; }
   .continuous main { max-width: 42em; margin: auto; padding: 0 22px; }
   .ln-section { display: flow-root; padding: 22px 0; position: relative; box-sizing: border-box; }
-  .ln-section + .ln-section { border-top: 1px solid currentColor; }
-  .ln-section:last-child { min-height: 100vh; }
+  .continuous .ln-page-group + .ln-page-group .ln-section { border-top: 1px solid currentColor; }
+  .continuous .ln-page-group:last-child .ln-section { min-height: 100vh; }
   .horizontal { overflow: hidden; }
-  .horizontal main { box-sizing: border-box; height: 100vh; padding: 16px 22px; column-width: calc(100vw - 44px); column-gap: 44px; column-fill: auto; }
+  .horizontal main { display: flex; }
+  .horizontal .ln-page-group { flex: none; width: 100vw; }
+  .horizontal .ln-section { width: 100vw; height: 100vh; padding: 16px 22px;
+    column-width: calc(100vw - 44px); column-gap: 44px; column-fill: auto; }
   .horizontal img { max-height: calc(100vh - 70px); object-fit: contain; }
-  @keyframes page-arrive { from { opacity: 0.75; translate: ${turn * 26}px 0; } }
-  @media (prefers-reduced-motion: no-preference) {
-    ${turn ? '.horizontal body { animation: page-arrive 180ms ease-out; }' : ''}
-  }
   :is(h1, h2, h3, h4) { line-height: 1.2; break-after: avoid; }
   img { display: block; max-width: 100%; height: auto; margin: 18px auto; }
   pre { white-space: pre-wrap; }
@@ -34,13 +33,16 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   const prefs = ${navigation};
   const horizontal = prefs.layout === 'horizontal';
   const sections = Array.from(document.querySelectorAll('.ln-section'));
+  // Use the rendered column stride. Android's visual viewport can differ from the layout width.
+  const pageWidth = () => horizontal ? sections[0].offsetWidth : innerWidth;
   const send = (event) => window.ReactNativeWebView.postMessage(JSON.stringify(event));
   const limit = () => Math.max(0, horizontal
-    ? document.documentElement.scrollWidth - innerWidth
+    ? document.documentElement.scrollWidth - pageWidth()
     : document.documentElement.scrollHeight - innerHeight);
-  const span = (section) => Math.max(0, section.offsetHeight - innerHeight);
   const offset = () => horizontal ? scrollX : scrollY;
   const clamp = (number, min, max) => Math.max(min, Math.min(max, number));
+  const step = () => horizontal ? pageWidth() : innerHeight * 0.88;
+  let starts = [];
   let ready = false;
   let last = { index: prefs.index, fraction: prefs.fraction };
   let frame = 0;
@@ -52,60 +54,63 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
       behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
   }
 
-  window.lnJump = (index, fraction, smooth) => {
-    const pages = Math.ceil(limit() / innerWidth);
-    const target = horizontal ? Math.round(fraction * pages) * innerWidth
-      : sections[index].offsetTop + span(sections[index]) * fraction;
-    scrollToOffset(target, smooth);
-  };
+  function measure() {
+    let start = 0;
+    const columnWidth = pageWidth();
+    starts = sections.map((section) => {
+      if (!horizontal) return section.offsetTop;
+      const width = Math.max(1, Math.ceil((section.scrollWidth - 1) / columnWidth)) * columnWidth;
+      section.parentElement.style.width = width + 'px';
+      const position = start;
+      start += width;
+      return position;
+    });
+  }
 
-  let turnTarget = null;
-  let turnTime = 0;
+  function span(index) {
+    if (!horizontal) return Math.max(0, sections[index].offsetHeight - innerHeight);
+    return Math.max(0, Math.min(limit(), (starts[index + 1] ?? Infinity) - pageWidth()) - starts[index]);
+  }
+
+  let turnTarget = 0;
+  let turnTime = -Infinity;
   window.lnTurn = (delta) => {
-    const current = clamp(offset(), 0, limit());
-    if (horizontal && ((delta === 1 && limit() - current < 2) || (delta === -1 && current < 2))) {
-      send({ type: 'turn', delta });
-      return;
-    }
-    const base = Date.now() - turnTime < 380 && turnTarget !== null ? turnTarget : current;
-    const target = horizontal ? (Math.round(base / innerWidth) + delta) * innerWidth
-      : current + delta * innerHeight * 0.88;
+    const base = Date.now() - turnTime < 380 ? turnTarget : offset();
+    const distance = step();
+    const target = horizontal ? (Math.round(base / distance) + delta) * distance : base + delta * distance;
     turnTarget = clamp(target, 0, limit());
     turnTime = Date.now();
     scrollToOffset(turnTarget, true);
   };
 
-  window.addEventListener('load', () => {
-    window.lnJump(prefs.index, prefs.fraction, false);
-    requestAnimationFrame(() => { ready = true; send({ type: 'ready' }); });
-  });
-  let viewport = { width: innerWidth, height: innerHeight };
-  window.addEventListener('resize', () => {
-    if (!horizontal || (viewport.width === innerWidth && viewport.height === innerHeight)) return;
-    viewport = { width: innerWidth, height: innerHeight };
-    const fraction = last.fraction;
-    requestAnimationFrame(() => window.lnJump(prefs.index, fraction, false));
-  });
+  function report() {
+    const end = limit();
+    const current = clamp(offset(), 0, end);
+    const total = 1 + Math.ceil(Math.max(0, end - 1) / step());
+    const page = end - current <= 1 ? total : clamp(1 + Math.round(current / step()), 1, total);
+    let index = 0;
+    const chapterOffset = horizontal ? (page - 1) * pageWidth() : current;
+    while (index + 1 < starts.length && chapterOffset + 2 >= starts[index + 1]) index++;
+    const length = span(index);
+    const fraction = length ? clamp((chapterOffset - starts[index]) / length, 0, 1) : 0;
+    last = { index, fraction };
+    send({ type: 'position', index, fraction, page, total });
+  }
 
+  function restore() {
+    measure();
+    const distance = span(last.index) * last.fraction;
+    const target = starts[last.index] + (horizontal ? Math.round(distance / pageWidth()) * pageWidth() : distance);
+    scrollToOffset(target);
+    ready = true;
+    report();
+  }
+
+  window.addEventListener('load', () => requestAnimationFrame(restore));
+  window.addEventListener('resize', () => { if (ready) requestAnimationFrame(restore); });
   window.addEventListener('scroll', () => {
     if (!ready || frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      let index = prefs.index;
-      let fraction = 0;
-      if (horizontal) {
-        fraction = limit() ? clamp(scrollX / limit(), 0, 1) : 0;
-      } else {
-        index = 0;
-        while (index + 1 < sections.length && scrollY + 2 >= sections[index + 1].offsetTop) index++;
-        const section = sections[index];
-        const length = span(section);
-        fraction = length ? clamp((scrollY - section.offsetTop) / length, 0, 1) : 0;
-      }
-      if (index === last.index && fraction === last.fraction) return;
-      last = { index, fraction };
-      send({ type: 'scroll', index, fraction });
-    });
+    frame = requestAnimationFrame(() => { frame = 0; report(); });
   }, { passive: true });
 
   document.addEventListener('touchstart', (event) => {
@@ -124,7 +129,7 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
     if (prefs.swipe !== 'off' && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.6) {
       window.lnTurn((dx < 0 ? 'left' : 'right') === prefs.swipe ? 1 : -1);
     } else if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && Date.now() - initial.time < 250) {
-      const edge = touch.clientX < innerWidth * 0.28 ? 'left' : touch.clientX > innerWidth * 0.72 ? 'right' : null;
+      const edge = touch.clientX < pageWidth() * 0.28 ? 'left' : touch.clientX > pageWidth() * 0.72 ? 'right' : null;
       if (!edge) send({ type: 'toggle-chrome' });
       else if (!horizontal) window.lnTurn(1);
       else window.lnTurn(edge === prefs.tap ? 1 : -1);

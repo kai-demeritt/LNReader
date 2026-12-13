@@ -86,15 +86,13 @@ function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins }
 } & ReaderControls) {
   const styles = useStyles();
   const [saved] = useState(() => progressFor(id));
-  const [index, setIndex] = useState(() => Math.min(epub.count - 1, Math.max(0, (saved?.position ?? 1) - 1)));
-  const location = useRef<Location>({ index, fraction: saved?.position === index + 1 ? saved.fraction : 0 });
+  const [initialIndex] = useState(() => Math.min(epub.count - 1, Math.max(0, (saved?.position ?? 1) - 1)));
+  const location = useRef<Location>({ index: initialIndex, fraction: saved?.position === initialIndex + 1 ? saved.fraction : 0 });
+  const [pagination, setPagination] = useState<{ page: number; total: number }>();
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const web = useRef<WebView<unknown>>(null);
   const ready = useRef(false);
-  const chapterTurn = useRef(0);
   const theme = usePalette();
-  const horizontal = settings.layout === 'horizontal';
-  const sourceIndex = horizontal ? index : -1;
 
   function flush() {
     if (pending.current) clearTimeout(pending.current);
@@ -114,14 +112,7 @@ function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins }
 
   function move(delta: -1 | 1) {
     if (!ready.current) return;
-    if (horizontal) {
-      web.current?.injectJavaScript(`window.lnTurn(${delta}); true;`);
-    } else {
-      const next = location.current.index + delta;
-      if (next >= 0 && next < epub.count) {
-        web.current?.injectJavaScript(`window.lnJump(${next}, 0, true); true;`);
-      }
-    }
+    web.current?.injectJavaScript(`window.lnTurn(${delta}); true;`);
   }
 
   function receive(data: string) {
@@ -131,68 +122,61 @@ function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins }
     } catch {
       return;
     }
-    if (event?.type === 'ready') ready.current = true;
-    if (!ready.current || (horizontal && location.current.index !== index)) return;
-    if (event?.type === 'toggle-chrome') toggleControls();
-    if (event?.type === 'turn' && horizontal && (event.delta === -1 || event.delta === 1)) {
-      const next = index + event.delta;
-      if (next >= 0 && next < epub.count) {
-        chapterTurn.current = event.delta * (settings.swipe === 'right' ? -1 : 1);
-        location.current = { index: next, fraction: event.delta === -1 ? 1 : 0 };
-        flush();
-        setIndex(next);
-      }
-    }
-    if (event?.type === 'scroll' && Number.isInteger(event.index) && event.index >= 0 && event.index < epub.count &&
+    if (event?.type === 'toggle-chrome' && ready.current) toggleControls();
+    if (event?.type === 'position' && Number.isInteger(event.page) && Number.isInteger(event.total) &&
+      event.page >= 1 && event.page <= event.total &&
+      Number.isInteger(event.index) && event.index >= 0 && event.index < epub.count &&
       Number.isFinite(event.fraction) && event.fraction >= 0 && event.fraction <= 1) {
-      if (horizontal && event.index !== index) return;
-      const changedSection = location.current.index !== event.index;
+      ready.current = true;
+      setPagination((current) => current && current.page === event.page && current.total === event.total
+        ? current : { page: event.page, total: event.total });
+      const previous = location.current;
+      if (previous.index === event.index && previous.fraction === event.fraction && saved) return;
       location.current = { index: event.index, fraction: event.fraction };
-      setIndex(event.index);
-      if (changedSection) flush();
+      if (previous.index !== event.index) flush();
       else if (!pending.current) pending.current = setTimeout(flush, 220);
     }
   }
 
   const contents = useMemo(() => {
     try {
-      if (sourceIndex >= 0) return { body: epub.chapterBody(sourceIndex) };
       const sections = Array.from({ length: epub.count }, (_, section) => {
         let body;
         try { body = epub.chapterBody(section); }
         catch { body = '<p>This section could not be displayed.</p>'; }
-        return `<section class="ln-section">${body}</section>`;
+        return `<section class="ln-page-group"><div class="ln-section">${body}</div></section>`;
       });
       return { body: sections.join('') };
     } catch (cause) {
       return { error: message(cause, 'Could not open this section.') };
     }
-  }, [epub, sourceIndex]);
+  }, [epub]);
   const source = useMemo(() => contents.body === undefined ? undefined
-    : { html: epubPage(contents.body, settings, location.current, theme.night, chapterTurn.current) }, [contents, settings, theme.night]);
+    : { html: epubPage(contents.body, settings, location.current, theme.night) }, [contents, settings, theme.night]);
 
   return (
     <>
       {source ? (
         <WebView
           ref={web}
-          key={`${sourceIndex}:${settings.layout}:${theme.night}:${settings.swipe}:${settings.tap}:${settings.fontSize}:${settings.fontFamily}:${settings.lineSpacing}`}
+          key={`${settings.layout}:${theme.night}:${settings.swipe}:${settings.tap}:${settings.fontSize}:${settings.fontFamily}:${settings.lineSpacing}`}
           source={source}
           javaScriptEnabled
           domStorageEnabled={false}
           allowFileAccess={false}
           automaticallyAdjustContentInsets={false}
           contentInsetAdjustmentBehavior="never"
+          scalesPageToFit={settings.layout === 'continuous'}
           originWhitelist={['about:blank']}
           onShouldStartLoadWithRequest={({ url }) => url === 'about:blank'}
-          onLoadStart={() => { ready.current = false; }}
-          onLoadEnd={() => { chapterTurn.current = 0; }}
+          onLoadStart={() => { ready.current = false; setPagination(undefined); }}
           onMessage={({ nativeEvent }) => receive(nativeEvent.data)}
           style={[styles.web, pageMargins, { backgroundColor: theme.paper }]}
         />
       ) : <Text accessibilityRole="alert" style={styles.readerError}>{contents.error}</Text>}
-      <ReaderProgress overlay={overlay} label={`${index + 1} of ${epub.count}`} previous={() => move(-1)} next={() => move(1)}
-        pages={horizontal} first={!horizontal && index === 0} last={!horizontal && index + 1 === epub.count} />
+      <ReaderProgress overlay={overlay} label={pagination ? `Page ${pagination.page} of ${pagination.total}` : undefined}
+        previous={pagination ? () => move(-1) : undefined} next={pagination ? () => move(1) : undefined}
+        pages first={pagination?.page === 1} last={pagination?.page === pagination?.total} />
     </>
   );
 }

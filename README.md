@@ -24,7 +24,7 @@ After installing a development build, use `npm start` to start Metro. Run `npm r
 
 Open either included edition of *Alice’s Adventures in Wonderland* from Sample books. Use **Import books** to select one or more EPUB or PDF files. The app keeps its own copy of each import, which stays readable if the original is moved or deleted. **Details** shows the embedded title and author when available, along with the format, file name, storage, and reading progress. The library shows embedded EPUB raster covers or PDF JPEG thumbnails when available.
 
-The EPUB reader supports reflowable, DRM-free books with scrolling, illustrations in common raster formats, and previous and next section controls. The PDF reader supports scrolling and zoom on the original pages. The app remembers each book’s place independently, including the scroll position within an EPUB section or the current PDF page.
+The EPUB reader supports reflowable, DRM-free books with scrolling, illustrations in common raster formats, and previous and next page controls. The reader shows pages based on the current screen and reading settings, while Book Details shows progress through the EPUB’s chapters. The PDF reader uses the document’s original pages and supports scrolling and zoom. The app remembers each book’s place independently.
 
 Under **Settings**, choose continuous vertical scrolling or sideways pages. Night mode follows the device by default and updates the EPUB background and text together. You can also leave night mode on or off. Open **Aa** while reading an EPUB to change text size, typeface, line spacing, and page-turn gestures. PDFs retain their fixed typography and original page colors.
 
