@@ -106,7 +106,7 @@ function EpubReader({ epub, id, settings }: { epub: Epub; id: string; settings: 
       {source ? (
         <WebView
           ref={web}
-          key={`${sourceIndex}:${settings.layout}:${theme.night}:${settings.swipe}:${settings.tap}`}
+          key={`${sourceIndex}:${settings.layout}:${theme.night}:${settings.swipe}:${settings.tap}:${settings.fontSize}:${settings.fontFamily}:${settings.lineSpacing}`}
           source={source}
           javaScriptEnabled
           domStorageEnabled={false}
@@ -196,8 +196,8 @@ function Reader({ book, close, settings, onSettings }: {
           <Text style={styles.action}>‹ Library</Text>
         </Pressable>
         <Text accessibilityRole="header" numberOfLines={1} style={styles.readerTitle}>{title}</Text>
-        <Pressable accessibilityRole="button" onPress={onSettings} style={styles.settings}>
-          <Text style={styles.action}>Settings</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Reading controls" onPress={onSettings} style={styles.settings}>
+          <Text style={styles.settingsLabel}>{book.format === 'epub' ? 'Aa' : 'Menu'}</Text>
         </Pressable>
       </View>
       {error ? <Text accessibilityRole="alert" style={styles.readerError}>{error}</Text>
@@ -237,7 +237,7 @@ export default function App() {
           {book
             ? <Reader key={book.id} book={book} close={() => setBook(undefined)} settings={settings} onSettings={() => setSettingsOpen(true)} />
             : <LibraryScreen onOpen={setBook} onSettings={() => setSettingsOpen(true)} />}
-          {settingsOpen && <SettingsScreen settings={settings} change={changeSetting} close={() => setSettingsOpen(false)} />}
+          {settingsOpen && <SettingsScreen format={book?.format} settings={settings} change={changeSetting} close={() => setSettingsOpen(false)} />}
         </SafeAreaView>
       </PaletteContext.Provider>
     </SafeAreaProvider>
@@ -246,9 +246,10 @@ export default function App() {
 
 const makeStyles = ({ paper, ink, green, border, muted, error, pdfBackground }: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: paper },
-  toolbar: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderBottomWidth: 1, borderColor: border, paddingRight: 16 },
-  settings: { justifyContent: 'center', minHeight: 48, paddingLeft: 12 },
-  back: { justifyContent: 'center', minHeight: 48, paddingHorizontal: 16 },
+  toolbar: { flexDirection: 'row', alignItems: 'center', minHeight: 60, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border, paddingRight: 12, gap: 10 },
+  settings: { justifyContent: 'center', alignItems: 'center', minWidth: 46, minHeight: 44, paddingHorizontal: 10, borderRadius: 14, backgroundColor: pdfBackground },
+  settingsLabel: { color: ink, fontSize: 16, fontWeight: '700' },
+  back: { justifyContent: 'center', minHeight: 48, paddingLeft: 14 },
   action: { color: green, fontSize: 15, fontWeight: '700' },
   disabled: { color: '#77776b' },
   readerTitle: { flex: 1, fontSize: 16, color: ink, fontWeight: '600' },

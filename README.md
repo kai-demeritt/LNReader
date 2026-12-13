@@ -26,7 +26,7 @@ Open either included edition of *Alice’s Adventures in Wonderland* from Sample
 
 The EPUB reader supports reflowable, DRM-free books with scrolling, illustrations in common raster formats, and previous and next section controls. The PDF reader supports scrolling and zoom on the original pages. The app remembers each book’s place independently, including the scroll position within an EPUB section or the current PDF page.
 
-Under **Settings**, choose continuous vertical scrolling or sideways pages. EPUB gesture settings let you choose which direction to swipe or which edge to tap to advance. Night mode darkens the app and EPUB text surfaces. PDFs retain their original page colors.
+Under **Settings**, choose continuous vertical scrolling or sideways pages. Night mode follows the device by default and updates the EPUB background and text together. You can also leave night mode on or off. Open **Aa** while reading an EPUB to change text size, typeface, line spacing, and page-turn gestures. PDFs retain their fixed typography and original page colors.
 
 The prototype uses native PDF rendering. Run it in a development build or a release build. Simulator release builds bundle the app and samples so you can test them with Metro stopped.
 

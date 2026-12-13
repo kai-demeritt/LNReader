@@ -1,5 +1,5 @@
 import { day, night } from './palette';
-import { type ReadingSettings } from './reading-settings';
+import { fontFamilies, lineHeights, type ReadingSettings } from './reading-settings';
 
 export type Location = { index: number; fraction: number };
 
@@ -13,7 +13,7 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'nonce-lnreader'; base-uri 'none'; form-action 'none'">
 <style>
   :root { color: ${theme.ink}; background: ${theme.paper}; touch-action: pan-y pinch-zoom; }
-  body { margin: 0; font: 19px/1.65 Georgia, serif; overflow-wrap: anywhere; }
+  body { margin: 0; font: ${settings.fontSize}px/${lineHeights[settings.lineSpacing]} ${fontFamilies[settings.fontFamily]}; overflow-wrap: anywhere; }
   .continuous main { max-width: 42em; margin: auto; padding: 0 22px; }
   .ln-section { display: flow-root; padding: 22px 0; position: relative; box-sizing: border-box; }
   .ln-section + .ln-section { border-top: 1px solid currentColor; }

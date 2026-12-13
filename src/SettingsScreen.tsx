@@ -1,10 +1,12 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { type Format } from './library';
 import { day, night, usePalette } from './palette';
-import { type ReadingSettings } from './reading-settings';
+import { type ReadingSettings, textSize } from './reading-settings';
 
 type Option<T> = { value: T; label: string };
+type Change = <K extends keyof ReadingSettings>(key: K, value: ReadingSettings[K]) => void;
 
 function Choices<T extends string>({ title, value, options, select }: {
   title: string; value: T; options: readonly Option<T>[]; select: (value: T) => void;
@@ -42,48 +44,118 @@ const swipeOptions = [
 const tapOptions = [
   { value: 'left', label: 'Left edge' }, { value: 'right', label: 'Right edge' }, { value: 'off', label: 'Tap off' },
 ] as const;
+const fonts = [{ value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans serif' }] as const;
+const spacing = [
+  { value: 'compact', label: 'Compact' }, { value: 'standard', label: 'Standard' }, { value: 'relaxed', label: 'Relaxed' },
+] as const;
 
-export function SettingsScreen({ settings, change, close }: {
-  settings: ReadingSettings;
-  change: <K extends keyof ReadingSettings>(key: K, value: ReadingSettings[K]) => void;
-  close: () => void;
+function Typography({ settings, change }: { settings: ReadingSettings; change: Change }) {
+  const styles = useStyles();
+  const { fontSize } = settings;
+  return (
+    <View style={styles.typography}>
+      <View style={[styles.group, styles.sizeRow]}>
+        <Text accessibilityRole="header" style={styles.label}>Text size</Text>
+        <View style={styles.stepper}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Decrease text size"
+            disabled={fontSize <= textSize.min}
+            onPress={() => change('fontSize', Math.max(textSize.min, fontSize - textSize.step))}
+            style={[styles.step, fontSize <= textSize.min && styles.disabled]}>
+            <Text style={styles.smallA}>A</Text>
+          </Pressable>
+          <Text accessibilityLiveRegion="polite" accessibilityLabel={`Text size ${fontSize}`} style={styles.sizeValue}>{fontSize}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Increase text size"
+            disabled={fontSize >= textSize.max}
+            onPress={() => change('fontSize', Math.min(textSize.max, fontSize + textSize.step))}
+            style={[styles.step, fontSize >= textSize.max && styles.disabled]}>
+            <Text style={styles.largeA}>A</Text>
+          </Pressable>
+        </View>
+      </View>
+      <Choices title="Typeface" value={settings.fontFamily} options={fonts} select={(value) => change('fontFamily', value)} />
+      <Choices title="Line spacing" value={settings.lineSpacing} options={spacing} select={(value) => change('lineSpacing', value)} />
+    </View>
+  );
+}
+
+export function SettingsScreen({ settings, change, close, format }: {
+  settings: ReadingSettings; change: Change; close: () => void; format?: Format;
 }) {
   const styles = useStyles();
+  const sheet = format !== undefined;
+  const title = sheet ? 'Reading controls' : 'Reading settings';
   return (
-    <Modal onRequestClose={close} animationType="slide">
-      <SafeAreaView style={styles.screen}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <Pressable accessibilityRole="button" onPress={close} style={styles.close}>
-            <Text style={styles.closeLabel}>Done</Text>
-          </Pressable>
-          <Text accessibilityRole="header" style={styles.heading}>Reading settings</Text>
-          <Choices title="Night mode" value={settings.appearance} options={appearanceOptions} select={(value) => change('appearance', value)} />
-          <Choices title="Reading layout" value={settings.layout} options={layoutOptions} select={(value) => change('layout', value)} />
-          <Choices title="EPUB swipe to turn pages" value={settings.swipe} options={swipeOptions} select={(value) => change('swipe', value)} />
-          <Choices title="EPUB tap to turn pages" value={settings.tap} options={tapOptions} select={(value) => change('tap', value)} />
-          <Text style={styles.help}>Use the opposite direction or edge to go back. {settings.layout === 'horizontal'
-            ? 'Previous and Next turn EPUB pages.' : 'Previous and Next jump between EPUB sections.'}</Text>
-        </ScrollView>
-      </SafeAreaView>
+    <Modal onRequestClose={close} animationType="slide" transparent={sheet}>
+      <View style={sheet ? styles.overlay : styles.screen}>
+        {sheet && <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />}
+        <SafeAreaView
+          edges={sheet ? ['bottom'] : ['top', 'bottom']}
+          style={sheet ? styles.sheet : styles.screen}
+          accessibilityViewIsModal
+        >
+          <View style={styles.header}>
+            <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
+            <Pressable accessibilityRole="button" onPress={close} style={styles.close}>
+              <Text style={styles.closeLabel}>Done</Text>
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.content}>
+            {format !== 'pdf' && <Typography settings={settings} change={change} />}
+            <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
+              select={(value) => change('appearance', value)} />
+            <Choices title="Reading layout" value={settings.layout} options={layoutOptions} select={(value) => change('layout', value)} />
+            {format !== 'pdf' && <>
+              <Choices title="EPUB swipe to turn pages" value={settings.swipe} options={swipeOptions}
+                select={(value) => change('swipe', value)} />
+              <Choices title="EPUB tap to turn pages" value={settings.tap} options={tapOptions}
+                select={(value) => change('tap', value)} />
+            </>}
+          </ScrollView>
+        </SafeAreaView>
+      </View>
     </Modal>
   );
 }
 
 const makeStyles = (colors: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
-  content: { width: '100%', maxWidth: 680, alignSelf: 'center', padding: 24 },
-  close: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
-  closeLabel: { fontSize: 16, fontWeight: '700', color: colors.green },
-  heading: { fontSize: 32, fontWeight: '700', color: colors.ink, marginBottom: 12 },
-  group: { borderTopWidth: 1, borderColor: colors.border, paddingVertical: 20, gap: 12 },
-  label: { color: colors.ink, fontSize: 17, fontWeight: '700' },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0007' },
+  sheet: {
+    backgroundColor: colors.paper, width: '100%', maxWidth: 680, maxHeight: '72%',
+    alignSelf: 'center', overflow: 'hidden', borderTopLeftRadius: 24, borderTopRightRadius: 24,
+  },
+  header: {
+    width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 12, paddingBottom: 10,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
+  },
+  content: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 8, paddingBottom: 18 },
+  close: {
+    minWidth: 58, minHeight: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center',
+    paddingHorizontal: 14, backgroundColor: colors.green,
+  },
+  closeLabel: { fontSize: 14, fontWeight: '700', color: colors.selectedText },
+  heading: { fontSize: 25, fontWeight: '700', color: colors.ink, flexShrink: 1 },
+  typography: { marginBottom: 4 },
+  group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingVertical: 16, gap: 10 },
+  label: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  sizeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
+  stepper: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.pdfBackground, borderRadius: 12,
+  },
+  step: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
+  smallA: { color: colors.ink, fontSize: 15, fontWeight: '700' },
+  largeA: { color: colors.ink, fontSize: 24, fontWeight: '700' },
+  disabled: { opacity: 0.4 },
+  sizeValue: { color: colors.ink, fontSize: 16, fontVariant: ['tabular-nums'], minWidth: 36, textAlign: 'center' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 11,
-    paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  choice: {
+    minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: 10,
+    paddingHorizontal: 11, paddingVertical: 8, justifyContent: 'center',
+  },
   selected: { backgroundColor: colors.green, borderColor: colors.green },
   choiceLabel: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   selectedLabel: { color: colors.selectedText },
-  help: { color: colors.muted, fontSize: 14, lineHeight: 21 },
 });
 
 const dayStyles = makeStyles(day);
