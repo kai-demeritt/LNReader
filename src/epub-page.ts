@@ -4,7 +4,10 @@ import { fontFamilies, lineHeights, type ReadingSettings } from './reading-setti
 export type Location = { index: number; fraction: number };
 
 export function epubPage(body: string, settings: ReadingSettings, location: Location, theme: typeof day, online = false, reduceMotion = false) {
-  const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, online, reduceMotion, ...location });
+  const navigation = JSON.stringify({
+    swipe: settings.swipe, tap: settings.tap, layout: settings.layout,
+    pageAnimation: settings.pageAnimation, online, reduceMotion, ...location,
+  });
   // Book HTML is rebuilt from an allowlist. Only this app-owned script receives the CSP nonce.
   return `<!doctype html>
 <html class="${settings.layout}"><head>
@@ -53,10 +56,12 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   let frame = 0;
   let start = null;
 
+  const reducedMotion = () => prefs.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   function scrollToOffset(target, smooth = false) {
     const value = clamp(target, 0, limit());
     window.scrollTo({ left: horizontal ? value : 0, top: horizontal ? 0 : value,
-      behavior: smooth && !prefs.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+      behavior: smooth && !reducedMotion() ? 'smooth' : 'auto' });
   }
 
   function measure() {
@@ -81,12 +86,28 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
   let turnTime = -Infinity;
   let boundaryTime = -Infinity;
   let pageAnimation;
-  window.lnTurn = (delta) => {
+  let dragging = false;
+  let dragX = 0;
+
+  function animateMain(fromX, fromOpacity, duration) {
+    pageAnimation?.cancel();
+    if (reducedMotion() || prefs.pageAnimation === 'none') return;
+    const keyframes = prefs.pageAnimation === 'fade'
+      ? [{ opacity: 0.25 }, { opacity: 1 }]
+      : [{ transform: 'translateX(' + fromX + 'px)', opacity: fromOpacity }, { transform: 'translateX(0px)', opacity: 1 }];
+    pageAnimation = main.animate(keyframes, {
+      duration: prefs.pageAnimation === 'fade' ? 180 : duration,
+      easing: prefs.pageAnimation === 'fade' ? 'ease-out' : 'cubic-bezier(0.22, 1, 0.36, 1)',
+    });
+  }
+
+  window.lnTurn = (delta, fromOffset = 0) => {
     const time = Date.now();
     const elapsed = time - turnTime;
     const base = elapsed < 380 ? turnTarget : offset();
     const end = limit();
     if (delta > 0 ? end - base <= 1 : base <= 1) {
+      if (fromOffset) animateMain(fromOffset, 1, 180);
       if ((prefs.online || delta > 0) && time - boundaryTime >= 350) {
         boundaryTime = time;
         send({ type: 'chapter-boundary', delta });
@@ -99,10 +120,8 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
     turnTime = time;
     scrollToOffset(turnTarget, !horizontal);
     if (horizontal) {
-      pageAnimation?.cancel();
-      if (elapsed >= 180 && !prefs.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        pageAnimation = main.animate([{ opacity: 0.84 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' });
-      }
+      const startX = fromOffset ? fromOffset + delta * pageWidth() * 0.35 : delta * pageWidth() * 0.28;
+      animateMain(startX, fromOffset ? 0.85 : 0.85, elapsed < 180 ? 140 : 210);
     }
   };
 
@@ -169,19 +188,53 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
 
   document.addEventListener('touchstart', (event) => {
     const touch = event.touches[0];
+    dragging = false;
+    dragX = 0;
     start = event.touches.length === 1
       ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
   }, { passive: true });
-  document.addEventListener('touchcancel', () => { start = null; }, { passive: true });
+  document.addEventListener('touchmove', (event) => {
+    if (!horizontal || !ready || !start || prefs.swipe === 'off' || prefs.pageAnimation !== 'slide' || reducedMotion() || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (!dragging) {
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.4 && window.getSelection()?.isCollapsed !== false) {
+        dragging = true;
+        pageAnimation?.cancel();
+      } else return;
+    }
+    dragX = clamp(dx * 0.45, -pageWidth() * 0.35, pageWidth() * 0.35);
+    main.style.transform = 'translateX(' + dragX + 'px)';
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => {
+    if (dragging) {
+      main.style.transform = '';
+      if (dragX) animateMain(dragX, 1, 180);
+    }
+    dragging = false;
+    dragX = 0;
+    start = null;
+  }, { passive: true });
   document.addEventListener('touchend', (event) => {
     const initial = start;
+    const wasDragging = dragging;
+    const lastDragX = dragX;
     start = null;
-    if (!ready || !initial || !event.changedTouches.length || window.getSelection()?.isCollapsed === false) return;
+    dragging = false;
+    dragX = 0;
+    if (wasDragging) main.style.transform = '';
+    if (!ready || !initial || !event.changedTouches.length || window.getSelection()?.isCollapsed === false) {
+      if (wasDragging && lastDragX) animateMain(lastDragX, 1, 180);
+      return;
+    }
     const touch = event.changedTouches[0];
     const dx = touch.clientX - initial.x;
     const dy = touch.clientY - initial.y;
     if (prefs.swipe !== 'off' && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.6) {
-      window.lnTurn((dx < 0 ? 'left' : 'right') === prefs.swipe ? 1 : -1);
+      window.lnTurn((dx < 0 ? 'left' : 'right') === prefs.swipe ? 1 : -1, lastDragX);
+    } else if (wasDragging && lastDragX) {
+      animateMain(lastDragX, 1, 180);
     } else if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && Date.now() - initial.time < 250) {
       const edge = touch.clientX < pageWidth() * 0.28 ? 'left' : touch.clientX > pageWidth() * 0.72 ? 'right' : null;
       if (!edge) send({ type: 'toggle-chrome' });

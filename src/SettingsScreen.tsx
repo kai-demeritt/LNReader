@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppearanceOptions, useAppAppearance } from './AppAppearance';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
-import { columnOptions, optionalTabs, type HomeSettings } from './home-settings';
+import { hapticSelection } from './haptics';
+import { columnOptions, optionalTabs, screenAnimationOptions, type HomeSettings } from './home-settings';
 import { type Format } from './library';
 import { ModalHeader } from './ModalHeader';
 import { useNavigationFade, useModalSwipe } from './navigation-motion';
@@ -27,7 +28,7 @@ function Choices<T extends string>({ title, value, options, select }: {
         {options.map((option) => (
           <Pressable key={option.value} accessibilityRole="radio"
             accessibilityState={{ checked: option.value === value }}
-            onPress={() => select(option.value)}
+            onPress={() => { hapticSelection(); select(option.value); }}
             style={[styles.choice, option.value === value && styles.selected]}>
             <Text style={[styles.choiceLabel, option.value === value && styles.selectedLabel]}>{option.label}</Text>
           </Pressable>
@@ -51,6 +52,9 @@ const swipeOptions = [
 ] as const;
 const tapOptions = [
   { value: 'left', label: 'Left edge' }, { value: 'right', label: 'Right edge' },
+] as const;
+const pageAnimationOptions = [
+  { value: 'slide', label: 'Slide' }, { value: 'fade', label: 'Fade' }, { value: 'none', label: 'None' },
 ] as const;
 const fonts = [{ value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans serif' }] as const;
 const spacing = [
@@ -100,7 +104,7 @@ function SwitchRow({ label, value, onChange }: { label: string; value: boolean; 
   return (
     <View style={styles.settingRow}>
       <Text accessible={false} importantForAccessibility="no" style={[styles.settingLabel, styles.switchLabel]}>{label}</Text>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onChange}
+      <Switch accessibilityLabel={label} value={value} onValueChange={(next) => { hapticSelection(); onChange(next); }}
         trackColor={{ false: colors.raised, true: colors.accent }} />
     </View>
   );
@@ -117,6 +121,9 @@ function ReaderOptions({ settings, change, format }: { settings: ReadingSettings
         select={(value) => change('swipe', value)} />}
       {settings.layout === 'horizontal' && <Choices title="Tap to go forward" value={settings.tap} options={tapOptions}
         select={(value) => change('tap', value)} />}
+      {format !== 'pdf' && settings.layout === 'horizontal' && <Choices title="Page turn animation"
+        value={settings.pageAnimation} options={pageAnimationOptions}
+        select={(value) => change('pageAnimation', value)} />}
     </>
   );
 }
@@ -156,6 +163,8 @@ export function SettingsScreen({ settings, change, preferences, changePreference
         <Text style={styles.subtitle}>Uses high-contrast colors and still page turns. Your reading layout returns when e-paper mode is off.</Text>
         <SwitchRow label="Reduce motion" value={preferences.reduceMotion}
           onChange={(value) => changePreference('reduceMotion', value)} />
+        <Choices title="Screen transitions" value={preferences.screenAnimation} options={screenAnimationOptions}
+          select={(value) => changePreference('screenAnimation', value)} />
         <Text style={styles.subtitle}>Turns off page and screen animations. The device’s setting also applies.</Text>
         <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
           select={(value) => change('appearance', value)} />

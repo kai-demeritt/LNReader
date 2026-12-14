@@ -4,17 +4,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from './BookCover';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
+import { hapticSelection, hapticSuccess } from './haptics';
 import { type HomeSettings } from './home-settings';
 import { Icon } from './Icon';
 import { isLegacyKavitaSeries } from './kavita';
-import { type Book, allBooks, importBooks, readMetadata, readingPosition } from './library';
+import { type Book, allBooks, importBooks, readMetadata, readingPosition, removeBook } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { ModalHeader } from './ModalHeader';
 import { useNavigationFade } from './navigation-motion';
 import { actionText, control, layout } from './ui';
 import {
-  type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, lastOpenedBooks, libraryGroups,
-  libraryMemberships, librarySortKey, moveLibrary, progressFor, renameLibrary, saveSetting, setBookLibrary, setting,
+  type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, downloadStorage,
+  lastOpenedBooks, libraryGroups, libraryMemberships, librarySortKey, moveLibrary, progressFor, renameLibrary, saveProgress,
+  saveSetting, setBookLibrary, setChaptersRead, setting,
 } from './reader-state';
 
 import { day, ePaper, night, usePalette } from './palette';
@@ -23,8 +25,9 @@ export function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-function BookTile({ book, width, progress, showProgress, showFilename, onDetails }: {
-  book: Book; width: number; progress?: Progress; showProgress: boolean; showFilename: boolean; onDetails: () => void;
+function BookTile({ book, width, progress, showProgress, showFilename, onDetails, onLongPress }: {
+  book: Book; width: number; progress?: Progress; showProgress: boolean; showFilename: boolean;
+  onDetails: () => void; onLongPress: () => void;
 }) {
   const styles = useStyles();
   const format = isLegacyKavitaSeries(book.online) ? 'Series' : book.format.toUpperCase();
@@ -35,7 +38,7 @@ function BookTile({ book, width, progress, showProgress, showFilename, onDetails
     <Pressable accessibilityRole="button" accessibilityLabel={`Details for ${book.title}, ${format}`}
       accessibilityHint={hint || undefined}
       accessibilityValue={position ? { text: position } : undefined}
-      onPress={onDetails} style={[styles.book, { width, height: width * 1.5 }]}>
+      onPress={onDetails} onLongPress={onLongPress} style={[styles.book, { width, height: width * 1.5 }]}>
       <BookCover key={book.cover ? 'cover' : 'placeholder'} cover={book.cover} />
       <View style={styles.formatBadge}><Text style={styles.formatLabel}>{format}</Text></View>
       <View style={styles.tileCaption}>
@@ -61,6 +64,24 @@ function readSort(libraryId?: number): Sort {
   return sortOptions.find((option) => option.id === saved)?.id ?? 'recently-added';
 }
 
+const filterOptions = [
+  { id: 'all', label: 'All books' },
+  { id: 'unread', label: 'Unread' },
+  { id: 'in-progress', label: 'In progress' },
+  { id: 'read', label: 'Read' },
+  { id: 'downloaded', label: 'Downloaded' },
+] as const;
+type Filter = (typeof filterOptions)[number]['id'];
+
+function filterKey(libraryId?: number) {
+  return `library-filter:${libraryId ?? 'all'}`;
+}
+
+function readFilter(libraryId?: number): Filter {
+  const saved = setting(filterKey(libraryId));
+  return filterOptions.find((option) => option.id === saved)?.id ?? 'all';
+}
+
 export function LibraryScreen({ active, onDetails, reduceMotion, preferences, listRef }: {
   active: boolean; onDetails: (book: Book, group?: LibraryGroup) => void; reduceMotion: boolean;
   preferences: HomeSettings; listRef: Ref<ComponentRef<typeof ScrollView>>;
@@ -84,7 +105,9 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
     return groups.find(({ id }) => id !== allBooksLibraryId && id === stored)?.id;
   });
   const [sort, setSort] = useState(() => readSort(selectedGroup));
-  const [menu, setMenu] = useState<'sort' | 'create' | 'manage' | 'rename' | 'delete'>();
+  const [filter, setFilter] = useState(() => readFilter(selectedGroup));
+  const [menu, setMenu] = useState<'sort' | 'filter' | 'create' | 'manage' | 'rename' | 'delete' | 'book' | 'book-libraries'>();
+  const [actionBook, setActionBook] = useState<Book>();
   const [managedId, setManagedId] = useState<number>();
   const [name, setName] = useState('');
   const [menuError, setMenuError] = useState<string>();
@@ -155,10 +178,42 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
     }
   }
 
-  function openMenu(next: 'sort' | 'create') {
+  function openMenu(next: 'sort' | 'filter' | 'create') {
     setName('');
     setMenuError(undefined);
     setMenu(next);
+  }
+
+  function openBookMenu(book: Book) {
+    setMenuError(undefined);
+    setActionBook(book);
+    setMenu('book');
+  }
+
+  function markBookRead(book: Book, read: boolean) {
+    const progress = positions[book.id];
+    const total = book.online?.chapters.length ?? progress?.total ?? 1;
+    if (book.online?.chapters.length) {
+      setChaptersRead(book.id, book.online.chapters.map(({ id }) => id), read);
+    }
+    saveProgress(book.id, { position: read ? total : 1, total, fraction: read ? 1 : 0 });
+    hapticSuccess();
+    refresh();
+    setMenu(undefined);
+  }
+
+  async function toggleBookLibrary(book: Book, libraryId: number) {
+    if (libraryId === allBooksLibraryId) {
+      hapticSelection();
+      await removeBook(book);
+      refresh();
+      setMenu(undefined);
+      return;
+    }
+    hapticSelection();
+    const checked = memberships.some(({ libraryId: id, bookId }) => id === libraryId && bookId === book.id);
+    setBookLibrary(book.id, libraryId, !checked);
+    setMemberships(libraryMemberships());
   }
 
   function manageLibrary(id: number) {
@@ -168,8 +223,10 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
   }
 
   function selectLibrary(id?: number) {
+    hapticSelection();
     saveSetting('last-library', id === undefined ? '' : String(id));
     setSort(readSort(id));
+    setFilter(readFilter(id));
     setSelectedGroup(id);
   }
 
@@ -240,7 +297,20 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
       cover: info?.cover, summary: info?.summary };
   }
 
+  function matchesFilter(book: Book) {
+    if (filter === 'all') return true;
+    const progress = positions[book.id];
+    const isRead = !!progress && progress.total > 0 && progress.position >= progress.total && progress.fraction >= 0.99;
+    const isStarted = !!progress && (progress.position > 1 || progress.fraction > 0);
+    if (filter === 'read') return isRead;
+    if (filter === 'in-progress') return isStarted && !isRead;
+    if (filter === 'unread') return !isStarted && !isRead;
+    if (filter === 'downloaded') return !book.online || downloadStorage(book.id).count > 0;
+    return true;
+  }
+
   const displayedBooks = books.filter(({ id }) => !group || memberIds.has(id)).map(withMetadata)
+    .filter(matchesFilter)
     .filter((book) => !search || [book.title, book.author, book.filename].some(
     (value) => value?.toLocaleLowerCase().includes(search),
   )).sort((left, right) => {
@@ -282,6 +352,9 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
             <Icon name="search" color={colors.ink} />
           </Pressable>
         </>}
+        <Pressable accessibilityRole="button" accessibilityLabel="Filter books" onPress={() => openMenu('filter')} style={styles.iconButton}>
+          <Icon name="filter" color={filter !== 'all' ? colors.accent : colors.ink} />
+        </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Sort books" onPress={() => openMenu('sort')} style={styles.iconButton}>
           <Icon name="sort" color={colors.ink} />
         </Pressable>
@@ -334,7 +407,8 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
           {displayedBooks.map((book) => <BookTile key={book.id} book={book} width={tileWidth}
             progress={positions[book.id]} showProgress={preferences.coverProgress}
             showFilename={!book.online && (editions.get(editionKey(book)) ?? 0) > 1}
-            onDetails={() => onDetails(book, group)} />)}
+            onDetails={() => onDetails(book, group)}
+            onLongPress={() => openBookMenu(book)} />)}
         </View> : <View style={styles.emptyState}>
           <Icon name="library" color={colors.muted} />
           <Text style={styles.empty}>{search ? 'No matching books.' : 'No books in this library.'}</Text>
@@ -351,7 +425,9 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
           <View style={styles.menuCard} accessibilityViewIsModal>
             <ModalHeader close={() => setMenu(undefined)} cancel sheet
               title={menu === 'create' ? 'New library' : menu === 'rename' ? 'Rename library' : menu === 'delete' ? 'Delete library?' :
-                menu === 'manage' ? managed?.name ?? 'Manage library' : 'Sort books'} />
+                menu === 'manage' ? managed?.name ?? 'Manage library' : menu === 'filter' ? 'Filter books' :
+                  menu === 'book' ? actionBook?.title ?? 'Book options' :
+                    menu === 'book-libraries' ? 'Libraries' : 'Sort books'} />
             <ModalScrollView style={styles.menuScroll} contentContainerStyle={styles.menuContent}>
             {editingName && <>
               <TextInput value={name} onChangeText={setName} accessibilityLabel="Library name" placeholder="Library name"
@@ -390,6 +466,7 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
             {menu === 'sort' && sortOptions.map((option) => (
               <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: option.id === sort }}
                 accessibilityLabel={option.label} style={styles.option} onPress={() => {
+                  hapticSelection();
                   saveSetting(librarySortKey(selectedGroup), option.id);
                   setSort(option.id);
                   setMenu(undefined);
@@ -398,6 +475,49 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
                 {option.id === sort && <Text importantForAccessibility="no" style={styles.link}>✓</Text>}
               </Pressable>
             ))}
+            {menu === 'filter' && filterOptions.map((option) => (
+              <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: option.id === filter }}
+                accessibilityLabel={option.label} style={styles.option} onPress={() => {
+                  hapticSelection();
+                  saveSetting(filterKey(selectedGroup), option.id);
+                  setFilter(option.id);
+                  setMenu(undefined);
+                }}>
+                <Text style={styles.detailValue}>{option.label}</Text>
+                {option.id === filter && <Text importantForAccessibility="no" style={styles.link}>✓</Text>}
+              </Pressable>
+            ))}
+            {menu === 'book' && actionBook && <>
+              <Pressable accessibilityRole="button" style={styles.option} onPress={() => {
+                setMenu(undefined);
+                onDetails(actionBook, group);
+              }}><Text style={styles.detailValue}>Open details</Text></Pressable>
+              <Pressable accessibilityRole="button" style={styles.option} onPress={() => markBookRead(actionBook, true)}>
+                <Text style={styles.detailValue}>Mark as read</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.option} onPress={() => markBookRead(actionBook, false)}>
+                <Text style={styles.detailValue}>Mark as unread</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.option} onPress={() => setMenu('book-libraries')}>
+                <Text style={styles.detailValue}>Libraries</Text>
+                <Text importantForAccessibility="no" style={styles.link}>›</Text>
+              </Pressable>
+            </>}
+            {menu === 'book-libraries' && actionBook && groups.map((entry) => {
+              const isAll = entry.id === allBooksLibraryId;
+              const checked = isAll
+                ? true
+                : memberships.some(({ libraryId, bookId }) => libraryId === entry.id && bookId === actionBook.id);
+              const label = isAll ? 'All books' : entry.name;
+              return (
+                <Pressable key={entry.id} accessibilityRole="checkbox" accessibilityState={{ checked }}
+                  accessibilityLabel={label} style={styles.option}
+                  onPress={() => void toggleBookLibrary(actionBook, entry.id)}>
+                  <Text style={styles.detailValue}>{label}</Text>
+                  <Text importantForAccessibility="no" style={styles.link}>{checked ? '✓' : '+'}</Text>
+                </Pressable>
+              );
+            })}
             </ModalScrollView>
           </View>
         </KeyboardAvoidingView>

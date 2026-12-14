@@ -47,4 +47,24 @@ In **Browse → Extensions → Royal Road**, use **Connect chapter catalog** wit
 
 The same extension can follow a fiction’s Royal Road RSS feed by URL or numeric ID. The feed provides recent releases, and previously seen entries stay in your followed list. RSS entries contain release metadata. An authorized chapter catalog provides the reading text.
 
-The vendored [RSS source definition](../assets/sources/royal-road.json) comes from [LNReader Sources](https://github.com/kai-demeritt/LNReader-sources/tree/7d71cf4). The community Android LNReader app installs JavaScript plugins through its own fetch and parsing APIs. This app’s iOS distribution uses bundled adapters and data-only catalogs because Apple restricts downloading code that changes app behavior. Royal Road’s terms restrict automated access to site pages. [Upstream extension format](https://github.com/LNReader/lnreader-plugins/blob/master/docs/docs.md) · [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#software-requirements) · [Royal Road Terms of Service](https://www.royalroad.com/tos)
+## Enable sources from an LNReader plugin repository
+
+Open **Browse → Extensions → Plugin repositories** and import an HTTPS `plugins.min.json` URL. Choose **Enable** for an available source and then **Browse** or **Configure**. The repository stays available across launches. Removing the index leaves enabled sources available. Disable the sample source to hide it from Browse. Royal Road catalog and RSS connections are managed separately in its settings. Books already in your library keep their reading progress.
+
+Choose **Import sample repository → Enable LNReader Samples → Browse LNReader Samples** to read *The Lantern at Low Tide*. The sample index and the same JavaScript plugin ship in the app and in the private LNReader Sources repository. The bundled copy works offline on iOS and Android.
+
+The [official LNReader manifest](https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json) identifies Royal Road. Enabling it opens the bundled source's chapter catalog and RSS settings. Upstream plugin entries are matched to their bundled adapter by ID and publisher site. Unavailable adapters are counted in the repository screen.
+
+### Include a chapter catalog in a publisher's repository
+
+A source owner can add the optional LNReader-specific `lnreaderCatalog` property to their `royalroad` entry, for example `"lnreaderCatalog": "./catalog.json"`. The repository and chapter catalog use the same HTTPS origin. The catalog uses the version 1 format above and points to text hosted on that origin.
+
+After importing that repository, **Enable Royal Road** loads the supplied catalog and **Browse Royal Road** lists its books. **Refresh repository** updates the connected catalog together with the index. A regular upstream index omits this property and continues to offer the bundled chapter catalog and RSS settings. Publish a catalog only for stories you are authorized to distribute.
+
+### Royal Road source access
+
+The upstream Royal Road implementation, licensed under MIT, obtains chapter HTML directly from Royal Road and handles its automated-access challenge. Reusing the implementation and obtaining permission to access and display chapters are separate. Production integration needs a Royal Road-approved interface and terms that permit in-app display on iOS and Android. Request separate permission for caching or offline downloads if the interface terms do not cover them. The current app reads authorized chapter catalogs and tracks public RSS releases. [Upstream plugin](https://github.com/LNReader/lnreader-plugins/blob/master/plugins/english/royalroad.ts) · [Upstream license](https://github.com/LNReader/lnreader-plugins/blob/master/LICENSE) · [Royal Road Terms](https://www.royalroad.com/tos)
+
+### Downloadable plugins
+
+The apps use reviewed, bundled adapters. Upstream bundles need a compatible runtime, network and storage APIs, isolation, and an App Review design for downloadable plugins. The [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) cover downloadable code in sections 2.5.2 and 4.7 and third-party content in section 5.2.2. The [upstream plugin contract](https://github.com/LNReader/lnreader-plugins/blob/master/docs/docs.md) describes the JavaScript methods and repository fields.

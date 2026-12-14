@@ -1,4 +1,3 @@
-import { Asset } from 'expo-asset';
 import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import { fromByteArray } from 'base64-js';
@@ -6,7 +5,7 @@ import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 
 import { maxEpubBytes, openEpub } from './epub';
 import { isLegacyKavitaSeries } from './kavita';
-import { type BookMetadata, type Progress, hiddenSampleIds, metadataFor, removeBookData, savedNovels, saveMetadata } from './reader-state';
+import { type BookMetadata, type Progress, metadataFor, removeBookData, savedNovels, saveMetadata } from './reader-state';
 
 import { type Novel } from './sources';
 
@@ -25,26 +24,6 @@ export type Book = {
 } & ({ file: () => Promise<File>; online?: never } | { online: Novel; file?: never });
 
 const shelf = new Directory(Paths.document, 'books');
-
-function sample(format: Format, filename: string, module: number): Book {
-  return {
-    id: `alice-${format}`,
-    title: 'Alice’s Adventures in Wonderland',
-    author: 'Lewis Carroll',
-    filename,
-    format,
-    async file() {
-      const asset = await Asset.fromModule(module).downloadAsync();
-      if (!asset.localUri) throw new Error('The sample could not be opened.');
-      return new File(asset.localUri);
-    },
-  };
-}
-
-const samples = [
-  sample('epub', 'alice-text.epub', require('../assets/samples/alice-text.epub')),
-  sample('pdf', 'alice-pages.pdf', require('../assets/samples/alice-pages.pdf')),
-];
 
 function formatOf(name: string): Format | undefined {
   const extension = /\.(epub|pdf)$/i.exec(name)?.[1].toLowerCase();
@@ -78,8 +57,7 @@ export function onlineBook(novel: Novel, addedAt?: number): Book {
 }
 
 export function allBooks() {
-  const hiddenSamples = hiddenSampleIds();
-  return [...localBooks(), ...savedNovels().map(({ novel, addedAt }) => onlineBook(novel, addedAt)), ...samples.filter(({ id }) => !hiddenSamples.has(id))];
+  return [...localBooks(), ...savedNovels().map(({ novel, addedAt }) => onlineBook(novel, addedAt))];
 }
 
 export async function removeBook(book: Book) {

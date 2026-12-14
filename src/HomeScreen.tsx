@@ -41,7 +41,7 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   const visibleTabs = tabs.filter(({ id }) => id === 'library' || id === 'more' || preferences[id]);
   const current = visibleTabs.find(({ id }) => id === selectedTab) ?? visibleTabs[0];
-  const tabMotion = useNavigationFade(current.id, reduceMotion);
+  const tabMotion = useNavigationFade(current.id, reduceMotion, preferences.screenAnimation);
 
   useEffect(() => {
     if (current.id !== selectedTab) setSelectedTab(current.id);

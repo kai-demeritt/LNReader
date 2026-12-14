@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-export type IconName = 'search' | 'sort' | 'add' | 'more' | 'library' | 'back' | 'history' | 'browse' | 'download' | 'check';
+export type IconName = 'search' | 'sort' | 'filter' | 'add' | 'more' | 'library' | 'back' | 'history' | 'browse' | 'download' | 'check';
 
 export function Icon({ name, color }: { name: IconName; color: string }) {
   const fill = { backgroundColor: color };
@@ -13,6 +13,10 @@ export function Icon({ name, color }: { name: IconName; color: string }) {
       </>}
       {name === 'sort' && <View style={styles.sort}>
         {[18, 12, 6].map((width) => <View key={width} style={[styles.line, fill, { width }]} />)}
+      </View>}
+      {name === 'filter' && <View style={styles.filter}>
+        <View style={[styles.filterTop, stroke]} />
+        <View style={[styles.filterStem, fill]} />
       </View>}
       {name === 'add' && <>
         <View style={[styles.line, styles.plus, fill]} />
@@ -54,6 +58,10 @@ const styles = StyleSheet.create({
   lens: { position: 'absolute', width: 14, height: 14, borderRadius: 7, borderWidth: 2, top: 3, left: 3 },
   handle: { position: 'absolute', width: 8, height: 2, borderRadius: 1, top: 17, left: 14, transform: [{ rotate: '45deg' }] },
   sort: { alignItems: 'center', gap: 3 },
+  filter: { alignItems: 'center', justifyContent: 'center', width: 20, height: 18 },
+  filterTop: { width: 16, height: 8, borderTopWidth: 2, borderLeftWidth: 2, borderRightWidth: 2, borderBottomWidth: 2,
+    borderBottomLeftRadius: 6, borderBottomRightRadius: 6 },
+  filterStem: { width: 2, height: 7, borderRadius: 1 },
   plus: { position: 'absolute', width: 16 },
   vertical: { transform: [{ rotate: '90deg' }] },
   dots: { flexDirection: 'row', gap: 3 },

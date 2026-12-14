@@ -2,6 +2,7 @@ import { saveSetting, setting } from './reader-state';
 
 export type Direction = 'left' | 'right' | 'off';
 export type Layout = 'continuous' | 'horizontal';
+export type PageAnimation = 'slide' | 'fade' | 'none';
 export type Appearance = 'system' | 'on' | 'off';
 export const lineHeights = { compact: 1.4, standard: 1.65, relaxed: 1.9 } as const;
 export const fontFamilies = { serif: 'Georgia, serif', sans: 'system-ui, sans-serif' } as const;
@@ -11,6 +12,7 @@ export type ReadingSettings = {
   swipe: Direction;
   tap: Exclude<Direction, 'off'>;
   layout: Layout;
+  pageAnimation: PageAnimation;
   fontSize: number;
   fontFamily: keyof typeof fontFamilies;
   lineSpacing: keyof typeof lineHeights;
@@ -24,11 +26,13 @@ function readSettings(read: (key: keyof ReadingSettings) => string | undefined):
   const appearance = read('appearance');
   const fontSize = Number(read('fontSize'));
   const spacing = read('lineSpacing');
+  const pageAnimation = read('pageAnimation');
   return {
     appearance: appearance === 'on' || appearance === 'off' ? appearance : 'system',
     swipe: direction(read('swipe'), 'left'),
     tap: read('tap') === 'left' ? 'left' : 'right',
     layout: read('layout') === 'horizontal' ? 'horizontal' : 'continuous',
+    pageAnimation: pageAnimation === 'fade' || pageAnimation === 'none' ? pageAnimation : 'slide',
     fontSize: Number.isInteger(fontSize) && fontSize >= textSize.min && fontSize <= textSize.max ? fontSize : textSize.default,
     fontFamily: read('fontFamily') === 'sans' ? 'sans' : 'serif',
     lineSpacing: spacing === 'compact' || spacing === 'relaxed' ? spacing : 'standard',

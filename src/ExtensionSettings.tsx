@@ -8,37 +8,28 @@ import { connectKavita, defaultKavitaServer, disconnectKavita } from './kavita';
 import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
-import { refreshSavedNovel, removeSourceRepository, savedNovel, saveSourceRepository } from './reader-state';
-import { fetchRoyalRoadChapterCatalog, fetchRoyalRoadNovel, royalRoadName, saveFollowedRoyalRoad,
-  saveRoyalRoadChapterCatalog } from './royal-road';
-import { fetchRepository, type Novel, type Repository } from './sources';
 import { actionText, control, layout } from './ui';
 
-export type Extension = { kind: 'kavita' } | { kind: 'repository'; repository?: Repository } | { kind: 'royal-road' };
+export type Extension = { kind: 'kavita' };
 
-export function ExtensionSettings({ extension, server, reduceMotion, close, onKavitaConnected, onKavitaDisconnected,
-  onRepositoryChanged, royalRoad, onRoyalRoadChanged, royalRoadCatalog, onRoyalRoadCatalogChanged, onRoyalRoadBrowse }: {
-  extension: Extension; server?: string; reduceMotion: boolean; close: () => void;
-  onKavitaConnected: (server: string) => void; onKavitaDisconnected: () => void;
-  onRepositoryChanged: (removedUrl?: string) => void;
-  royalRoad: Novel[]; onRoyalRoadChanged: (novels: Novel[]) => void; onRoyalRoadBrowse: () => void;
-  royalRoadCatalog?: Repository; onRoyalRoadCatalogChanged: (catalog?: Repository) => void;
+export function ExtensionSettings({ server, reduceMotion, close, onKavitaConnected, onKavitaDisconnected }: {
+  extension: Extension;
+  server?: string;
+  reduceMotion: boolean;
+  close: () => void;
+  onKavitaConnected: (server: string) => void;
+  onKavitaDisconnected: () => void;
 }) {
   const colors = usePalette();
   const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const { top, left, right } = useSafeAreaInsets();
-  const isKavita = extension.kind === 'kavita';
-  const isRoyalRoad = extension.kind === 'royal-road';
-  const repository = extension.kind === 'repository' ? extension.repository : undefined;
   const [draftAddress, setDraftAddress] = useState<string>();
-  const [chapterCatalogUrl, setChapterCatalogUrl] = useState(royalRoadCatalog?.url ?? '');
-  const address = draftAddress ?? (isKavita ? server ?? defaultKavitaServer : repository?.url ?? '');
+  const address = draftAddress ?? (server ?? defaultKavitaServer);
   const [authKey, setAuthKey] = useState('');
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const working = useRef(false);
-  const title = isKavita ? 'Kavita' : isRoyalRoad ? royalRoadName : repository?.name ?? 'Add catalog repository';
 
   function goBack() {
     if (!working.current) close();
@@ -63,135 +54,51 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
   }
 
   function button(label: string, action: () => void, primary = false) {
-    return <FeedbackPressable accessibilityRole="button" disabled={!!busy} onPress={action}
-      style={[styles.button, primary && styles.primary, busy && styles.disabled]}>
-      <Text style={[styles.buttonText, primary && styles.primaryText]}>{label}</Text>
-    </FeedbackPressable>;
-  }
-
-  function saveRoyalRoad(novels: Novel[]) {
-    saveFollowedRoyalRoad(novels);
-    onRoyalRoadChanged(novels);
-  }
-
-  async function followRoyalRoad(input: string) {
-    const latest = await fetchRoyalRoadNovel(input);
-    const existing = royalRoad.find(({ id }) => id === latest.id);
-    const chapters = new Map(existing?.chapters.map((chapter) => [chapter.id, chapter]));
-    for (const chapter of latest.chapters) chapters.set(chapter.id, chapter);
-    const updated = { ...latest, chapters: Array.from(chapters.values()) };
-    const saved = savedNovel(latest.id);
-    if (saved) refreshSavedNovel(saved, updated);
-    saveRoyalRoad(existing ? royalRoad.map((entry) => entry.id === latest.id ? updated : entry) : [...royalRoad, updated]);
-    Keyboard.dismiss();
-    setDraftAddress('');
-    setNotice(existing ? 'Feed refreshed.' : 'Fiction followed.');
+    return (
+      <FeedbackPressable accessibilityRole="button" disabled={!!busy} onPress={action}
+        style={[styles.button, primary && styles.primary, busy && styles.disabled]}>
+        <Text style={[styles.buttonText, primary && styles.primaryText]}>{label}</Text>
+      </FeedbackPressable>
+    );
   }
 
   return (
     <EdgeModal onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'fade'}>
       <KeyboardAvoidingView {...swipe} style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ModalHeader title={title} close={goBack} disabled={!!busy} />
+        <ModalHeader title="Kavita" close={goBack} disabled={!!busy} />
         <ModalScrollView contentContainerStyle={styles.content}>
-          {isKavita && <>
-            <Text style={styles.statusText}>{server ? 'Connected to ' + server : 'Connect to your Kavita library.'}</Text>
-            <View style={styles.field}>
-              <Text style={styles.label}>Server address</Text>
-              <TextInput accessibilityLabel="Kavita server address" value={address} onChangeText={setDraftAddress}
-                style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
-                autoComplete="off" textContentType="none"
-                placeholder="https://kavita.example.org" placeholderTextColor={colors.muted} />
-            </View>
-            <View style={styles.field}>
-              <Text style={styles.label}>Auth Key</Text>
-              <TextInput accessibilityLabel="Kavita Auth Key" value={authKey} onChangeText={setAuthKey}
-                style={styles.input} secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!busy}
-                autoComplete="off" textContentType="none" importantForAutofill="no"
-                placeholder={server ? 'Enter an Auth Key to update' : 'Enter an Auth Key'} placeholderTextColor={colors.muted} />
-            </View>
-            <View style={styles.actions}>
-              {button(server ? 'Update connection' : 'Connect Kavita', () => void run('Connecting to Kavita…', async () => {
-                const connected = await connectKavita(address, authKey);
-                Keyboard.dismiss();
-                setAuthKey('');
-                onKavitaConnected(connected);
-              }), true)}
-              {server && button('Disconnect Kavita', () => void run('Disconnecting Kavita…', async () => {
-                await disconnectKavita();
-                Keyboard.dismiss();
-                setDraftAddress(address);
-                setAuthKey('');
-                onKavitaDisconnected();
-                setNotice('Disconnected.');
-              }))}
-            </View>
-          </>}
-          {isRoyalRoad && <>
-            <Text accessibilityRole="header" style={styles.label}>In-app reading</Text>
-            <Text style={styles.statusText}>Connect a chapter catalog provided or authorized by a publisher or author to browse and read those books in LNReader.</Text>
-            <TextInput accessibilityLabel="Royal Road chapter catalog URL" value={chapterCatalogUrl} onChangeText={setChapterCatalogUrl}
+          <Text style={styles.statusText}>{server ? 'Connected to ' + server : 'Connect to your Kavita library.'}</Text>
+          <View style={styles.field}>
+            <Text style={styles.label}>Server address</Text>
+            <TextInput accessibilityLabel="Kavita server address" value={address} onChangeText={setDraftAddress}
               style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
-              placeholder="https://example.org/catalog.json" placeholderTextColor={colors.muted} />
-            <View style={styles.actions}>
-              {button(royalRoadCatalog ? 'Refresh chapter catalog' : 'Connect chapter catalog',
-                () => void run('Loading chapter catalog…', async () => {
-                  const catalog = await fetchRoyalRoadChapterCatalog(chapterCatalogUrl);
-                  saveRoyalRoadChapterCatalog(catalog);
-                  Keyboard.dismiss();
-                  onRoyalRoadCatalogChanged(catalog);
-                  onRoyalRoadBrowse();
-                }), true)}
-              {royalRoadCatalog && button('Disconnect chapter catalog', () => void run('Disconnecting chapter catalog…', () => {
-                saveRoyalRoadChapterCatalog();
-                onRoyalRoadCatalogChanged(undefined);
-                setChapterCatalogUrl('');
-                setNotice('Chapter catalog disconnected.');
-              }))}
-            </View>
-            <Text accessibilityRole="header" style={styles.label}>RSS follows</Text>
-            <Text style={styles.statusText}>A fiction’s RSS feed lists recent chapter releases.</Text>
-            <TextInput accessibilityLabel="Royal Road fiction link or ID" value={address} onChangeText={setDraftAddress}
-              style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
-              placeholder="Royal Road fiction link or ID" placeholderTextColor={colors.muted} />
-            <View style={styles.actions}>
-              {button('Follow fiction', () => void run('Loading feed…', () => followRoyalRoad(address)), true)}
-              {(!!royalRoad.length || royalRoadCatalog) && button('Browse Royal Road', onRoyalRoadBrowse)}
-            </View>
-            {royalRoad.map((novel) => <View key={novel.id} style={styles.field}>
-              <Text style={styles.label}>{novel.title}</Text>
-              <View style={styles.actions}>
-                {button('Refresh feed', () => void run('Refreshing feed…', () => followRoyalRoad(novel.royalRoad!.url)))}
-                {button('Unfollow', () => void run('Unfollowing fiction…', () => {
-                  saveRoyalRoad(royalRoad.filter(({ id }) => id !== novel.id));
-                  setNotice('Fiction unfollowed.');
-                }))}
-              </View>
-            </View>)}
-          </>}
-          {extension.kind === 'repository' && <>
-            <View style={styles.field}>
-              <Text style={styles.label}>Repository address</Text>
-              {repository ? <Text selectable style={styles.statusText}>{repository.url}</Text>
-                : <TextInput accessibilityLabel="Repository URL" value={address} onChangeText={setDraftAddress}
-                  style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
-                  placeholder="https://example.org/catalog.json" placeholderTextColor={colors.muted} />}
-            </View>
-            <View style={styles.actions}>
-              {button(repository ? 'Refresh repository' : 'Add repository', () => void run('Loading repository…', async () => {
-                saveSourceRepository(await fetchRepository(address));
-                Keyboard.dismiss();
-                onRepositoryChanged();
-                if (repository) setNotice('Repository refreshed.');
-                else close();
-              }), true)}
-              {repository && button('Remove repository', () => void run('Removing repository…', () => {
-                removeSourceRepository(repository.url);
-                onRepositoryChanged(repository.url);
-                close();
-              }))}
-            </View>
-          </>}
+              autoComplete="off" textContentType="none"
+              placeholder="https://kavita.example.org" placeholderTextColor={colors.muted} />
+          </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Auth Key</Text>
+            <TextInput accessibilityLabel="Kavita Auth Key" value={authKey} onChangeText={setAuthKey}
+              style={styles.input} secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!busy}
+              autoComplete="off" textContentType="none" importantForAutofill="no"
+              placeholder={server ? 'Enter an Auth Key to update' : 'Enter an Auth Key'} placeholderTextColor={colors.muted} />
+          </View>
+          <View style={styles.actions}>
+            {button(server ? 'Update connection' : 'Connect Kavita', () => void run('Connecting to Kavita…', async () => {
+              const connected = await connectKavita(address, authKey);
+              Keyboard.dismiss();
+              setAuthKey('');
+              onKavitaConnected(connected);
+            }), true)}
+            {server && button('Disconnect Kavita', () => void run('Disconnecting Kavita…', async () => {
+              await disconnectKavita();
+              Keyboard.dismiss();
+              setDraftAddress(address);
+              setAuthKey('');
+              onKavitaDisconnected();
+              setNotice('Disconnected.');
+            }))}
+          </View>
           {busy && <View style={styles.progress} accessibilityLiveRegion="polite">
             {!reduceMotion && <ActivityIndicator color={colors.accent} />}
             <Text style={styles.statusText}>{busy}</Text>

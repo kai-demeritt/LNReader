@@ -14,11 +14,19 @@ export const columnOptions = [
   { value: '4', label: '4' },
 ] as const;
 
+export const screenAnimationOptions = [
+  { value: 'fade', label: 'Fade' },
+  { value: 'slide', label: 'Slide' },
+  { value: 'scale', label: 'Zoom' },
+  { value: 'none', label: 'None' },
+] as const;
+
 export type HomeSettings = Record<OptionalTab, boolean> & {
   columns: (typeof columnOptions)[number]['value'];
   coverProgress: boolean;
   ePaper: boolean;
   reduceMotion: boolean;
+  screenAnimation: (typeof screenAnimationOptions)[number]['value'];
 };
 
 function settingKey(key: keyof HomeSettings) {
@@ -34,6 +42,10 @@ export function homeSettings(): HomeSettings {
     coverProgress: setting(settingKey('coverProgress')) !== 'false',
     ePaper: setting(settingKey('ePaper')) === 'true',
     reduceMotion: setting(settingKey('reduceMotion')) === 'true',
+    screenAnimation: (() => {
+      const value = setting(settingKey('screenAnimation'));
+      return screenAnimationOptions.find((option) => option.value === value)?.value ?? 'fade';
+    })(),
   };
 }
 
