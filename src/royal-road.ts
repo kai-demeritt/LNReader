@@ -4,12 +4,35 @@ import { URL } from 'react-native-url-polyfill';
 
 import definition from '../assets/sources/royal-road.json';
 import { saveSetting, setting } from './reader-state';
-import { fetchRepository, httpsUrl, request, type Chapter, type Novel, type Repository } from './sources';
+import { fetchPluginManifest, fetchRepository, httpsUrl, request, type Chapter, type Novel, type Repository } from './sources';
 
 const followedKey = 'source:royal-road:followed';
 const catalogKey = 'source:royal-road:catalog';
+const pluginRepositoryKey = 'source:royal-road:plugin-repository';
 const maxFeedBytes = 1024 * 1024;
 export const royalRoadName = definition.name;
+
+type RoyalRoadPluginRepository = { url: string; version: string };
+
+export function royalRoadPluginRepository(): RoyalRoadPluginRepository | undefined {
+  const saved = setting(pluginRepositoryKey);
+  return saved ? JSON.parse(saved) as RoyalRoadPluginRepository : undefined;
+}
+
+export async function connectRoyalRoadPluginRepository(input: string): Promise<RoyalRoadPluginRepository> {
+  const { url, plugins } = await fetchPluginManifest(input);
+  const matches = plugins.filter(({ id }) => id === 'royalroad');
+  if (matches.length !== 1) throw new Error('The plugin repository must list one Royal Road entry.');
+  const { site, version } = matches[0];
+  siteUrl(httpsUrl(site));
+  const repository = { url, version };
+  saveSetting(pluginRepositoryKey, JSON.stringify(repository));
+  return repository;
+}
+
+export function disconnectRoyalRoadPluginRepository() {
+  saveSetting(pluginRepositoryKey, '');
+}
 
 export function royalRoadChapterCatalog(): Repository | undefined {
   const saved = setting(catalogKey);

@@ -70,6 +70,35 @@ function optional(value: unknown, name: string, max?: number) {
   return value == null ? undefined : field(value, name, max);
 }
 
+type PluginEntry = {
+  id: string;
+  name: string;
+  site: string;
+  lang: string;
+  version: string;
+  url: string;
+  iconUrl: string;
+};
+
+export async function fetchPluginManifest(input: string): Promise<{ url: string; plugins: PluginEntry[] }> {
+  const url = httpsUrl(input.trim());
+  const manifest: unknown = JSON.parse(strFromU8(await request(url, maxTextBytes, true)));
+  if (!Array.isArray(manifest)) throw new Error('Expected an LNReader plugins.min.json repository.');
+  const plugins = manifest.map((entry: unknown): PluginEntry => {
+    const plugin = object(entry);
+    return {
+      id: field(plugin.id, 'plugin ID'),
+      name: field(plugin.name, 'plugin name'),
+      site: field(plugin.site, 'plugin site', 2048),
+      lang: field(plugin.lang, 'plugin language'),
+      version: field(plugin.version, 'plugin version'),
+      url: httpsUrl(field(plugin.url, 'plugin bundle URL', 2048)),
+      iconUrl: httpsUrl(field(plugin.iconUrl, 'plugin icon URL', 2048)),
+    };
+  });
+  return { url, plugins };
+}
+
 export async function fetchRepository(input: string): Promise<Repository> {
   const url = httpsUrl(input.trim());
   const origin = new URL(url).origin;
