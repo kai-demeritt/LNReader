@@ -16,7 +16,7 @@ import { actionText, control, layout } from './ui';
 export function PluginRepositoriesScreen({ state, onChange, onEnable, onDisable, onBrowse, close, reduceMotion }: {
   state: PluginSettings;
   onChange: (state: PluginSettings) => void;
-  onEnable: (id: PluginId) => void;
+  onEnable: (id: PluginId, repositoryUrl: string) => Promise<void>;
   onDisable: (id: PluginId) => void;
   onBrowse: (id: PluginId) => void;
   close: () => void;
@@ -60,7 +60,15 @@ export function PluginRepositoriesScreen({ state, onChange, onEnable, onDisable,
     );
   }
 
-  const available = new Map(state.repositories.flatMap(({ plugins }) => plugins.map((plugin) => [plugin.id, plugin] as const)));
+  const available = new Map(state.repositories.flatMap(({ url, plugins }) =>
+    plugins.map((plugin) => [plugin.id, { ...plugin, repositoryUrl: url }] as const)));
+  // Prefer the active catalog when both the upstream and a publisher index are present.
+  const catalogRepositories = state.repositories.flatMap(({ url, plugins }) => plugins
+    .filter(({ id, catalogUrl }) => id === 'royalroad' && catalogUrl)
+    .map((plugin) => ({ ...plugin, repositoryUrl: url })));
+  const preferred = catalogRepositories.find(({ repositoryUrl }) => repositoryUrl === state.royalRoadCatalog?.repositoryUrl)
+    ?? catalogRepositories.at(-1);
+  if (preferred) available.set('royalroad', preferred);
 
   return (
     <EdgeModal onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'fade'}>
@@ -87,16 +95,22 @@ export function PluginRepositoriesScreen({ state, onChange, onEnable, onDisable,
           {[...new Set([...available.keys(), ...state.enabled])].map((id) => {
             const plugin = available.get(id);
             const enabled = state.enabled.includes(id);
+            const royalRoadCatalog = state.royalRoadCatalog;
+            const needsCatalogConnection = !!plugin?.catalogUrl && royalRoadCatalog?.catalog.url !== plugin.catalogUrl;
             const name = pluginName(id);
             return <View key={id} style={styles.row}>
               <Text style={styles.title}>{name}</Text>
-              <Text style={styles.secondary}>{id === 'royalroad' ? 'Chapter catalog and RSS settings' : 'Read an original sample story'}</Text>
+              <Text style={styles.secondary}>{id === 'royalroad'
+                ? royalRoadCatalog?.catalog.name ?? (plugin?.catalogUrl ? 'Chapter catalog included' : 'Chapter catalog and RSS settings')
+                : 'Read an original sample story'}</Text>
               {plugin && <Text style={styles.secondary}>Repository version {plugin.version}</Text>}
               <View style={styles.actions}>
                 {enabled ? <>
-                  {button(id === 'royalroad' ? 'Configure Royal Road' : `Browse ${name}`, () => onBrowse(id), true)}
+                  {needsCatalogConnection && plugin
+                    ? button('Connect repository catalog', () => onEnable(id, plugin.repositoryUrl), true)
+                    : button(id === 'royalroad' && !royalRoadCatalog ? 'Configure Royal Road' : `Browse ${name}`, () => onBrowse(id), true)}
                   {button(`Disable ${name}`, () => onDisable(id))}
-                </> : button(`Enable ${name}`, () => onEnable(id), true)}
+                </> : plugin && button(`Enable ${name}`, () => onEnable(id, plugin.repositoryUrl), true)}
               </View>
             </View>;
           })}
@@ -108,6 +122,8 @@ export function PluginRepositoriesScreen({ state, onChange, onEnable, onDisable,
                 {repository.unsupported} entries require adapters unavailable in this app.
               </Text>}
               <View style={styles.actions}>
+                {preferred?.repositoryUrl !== repository.url && catalogRepositories.some(({ repositoryUrl }) => repositoryUrl === repository.url)
+                  && button('Use this Royal Road catalog', () => onEnable('royalroad', repository.url))}
                 {button('Refresh repository', async () => {
                   onChange(repository.url === bundledSampleRepositoryUrl ? importSampleRepository() : await importPluginRepository(repository.url));
                 })}

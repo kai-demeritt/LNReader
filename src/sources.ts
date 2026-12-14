@@ -79,6 +79,7 @@ export type PluginEntry = {
   version: string;
   url: string;
   iconUrl: string;
+  lnreaderCatalog?: string;
 };
 
 export function parsePluginManifest(manifest: unknown): PluginEntry[] {
@@ -93,6 +94,7 @@ export function parsePluginManifest(manifest: unknown): PluginEntry[] {
       version: field(plugin.version, 'plugin version'),
       url: httpsUrl(field(plugin.url, 'plugin bundle URL', 2048)),
       iconUrl: httpsUrl(field(plugin.iconUrl, 'plugin icon URL', 2048)),
+      lnreaderCatalog: optional(plugin.lnreaderCatalog, 'chapter catalog URL', 2048),
     };
   });
 }

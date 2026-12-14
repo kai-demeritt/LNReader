@@ -55,6 +55,12 @@ Choose **Import sample repository → Enable LNReader Samples → Browse LNReade
 
 The [official LNReader manifest](https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json) identifies Royal Road. Enabling it opens the bundled source's chapter catalog and RSS settings. Upstream plugin entries are matched to their bundled adapter by ID and publisher site. Unavailable adapters are counted in the repository screen.
 
+### Include a chapter catalog in a publisher's repository
+
+A source owner can add the optional LNReader-specific `lnreaderCatalog` property to their `royalroad` entry, for example `"lnreaderCatalog": "./catalog.json"`. The repository and chapter catalog use the same HTTPS origin. The catalog uses the version 1 format above and points to text hosted on that origin.
+
+After importing that repository, **Enable Royal Road** loads the supplied catalog and **Browse Royal Road** lists its books. **Refresh repository** updates the connected catalog together with the index. A regular upstream index omits this property and continues to offer the bundled chapter catalog and RSS settings. Publish a catalog only for stories you are authorized to distribute.
+
 ### Royal Road source access
 
 The upstream Royal Road implementation, licensed under MIT, obtains chapter HTML directly from Royal Road and handles its automated-access challenge. Reusing the implementation and obtaining permission to access and display chapters are separate. Production integration needs a Royal Road-approved interface and terms that permit in-app display on iOS and Android. Request separate permission for caching or offline downloads if the interface terms do not cover them. The current app reads authorized chapter catalogs and tracks public RSS releases. [Upstream plugin](https://github.com/LNReader/lnreader-plugins/blob/master/plugins/english/royalroad.ts) · [Upstream license](https://github.com/LNReader/lnreader-plugins/blob/master/LICENSE) · [Royal Road Terms](https://www.royalroad.com/tos)
