@@ -1,20 +1,16 @@
-import { URL } from 'react-native-url-polyfill';
-
 import sampleManifest from '../assets/sources/plugins.min.json';
 import { installPluginBundle, removePluginBundle } from './plugin-runtime';
 import { saveSetting, setting } from './reader-state';
-import { fetchRoyalRoadChapterCatalog } from './royal-road';
-import { fetchPluginManifest, httpsUrl, parsePluginManifest, type PluginEntry, type Repository } from './sources';
+import { fetchPluginManifest, parsePluginManifest, type PluginEntry } from './sources';
 
 export type PluginId = string;
-export type RepositoryPlugin = PluginEntry & { catalogUrl?: string };
+export type RepositoryPlugin = PluginEntry;
 export type PluginRepository = { url: string; plugins: RepositoryPlugin[] };
 export type EnabledPlugin = { id: string; name: string; site: string; version: string; repositoryUrl: string };
 export type PluginSettings = {
   repositories: PluginRepository[];
   enabled: string[];
   installed?: Record<string, EnabledPlugin>;
-  royalRoadCatalog?: { repositoryUrl: string; catalog: Repository };
 };
 
 export const bundledSampleRepositoryUrl = 'bundled:lnreader-samples';
@@ -44,66 +40,33 @@ export function pluginSettings(): PluginSettings {
       repositories: parsed.repositories ?? [],
       enabled: parsed.enabled ?? [],
       installed: parsed.installed ?? {},
-      royalRoadCatalog: parsed.royalRoadCatalog,
     };
   }
-  const saved = setting('source:royal-road:plugin-repository');
-  if (!saved) return { repositories: [], enabled: [], installed: {} };
-  const { url, version } = JSON.parse(saved) as { url: string; version: string };
-  return {
-    repositories: [{
-      url,
-      plugins: [{
-        id: 'royalroad',
-        name: 'Royal Road',
-        site: 'https://www.royalroad.com',
-        lang: 'English',
-        version,
-        url,
-        iconUrl: url,
-      }],
-    }],
-    enabled: [],
-    installed: {},
-  };
+  return { repositories: [], enabled: [], installed: {} };
 }
 
 function readPluginRepository(url: string, entries: PluginEntry[]): PluginRepository {
   const plugins = new Map<string, RepositoryPlugin>();
   for (const entry of entries) {
     if (plugins.has(entry.id)) continue;
-    const plugin: RepositoryPlugin = { ...entry };
-    if (entry.id === 'royalroad' && entry.lnreaderCatalog) {
-      const catalogUrl = httpsUrl(entry.lnreaderCatalog, url);
-      if (new URL(catalogUrl).origin !== new URL(url).origin) {
-        throw new Error('The Royal Road chapter catalog must use the plugin repository’s HTTPS origin.');
-      }
-      plugin.catalogUrl = catalogUrl;
-    }
-    plugins.set(plugin.id, plugin);
+    plugins.set(entry.id, { ...entry });
   }
   return { url, plugins: [...plugins.values()] };
 }
 
 export async function importPluginRepository(input: string) {
   const { url, plugins } = await fetchPluginManifest(input);
-  const repository = readPluginRepository(url, plugins);
-  const existing = pluginSettings().royalRoadCatalog;
-  if (existing?.repositoryUrl !== url) return savePluginRepository(repository);
-
-  const catalogUrl = repository.plugins.find(({ id }) => id === 'royalroad')?.catalogUrl;
-  const catalog = catalogUrl && await fetchRoyalRoadChapterCatalog(catalogUrl);
-  return savePluginRepository(repository, { royalRoadCatalog: catalog ? { repositoryUrl: url, catalog } : undefined });
+  return savePluginRepository(readPluginRepository(url, plugins));
 }
 
 export function importSampleRepository() {
   return savePluginRepository(readPluginRepository(bundledSampleRepositoryUrl, parsePluginManifest(sampleManifest)));
 }
 
-function savePluginRepository(repository: PluginRepository, changes?: Pick<PluginSettings, 'royalRoadCatalog'>) {
+function savePluginRepository(repository: PluginRepository) {
   const state = pluginSettings();
   const repositories = state.repositories.filter(({ url }) => url !== repository.url);
-  return updatePluginSettings({ ...state, ...changes, repositories: [...repositories, repository] });
+  return updatePluginSettings({ ...state, repositories: [...repositories, repository] });
 }
 
 export function removePluginRepository(url: string) {
@@ -117,11 +80,7 @@ export async function enablePlugin(id: string, repositoryUrl: string) {
   const plugin = repository?.plugins.find((entry) => entry.id === id);
   if (!plugin) throw new Error('Import a repository that provides this source.');
 
-  const catalog = id === 'royalroad' && plugin.catalogUrl
-    ? await fetchRoyalRoadChapterCatalog(plugin.catalogUrl)
-    : undefined;
-
-  if (repositoryUrl !== bundledSampleRepositoryUrl && !catalog) {
+  if (repositoryUrl !== bundledSampleRepositoryUrl) {
     await installPluginBundle(plugin.id, plugin.url);
   }
 
@@ -139,7 +98,6 @@ export async function enablePlugin(id: string, repositoryUrl: string) {
     ...state,
     enabled: [...new Set([...state.enabled, id])],
     installed,
-    royalRoadCatalog: catalog ? { repositoryUrl, catalog } : state.royalRoadCatalog,
   });
 }
 
@@ -152,7 +110,6 @@ export function disablePlugin(id: string) {
     ...state,
     enabled: state.enabled.filter((value) => value !== id),
     installed,
-    royalRoadCatalog: id === 'royalroad' ? undefined : state.royalRoadCatalog,
   });
 }
 

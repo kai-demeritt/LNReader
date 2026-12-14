@@ -52,6 +52,9 @@ const swipeOptions = [
 const tapOptions = [
   { value: 'left', label: 'Left edge' }, { value: 'right', label: 'Right edge' },
 ] as const;
+const pageAnimationOptions = [
+  { value: 'slide', label: 'Slide' }, { value: 'fade', label: 'Fade' }, { value: 'none', label: 'None' },
+] as const;
 const fonts = [{ value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans serif' }] as const;
 const spacing = [
   { value: 'compact', label: 'Compact' }, { value: 'standard', label: 'Standard' }, { value: 'relaxed', label: 'Relaxed' },
@@ -117,6 +120,9 @@ function ReaderOptions({ settings, change, format }: { settings: ReadingSettings
         select={(value) => change('swipe', value)} />}
       {settings.layout === 'horizontal' && <Choices title="Tap to go forward" value={settings.tap} options={tapOptions}
         select={(value) => change('tap', value)} />}
+      {format !== 'pdf' && settings.layout === 'horizontal' && <Choices title="Page turn animation"
+        value={settings.pageAnimation} options={pageAnimationOptions}
+        select={(value) => change('pageAnimation', value)} />}
     </>
   );
 }

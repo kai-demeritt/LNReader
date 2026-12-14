@@ -352,3 +352,72 @@ export function saveSourceRepository(repository: Repository) {
 export function removeSourceRepository(url: string) {
   db().runSync('DELETE FROM source_repositories WHERE url = ?', url);
 }
+
+export function sourceOrder(): string[] {
+  const raw = setting('source:order');
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSourceOrder(order: string[]) {
+  saveSetting('source:order', JSON.stringify(order));
+}
+
+export function kavitaInstalled(): boolean {
+  return setting('extension:kavita:installed') === 'true';
+}
+
+export function setKavitaInstalled(installed: boolean) {
+  saveSetting('extension:kavita:installed', installed ? 'true' : 'false');
+}
+
+export function migrateNovel(fromId: string, toNovel: Novel) {
+  const oldProgress = progressFor(fromId);
+  const oldRead = chapterReadStates(fromId);
+  const oldMemberships = libraryMemberships()
+    .filter(({ bookId }) => bookId === fromId)
+    .map(({ libraryId }) => libraryId);
+  const oldSettings = setting(`book-settings:${fromId}`);
+  const total = toNovel.chapters.length;
+  const readCount = oldRead.size > 0 ? oldRead.size : Math.max(0, (oldProgress?.position ?? 1) - 1);
+
+  db().withTransactionSync(() => {
+    db().runSync(
+      'INSERT INTO online_books (id, novel, added_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET novel = excluded.novel',
+      toNovel.id, JSON.stringify(toNovel), Date.now(),
+    );
+    for (const libraryId of oldMemberships) {
+      if (libraryId !== allBooksLibraryId) {
+        db().runSync('INSERT OR IGNORE INTO library_books (library_id, book_id) VALUES (?, ?)', libraryId, toNovel.id);
+      }
+    }
+    if (total > 0) {
+      const clampedRead = Math.min(total, readCount);
+      if (clampedRead > 0) {
+        const readIds = toNovel.chapters.slice(0, clampedRead).map(({ id }) => id);
+        for (const chapterId of readIds) {
+          db().runSync('INSERT OR IGNORE INTO chapter_reads (book_id, chapter_id) VALUES (?, ?)', toNovel.id, chapterId);
+        }
+      }
+      const nextPosition = Math.min(total, Math.max(1, oldProgress?.position ?? (clampedRead + 1)));
+      const fraction = oldProgress && nextPosition === oldProgress.position ? oldProgress.fraction : 0;
+      db().runSync(
+        `INSERT INTO progress (id, position, total, fraction) VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET position = excluded.position, total = excluded.total, fraction = excluded.fraction`,
+        toNovel.id, nextPosition, total, fraction,
+      );
+    }
+    if (oldSettings) {
+      db().runSync(
+        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        `book-settings:${toNovel.id}`, oldSettings,
+      );
+    }
+    removeBookData(fromId);
+  });
+}

@@ -144,19 +144,6 @@ export async function fetchRepository(input: string): Promise<Repository> {
   return { url, name, novels };
 }
 
-const gutenberg = [
-  [84, 'Frankenstein', 'Mary Shelley'],
-  [345, 'Dracula', 'Bram Stoker'],
-  [43, 'The Strange Case of Dr. Jekyll and Mr. Hyde', 'Robert Louis Stevenson'],
-  [36, 'The War of the Worlds', 'H. G. Wells'],
-  [35, 'The Time Machine', 'H. G. Wells'],
-  [103, 'Around the World in Eighty Days', 'Jules Verne'],
-  [1661, 'The Adventures of Sherlock Holmes', 'Arthur Conan Doyle'],
-  [1342, 'Pride and Prejudice', 'Jane Austen'],
-  [11, 'Alice’s Adventures in Wonderland', 'Lewis Carroll'],
-  [174, 'The Picture of Dorian Gray', 'Oscar Wilde'],
-] as const;
-
 function matches(novel: Novel, query: string) {
   return `${novel.title} ${novel.author ?? ''}`.toLowerCase().includes(query.trim().toLowerCase());
 }
@@ -175,26 +162,6 @@ function openArchive(url: string, signal?: AbortSignal) {
   archive = { url, signal, epub };
   return epub;
 }
-
-export const gutenbergSource: Source = {
-  async search(query) {
-    return gutenberg.map(([id, title, author]): Novel => ({
-      id: `online:gutenberg:${id}`, title, author, source: 'Project Gutenberg',
-      epub: `https://www.gutenberg.org/cache/epub/${id}/pg${id}-images.epub`, chapters: [],
-    })).filter((novel) => matches(novel, query));
-  },
-  async details(novel) {
-    if (!novel.epub) throw new Error('Missing EPUB address.');
-    const epub = await openArchive(novel.epub);
-    return { ...novel, cover: epub.cover, summary: epub.summary,
-      chapters: Array.from({ length: epub.count }, (_, index) => ({ id: String(index), title: `Chapter ${index + 1}` })) };
-  },
-  async chapter(novel, chapter) {
-    if (!novel.epub) throw new Error('Missing EPUB address.');
-    const epub = await openArchive(novel.epub);
-    return epub.chapterBody(Number(chapter.id));
-  },
-};
 
 export function catalogSource(repository: Repository): Source {
   return {
@@ -260,7 +227,7 @@ export function resolveNovel(novel: Novel) {
   if (novel.chapters.length) return Promise.resolve(novel);
   if (novel.kavita) return resolveKavitaNovel(novel);
   if (novel.plugin) return pluginSource(novel.plugin.id).details(novel);
-  return novel.epub ? gutenbergSource.details(novel) : Promise.resolve(novel);
+  return Promise.resolve(novel);
 }
 
 export async function fetchNovelChapter(novel: Novel, chapter: Chapter, signal?: AbortSignal) {

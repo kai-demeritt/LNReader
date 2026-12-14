@@ -4,7 +4,10 @@ import { fontFamilies, lineHeights, type ReadingSettings } from './reading-setti
 export type Location = { index: number; fraction: number };
 
 export function epubPage(body: string, settings: ReadingSettings, location: Location, theme: typeof day, online = false, reduceMotion = false) {
-  const navigation = JSON.stringify({ swipe: settings.swipe, tap: settings.tap, layout: settings.layout, online, reduceMotion, ...location });
+  const navigation = JSON.stringify({
+    swipe: settings.swipe, tap: settings.tap, layout: settings.layout,
+    pageAnimation: settings.pageAnimation, online, reduceMotion, ...location,
+  });
   // Book HTML is rebuilt from an allowlist. Only this app-owned script receives the CSP nonce.
   return `<!doctype html>
 <html class="${settings.layout}"><head>
@@ -88,11 +91,14 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
 
   function animateMain(fromX, fromOpacity, duration) {
     pageAnimation?.cancel();
-    if (reducedMotion()) return;
-    pageAnimation = main.animate(
-      [{ transform: 'translateX(' + fromX + 'px)', opacity: fromOpacity }, { transform: 'translateX(0px)', opacity: 1 }],
-      { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-    );
+    if (reducedMotion() || prefs.pageAnimation === 'none') return;
+    const keyframes = prefs.pageAnimation === 'fade'
+      ? [{ opacity: 0.25 }, { opacity: 1 }]
+      : [{ transform: 'translateX(' + fromX + 'px)', opacity: fromOpacity }, { transform: 'translateX(0px)', opacity: 1 }];
+    pageAnimation = main.animate(keyframes, {
+      duration: prefs.pageAnimation === 'fade' ? 180 : duration,
+      easing: prefs.pageAnimation === 'fade' ? 'ease-out' : 'cubic-bezier(0.22, 1, 0.36, 1)',
+    });
   }
 
   window.lnTurn = (delta, fromOffset = 0) => {
@@ -115,7 +121,7 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
     scrollToOffset(turnTarget, !horizontal);
     if (horizontal) {
       const startX = fromOffset ? fromOffset + delta * pageWidth() * 0.35 : delta * pageWidth() * 0.28;
-      animateMain(startX, fromOffset ? 0.75 : 0.45, elapsed < 180 ? 150 : 230);
+      animateMain(startX, fromOffset ? 0.85 : 0.85, elapsed < 180 ? 140 : 210);
     }
   };
 
@@ -188,7 +194,7 @@ export function epubPage(body: string, settings: ReadingSettings, location: Loca
       ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
   }, { passive: true });
   document.addEventListener('touchmove', (event) => {
-    if (!horizontal || !ready || !start || prefs.swipe === 'off' || reducedMotion() || event.touches.length !== 1) return;
+    if (!horizontal || !ready || !start || prefs.swipe === 'off' || prefs.pageAnimation !== 'slide' || reducedMotion() || event.touches.length !== 1) return;
     const touch = event.touches[0];
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
