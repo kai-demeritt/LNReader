@@ -2,13 +2,16 @@ import { strFromU8 } from 'fflate';
 import { URL } from 'react-native-url-polyfill';
 import { maxEpubBytes, openEpub } from './epub';
 import { readKavitaChapter, resolveKavitaNovel } from './kavita';
+import {
+  defaultPluginFilters, loadInstalledPlugin, type PluginInstance, resolvePluginAssetUrl,
+} from './plugin-runtime';
 
 export type Chapter = { id: string; title: string; url?: string; kavitaFile?: { id: number; index?: number } };
 export type Novel = {
   id: string; title: string; author?: string; cover?: string; summary?: string;
   source: string; epub?: string; kavita?: { server: string; seriesId: number; bookId?: number }; chapters: Chapter[];
   royalRoad?: { fictionId: string; url: string };
-  plugin?: { id: ReadingPluginId; path: string };
+  plugin?: { id: string; path: string };
 };
 export type Repository = { url: string; name: string; novels: Novel[] };
 export type Source = {
@@ -201,34 +204,27 @@ export function catalogSource(repository: Repository): Source {
   };
 }
 
-type PluginNovelItem = { path: string; name: string; cover?: string };
-type ReadingPlugin = {
-  name: string;
-  popularNovels(page: number): Promise<PluginNovelItem[]>;
-  searchNovels(query: string, page: number): Promise<PluginNovelItem[]>;
-  parseNovel(path: string): Promise<PluginNovelItem & {
-    author?: string; summary?: string; chapters?: { name: string; path: string }[];
-  }>;
-  parseChapter(path: string): Promise<string>;
+// These modules ship with the app. Repository entries can also load dynamically from downloaded bundles.
+const bundledReadingPlugins: Record<string, PluginInstance> = {
+  'lnreader-samples': require('./bundled-plugins/lnreader-samples.js').default as PluginInstance,
 };
 
-// These modules ship with the app. Repository entries identify them by ID.
-const bundledReadingPlugins = {
-  'lnreader-samples': require('./bundled-plugins/lnreader-samples.js').default as ReadingPlugin,
-};
+function resolvePluginInstance(id: string): PluginInstance {
+  return bundledReadingPlugins[id] ?? loadInstalledPlugin(id);
+}
 
-type ReadingPluginId = keyof typeof bundledReadingPlugins;
-
-export function bundledPluginSource(id: ReadingPluginId): Source {
-  const plugin = bundledReadingPlugins[id];
+export function pluginSource(id: string): Source {
   return {
     async search(query) {
+      const plugin = resolvePluginInstance(id);
       const search = query.trim();
-      const items = search ? await plugin.searchNovels(search, 1) : await plugin.popularNovels(1);
+      const items = search
+        ? await plugin.searchNovels(search, 1)
+        : await plugin.popularNovels(1, { showLatestNovels: false, filters: defaultPluginFilters(plugin.filters) });
       return items.map(({ path, name, cover }): Novel => ({
         id: `online:${id}:${encodeURIComponent(path)}`,
         title: name,
-        cover,
+        cover: resolvePluginAssetUrl(plugin.site, cover),
         source: plugin.name,
         chapters: [],
         plugin: { id, path },
@@ -236,12 +232,26 @@ export function bundledPluginSource(id: ReadingPluginId): Source {
     },
     async details(novel) {
       if (!novel.plugin) throw new Error('Missing plugin book path.');
-      const { author, cover, summary, chapters = [] } = await plugin.parseNovel(novel.plugin.path);
-      return { ...novel, author, cover: cover ?? novel.cover, summary,
-        chapters: chapters.map(({ name, path }) => ({ id: path, title: name })) };
+      const plugin = resolvePluginInstance(id);
+      const parsed = await plugin.parseNovel(novel.plugin.path);
+      let chapterItems = parsed.chapters ?? [];
+      if (!chapterItems.length && plugin.parsePage && parsed.totalPages && parsed.totalPages > 0) {
+        const pageResult = await plugin.parsePage(novel.plugin.path, '1');
+        chapterItems = pageResult.chapters ?? [];
+      }
+      return {
+        ...novel,
+        author: parsed.author,
+        cover: resolvePluginAssetUrl(plugin.site, parsed.cover) ?? novel.cover,
+        summary: parsed.summary,
+        chapters: chapterItems.map(({ name, path }) => ({ id: path, title: name })),
+      };
     },
     async chapter(_, chapter) {
-      return plugin.parseChapter(chapter.id);
+      const plugin = resolvePluginInstance(id);
+      const body = await plugin.parseChapter(chapter.id);
+      if (!body.trim()) throw new Error('The source returned an empty chapter.');
+      return body;
     },
   };
 }
@@ -249,12 +259,12 @@ export function bundledPluginSource(id: ReadingPluginId): Source {
 export function resolveNovel(novel: Novel) {
   if (novel.chapters.length) return Promise.resolve(novel);
   if (novel.kavita) return resolveKavitaNovel(novel);
-  if (novel.plugin) return bundledPluginSource(novel.plugin.id).details(novel);
+  if (novel.plugin) return pluginSource(novel.plugin.id).details(novel);
   return novel.epub ? gutenbergSource.details(novel) : Promise.resolve(novel);
 }
 
 export async function fetchNovelChapter(novel: Novel, chapter: Chapter, signal?: AbortSignal) {
-  if (novel.plugin) return bundledPluginSource(novel.plugin.id).chapter(novel, chapter);
+  if (novel.plugin) return pluginSource(novel.plugin.id).chapter(novel, chapter);
   if (novel.royalRoad) throw new Error('Connect a Royal Road chapter catalog to read in LNReader.');
   if (novel.kavita) return readKavitaChapter(novel, chapter, signal);
   if (novel.epub) return (await openArchive(novel.epub, signal)).chapterBody(Number(chapter.id));
