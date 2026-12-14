@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { URL } from 'react-native-url-polyfill';
 
 import { maxEpubBytes, openEpub } from './epub';
+import { saveSetting, setting } from './reader-state';
 import { type Chapter, type Novel, type Source } from './sources';
 
 const secureKey = 'lnreader.kavita.connection';
@@ -21,6 +22,12 @@ async function connection(): Promise<Connection | undefined> {
 }
 
 export async function configuredKavitaServer() {
+  if (setting('app:keychain-synced') !== '1') {
+    // iOS Keychain survives app uninstalls; clear stale credentials on a fresh database.
+    await SecureStore.deleteItemAsync(secureKey);
+    saveSetting('app:keychain-synced', '1');
+    return undefined;
+  }
   return (await connection())?.server;
 }
 
