@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppearanceOptions, useAppAppearance } from './AppAppearance';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
-import { columnOptions, optionalTabs, type HomeSettings } from './home-settings';
+import { columnOptions, optionalTabs, screenAnimationOptions, type HomeSettings } from './home-settings';
 import { type Format } from './library';
 import { ModalHeader } from './ModalHeader';
 import { useNavigationFade, useModalSwipe } from './navigation-motion';
@@ -162,6 +162,8 @@ export function SettingsScreen({ settings, change, preferences, changePreference
         <Text style={styles.subtitle}>Uses high-contrast colors and still page turns. Your reading layout returns when e-paper mode is off.</Text>
         <SwitchRow label="Reduce motion" value={preferences.reduceMotion}
           onChange={(value) => changePreference('reduceMotion', value)} />
+        <Choices title="Screen transitions" value={preferences.screenAnimation} options={screenAnimationOptions}
+          select={(value) => changePreference('screenAnimation', value)} />
         <Text style={styles.subtitle}>Turns off page and screen animations. The device’s setting also applies.</Text>
         <Choices title="Night mode" value={settings.appearance} options={appearanceOptions}
           select={(value) => change('appearance', value)} />

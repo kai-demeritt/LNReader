@@ -217,6 +217,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
               setSourceId(kavitaFilter);
               setQuery('');
             }}
+            reduceMotion={reduceMotion}
           />
         )}
 
@@ -277,6 +278,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
                 )}
                 {!!state.books.length && (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                    style={styles.carouselEdge}
                     contentContainerStyle={styles.carouselContent} keyboardShouldPersistTaps="handled">
                     {state.books.map((item) => (
                       <FeedbackPressable key={item.id} accessibilityRole="button"
@@ -413,7 +415,8 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   carouselSection: { gap: 10, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   carouselHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
   carouselSpinner: { alignSelf: 'flex-start' },
-  carouselContent: { gap: 12, paddingVertical: 2 },
+  carouselEdge: { marginHorizontal: -layout.gutter },
+  carouselContent: { paddingHorizontal: layout.gutter, gap: 12, paddingVertical: 2 },
   carouselCard: { width: 104, gap: 6 },
   carouselCover: { width: 104, height: 152, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surface },
   carouselTitle: { fontSize: 13, lineHeight: 17, fontWeight: '500', color: colors.ink },

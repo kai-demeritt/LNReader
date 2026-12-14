@@ -572,6 +572,7 @@ function AppContent() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [systemReduceMotion, setSystemReduceMotion] = useState(false);
   const reduceMotion = preferences.ePaper || preferences.reduceMotion || systemReduceMotion;
+  const screenReduceMotion = reduceMotion || preferences.screenAnimation === 'none';
   const readerTransition = useRef(new Animated.Value(session ? 1 : 0)).current;
   const closingReader = useRef(false);
   const book = session?.book;
@@ -658,7 +659,7 @@ function AppContent() {
       <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
       <View style={styles.screen} accessibilityElementsHidden={!!book}
         importantForAccessibility={book ? 'no-hide-descendants' : 'auto'}>
-        <HomeScreen active={!book && !settingsOpen} reduceMotion={reduceMotion} onOpen={openBook}
+        <HomeScreen active={!book && !settingsOpen} reduceMotion={screenReduceMotion} onOpen={openBook}
           onResume={(entry) => openBook(entry, undefined, 'Back to history')}
           preferences={preferences} onSettings={() => setSettingsOpen(true)} />
       </View>
@@ -669,7 +670,7 @@ function AppContent() {
             reduceMotion={reduceMotion} onSettings={() => setSettingsOpen(true)} />
         </View>
       </Animated.View>}
-      <SettingsScreen visible={settingsOpen} reduceMotion={reduceMotion} format={book?.format} settings={settings} change={changeSetting}
+      <SettingsScreen visible={settingsOpen} reduceMotion={screenReduceMotion} format={book?.format} settings={settings} change={changeSetting}
         preferences={preferences} changePreference={changePreference}
         reset={session ? () => {
           saveBookSettings(session.book.id, defaults);

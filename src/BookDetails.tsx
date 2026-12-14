@@ -1,5 +1,5 @@
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, BackHandler, Easing, StyleSheet, Text, TextInput, View } from 'react-native';
+import { memo, type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Animated, BackHandler, Easing, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from './BookCover';
@@ -22,6 +22,44 @@ import { fetchNovelChapter, resolveNovel, type Chapter, type Novel } from './sou
 import { actionText, control, layout } from './ui';
 
 type DetailAction = { primary?: boolean; disabled?: boolean; destructive?: boolean; whileBusy?: boolean };
+
+const ChapterRow = memo(function ChapterRow({
+  chapter, index, current, saved, readState, feedOnly, busy, showDownload, onOpen, onMenu, onToggleDownload, styles, accentColor, mutedColor,
+}: {
+  chapter: Chapter;
+  index: number;
+  current: boolean;
+  saved: boolean;
+  readState: boolean | undefined;
+  feedOnly: boolean;
+  busy: boolean;
+  showDownload: boolean;
+  onOpen: (index: number) => void;
+  onMenu: (index: number) => void;
+  onToggleDownload: (chapter: Chapter, saved: boolean) => void;
+  styles: ReturnType<typeof makeStyles>;
+  accentColor: string;
+  mutedColor: string;
+}) {
+  const status = [readState === true ? 'Read' : readState === undefined && current ? 'Current chapter' : 'Unread',
+    saved && 'Downloaded'].filter(Boolean).join(' · ');
+  return (
+    <View style={styles.chapterRow}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${feedOnly ? 'Options for' : 'Read'} ${chapter.title}`}
+        accessibilityHint={status} accessibilityActions={[{ name: 'chapterOptions', label: 'Chapter options' }]}
+        onAccessibilityAction={() => onMenu(index)} onLongPress={() => onMenu(index)} disabled={busy}
+        onPress={() => feedOnly ? onMenu(index) : onOpen(index)} style={[styles.chapterLink, current && styles.currentChapter]}>
+        <Text style={styles.chapterTitle}>{chapter.title}</Text>
+        {(readState !== undefined || current || saved) && <Text style={styles.secondary}>{status}</Text>}
+      </Pressable>
+      {showDownload && <Pressable accessibilityRole="button"
+        accessibilityLabel={saved ? `Remove download for ${chapter.title}` : `Download ${chapter.title}`}
+        disabled={busy} style={styles.downloadAction} onPress={() => onToggleDownload(chapter, saved)}>
+        <Icon name={saved ? 'check' : 'download'} color={saved ? accentColor : mutedColor} />
+      </Pressable>}
+    </View>
+  );
+});
 
 type BookDetailsProps = {
   active: boolean; book: Book; group?: LibraryGroup; fromBrowse?: boolean; close: () => void; reduceMotion: boolean;
@@ -146,11 +184,13 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
           setNotice('Removed from library.');
         });
       } else if (novel) {
-        await run('Adding to library…', () => {
+        try {
           saveNovel(novel);
           setInLibrary(true);
-          setMemberships(libraryMemberships());
-        });
+          setError(undefined);
+        } catch {
+          setError('Could not add this book to the library.');
+        }
       }
       return;
     }
@@ -319,152 +359,174 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
     </Pressable>;
   }
 
+  const handleChapterOpen = useCallback((index: number) => {
+    read(index);
+  }, [resolved, feedOnly, chapters.length, resumeIndex]);
+
+  const handleChapterMenu = useCallback((index: number) => {
+    setChapterMenu(index);
+  }, []);
+
+  const handleToggleDownload = useCallback((chapter: Chapter, saved: boolean) => {
+    if (!novel) return;
+    if (saved) confirmRemoval(novel, chapter);
+    else download(novel, [chapter]);
+  }, [novel]);
+
+  const headerContent = (
+    <View style={styles.headerBlock}>
+      <View style={styles.hero}>
+        {shown.cover ? <Pressable accessibilityRole="button" accessibilityLabel="View full-screen cover"
+          onPress={() => setCoverOpen(true)}>
+          <BookCover cover={shown.cover} large />
+        </Pressable> : <BookCover large />}
+        <View style={styles.heroCopy}>
+          <Text accessibilityRole="header" style={styles.title}>{shown.title}</Text>
+          {shown.author && <Text style={styles.secondary}>{shown.author}</Text>}
+          <Text style={styles.secondary}>{shown.online?.source ?? shown.format.toUpperCase()}</Text>
+          {(!opensKavitaSeries || resolved || series?.legacy) && <Text style={styles.secondary}>{readingPosition(shown, progress)}</Text>}
+        </View>
+      </View>
+      {!resolved && !series && <View style={styles.detail} accessibilityLiveRegion="polite">
+        {loadError ? <>
+          <Text accessibilityRole="alert" style={styles.error}>{loadError}</Text>
+          {button('Retry', () => { setLoadError(undefined); setAttempt((previous) => previous + 1); })}
+        </> : <View style={styles.status}>
+          {!reduceMotion && <ActivityIndicator color={colors.accent} />}
+          <Text style={styles.secondary}>{opensKavitaSeries ? 'Loading books…' : 'Loading chapters…'}</Text>
+        </View>}
+      </View>}
+      {series && <View style={styles.detail}>
+        <Text accessibilityRole="header" style={styles.chapterHeading}>{series.books.length} {series.books.length === 1 ? 'book' : 'books'}</Text>
+        {series.books.map((entry) => {
+          const legacy = series.legacy;
+          const index = legacy?.chapters.findIndex(({ kavitaFile, id }) =>
+            kavitaFile?.id === entry.kavita?.bookId && available.has(id)) ?? -1;
+          return (
+            <View key={entry.id} style={styles.chapterRow}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Open ${entry.title}`}
+                onPress={() => onSelectBook(onlineBook(entry), true)} style={styles.chapterLink}>
+                <Text style={styles.chapterTitle}>{entry.title}</Text>
+              </Pressable>
+              {legacy && index >= 0 && <Pressable accessibilityRole="button" accessibilityLabel={`Read previous download of ${entry.title}`}
+                onPress={() => onRead(onlineBook(legacy), { index, total: legacy.chapters.length })} style={styles.downloadAction}>
+                <Icon name="download" color={colors.accent} />
+              </Pressable>}
+            </View>
+          );
+        })}
+        {series.legacy && !!available.size && <Text style={styles.secondary}>Use the download icon to open a previously saved copy.</Text>}
+        {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        {notice && <Text accessibilityLiveRegion="polite" style={styles.secondary}>{notice}</Text>}
+      </View>}
+      {resolved && <>
+        <View style={styles.actions}>
+          {novel && !inLibrary && <Pressable accessibilityRole="button" disabled={!!busy} style={styles.toolbarAction}
+            onPress={() => setManageLibrary(true)}>
+            <Icon name="add" color={colors.accent} />
+            <Text style={styles.buttonText}>Add to library</Text>
+          </Pressable>}
+          {inLibrary && <Pressable accessibilityRole="button" accessibilityLabel="Manage library membership"
+            accessibilityState={{ expanded: manageLibrary }} disabled={!!busy} style={styles.toolbarAction}
+            onPress={() => setManageLibrary(true)}>
+            <Icon name="library" color={colors.accent} />
+            <Text style={styles.buttonText}>In library</Text>
+          </Pressable>}
+          {inLibrary && novel && !feedOnly && <Pressable accessibilityRole="button" accessibilityLabel="Manage downloads"
+            accessibilityState={{ expanded: manage }} disabled={!!busy} style={styles.toolbarAction} onPress={() => setManage(!manage)}>
+            <Icon name="download" color={colors.accent} />
+            <Text style={styles.buttonText}>Downloads</Text>
+          </Pressable>}
+        </View>
+        {shown.summary && <View style={styles.detail}>
+          <Text style={styles.label}>Summary</Text>
+          <Text style={styles.summary} numberOfLines={expanded ? undefined : 3}>{shown.summary}</Text>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded }} style={styles.linkButton}
+            onPress={() => setExpanded(!expanded)}>
+            <Text style={styles.buttonText}>{expanded ? 'Show less' : 'Read full summary'}</Text>
+          </Pressable>
+        </View>}
+        {feedOnly ? <Text style={styles.secondary}>This RSS feed lists recent releases. Connect a chapter catalog in Browse → Extensions → Royal Road to read in LNReader.</Text>
+          : <View style={styles.detail}>
+          <Text style={styles.label}>Offline storage</Text>
+          <Text style={styles.secondary}>{offline
+            ? `${formatBytes(offline.bytes)} · ${offline.count} ${offline.count === 1 ? 'chapter' : 'chapters'}`
+            : fileBytes === undefined ? 'Unavailable' : formatBytes(fileBytes)}</Text>
+        </View>}
+        {busy && <View style={styles.status} accessibilityLiveRegion="polite">
+          {!reduceMotion && <ActivityIndicator color={colors.accent} />}
+          <Text style={[styles.secondary, styles.copy]}>{busy}</Text>
+          {batch.current && button('Stop download', () => batch.current?.abort(), { whileBusy: true })}
+        </View>}
+        {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        {notice && <Text accessibilityLiveRegion="polite" style={styles.secondary}>{notice}</Text>}
+        {novel && manage && <View style={styles.detail}>
+          <View style={styles.actions}>
+            {button('Download all', () => download(novel, pendingChapters(novel.chapters, available, 0, novel.chapters.length)),
+              { disabled: available.size >= novel.chapters.length })}
+            {button('Download next 5', () => downloadUpcoming(novel, 5), { disabled: !hasUpcoming })}
+            {button('Download a number', () => setCustom(!custom), { disabled: !hasUpcoming })}
+          </View>
+          {custom && <View style={styles.actions}>
+            <TextInput accessibilityLabel="Number of chapters" value={amount} onChangeText={setAmount}
+              style={styles.countInput} keyboardType="number-pad" editable={!busy}
+              placeholder="Chapters" placeholderTextColor={colors.muted} maxLength={4} />
+            {button('Download', () => {
+              const count = Number(amount);
+              if (!/^\d+$/.test(amount) || count < 1) {
+                setError('Enter a whole number of chapters greater than zero.');
+                return;
+              }
+              setCustom(false);
+              downloadUpcoming(novel, count);
+            }, { primary: true, disabled: !hasUpcoming })}
+          </View>}
+          {available.size > 0 && button('Remove all downloads', () => confirmRemoval(novel), { destructive: true })}
+        </View>}
+        {chapters.length > 0 && <View style={styles.detail}>
+          <Text accessibilityRole="header" style={styles.chapterHeading}>
+            {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'}
+          </Text>
+        </View>}
+      </>}
+    </View>
+  );
+
   return (
       <View style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}>
         <ModalHeader title={series ? 'Series' : 'Book Details'} close={onRequestClose} disabled={!!busy} />
-        <ModalScrollView contentContainerStyle={styles.content}>
-          <View style={styles.hero}>
-            {shown.cover ? <Pressable accessibilityRole="button" accessibilityLabel="View full-screen cover"
-              onPress={() => setCoverOpen(true)}>
-              <BookCover cover={shown.cover} large />
-            </Pressable> : <BookCover large />}
-            <View style={styles.heroCopy}>
-              <Text accessibilityRole="header" style={styles.title}>{shown.title}</Text>
-              {shown.author && <Text style={styles.secondary}>{shown.author}</Text>}
-              <Text style={styles.secondary}>{shown.online?.source ?? shown.format.toUpperCase()}</Text>
-              {(!opensKavitaSeries || resolved || series?.legacy) && <Text style={styles.secondary}>{readingPosition(shown, progress)}</Text>}
-            </View>
-          </View>
-          {!resolved && !series && <View style={styles.detail} accessibilityLiveRegion="polite">
-            {loadError ? <>
-              <Text accessibilityRole="alert" style={styles.error}>{loadError}</Text>
-              {button('Retry', () => { setLoadError(undefined); setAttempt((previous) => previous + 1); })}
-            </> : <View style={styles.status}>
-              {!reduceMotion && <ActivityIndicator color={colors.accent} />}
-              <Text style={styles.secondary}>{opensKavitaSeries ? 'Loading books…' : 'Loading chapters…'}</Text>
-            </View>}
-          </View>}
-          {series && <View style={styles.detail}>
-            <Text accessibilityRole="header" style={styles.chapterHeading}>{series.books.length} {series.books.length === 1 ? 'book' : 'books'}</Text>
-            {series.books.map((entry) => {
-              const legacy = series.legacy;
-              const index = legacy?.chapters.findIndex(({ kavitaFile, id }) =>
-                kavitaFile?.id === entry.kavita?.bookId && available.has(id)) ?? -1;
-              return (
-                <View key={entry.id} style={styles.chapterRow}>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Open ${entry.title}`}
-                    onPress={() => onSelectBook(onlineBook(entry), true)} style={styles.chapterLink}>
-                    <Text style={styles.chapterTitle}>{entry.title}</Text>
-                  </Pressable>
-                  {legacy && index >= 0 && <Pressable accessibilityRole="button" accessibilityLabel={`Read previous download of ${entry.title}`}
-                    onPress={() => onRead(onlineBook(legacy), { index, total: legacy.chapters.length })} style={styles.downloadAction}>
-                    <Icon name="download" color={colors.accent} />
-                  </Pressable>}
-                </View>
-              );
-            })}
-            {series.legacy && !!available.size && <Text style={styles.secondary}>Use the download icon to open a previously saved copy.</Text>}
-            {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-            {notice && <Text accessibilityLiveRegion="polite" style={styles.secondary}>{notice}</Text>}
-          </View>}
-          {resolved && <>
-            <View style={styles.actions}>
-              {novel && !inLibrary && <Pressable accessibilityRole="button" disabled={!!busy} style={styles.toolbarAction}
-                onPress={() => setManageLibrary(true)}>
-                <Icon name="add" color={colors.accent} />
-                <Text style={styles.buttonText}>Add to library</Text>
-              </Pressable>}
-              {inLibrary && <Pressable accessibilityRole="button" accessibilityLabel="Manage library membership"
-                accessibilityState={{ expanded: manageLibrary }} disabled={!!busy} style={styles.toolbarAction}
-                onPress={() => setManageLibrary(true)}>
-                <Icon name="library" color={colors.accent} />
-                <Text style={styles.buttonText}>In library</Text>
-              </Pressable>}
-              {inLibrary && novel && !feedOnly && <Pressable accessibilityRole="button" accessibilityLabel="Manage downloads"
-                accessibilityState={{ expanded: manage }} disabled={!!busy} style={styles.toolbarAction} onPress={() => setManage(!manage)}>
-                <Icon name="download" color={colors.accent} />
-                <Text style={styles.buttonText}>Downloads</Text>
-              </Pressable>}
-            </View>
-            {shown.summary && <View style={styles.detail}>
-              <Text style={styles.label}>Summary</Text>
-              <Text style={styles.summary} numberOfLines={expanded ? undefined : 3}>{shown.summary}</Text>
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded }} style={styles.linkButton}
-                onPress={() => setExpanded(!expanded)}>
-                <Text style={styles.buttonText}>{expanded ? 'Show less' : 'Read full summary'}</Text>
-              </Pressable>
-            </View>}
-            {feedOnly ? <Text style={styles.secondary}>This RSS feed lists recent releases. Connect a chapter catalog in Browse → Extensions → Royal Road to read in LNReader.</Text>
-              : <View style={styles.detail}>
-              <Text style={styles.label}>Offline storage</Text>
-              <Text style={styles.secondary}>{offline
-                ? `${formatBytes(offline.bytes)} · ${offline.count} ${offline.count === 1 ? 'chapter' : 'chapters'}`
-                : fileBytes === undefined ? 'Unavailable' : formatBytes(fileBytes)}</Text>
-            </View>}
-            {busy && <View style={styles.status} accessibilityLiveRegion="polite">
-              {!reduceMotion && <ActivityIndicator color={colors.accent} />}
-              <Text style={[styles.secondary, styles.copy]}>{busy}</Text>
-              {batch.current && button('Stop download', () => batch.current?.abort(), { whileBusy: true })}
-            </View>}
-            {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-            {notice && <Text accessibilityLiveRegion="polite" style={styles.secondary}>{notice}</Text>}
-            {novel && manage && <View style={styles.detail}>
-              <View style={styles.actions}>
-                {button('Download all', () => download(novel, pendingChapters(novel.chapters, available, 0, novel.chapters.length)),
-                  { disabled: available.size >= novel.chapters.length })}
-                {button('Download next 5', () => downloadUpcoming(novel, 5), { disabled: !hasUpcoming })}
-                {button('Download a number', () => setCustom(!custom), { disabled: !hasUpcoming })}
-              </View>
-              {custom && <View style={styles.actions}>
-                <TextInput accessibilityLabel="Number of chapters" value={amount} onChangeText={setAmount}
-                  style={styles.countInput} keyboardType="number-pad" editable={!busy}
-                  placeholder="Chapters" placeholderTextColor={colors.muted} maxLength={4} />
-                {button('Download', () => {
-                  const count = Number(amount);
-                  if (!/^\d+$/.test(amount) || count < 1) {
-                    setError('Enter a whole number of chapters greater than zero.');
-                    return;
-                  }
-                  setCustom(false);
-                  downloadUpcoming(novel, count);
-                }, { primary: true, disabled: !hasUpcoming })}
-              </View>}
-              {available.size > 0 && button('Remove all downloads', () => confirmRemoval(novel), { destructive: true })}
-            </View>}
-            {chapters.length > 0 && <View style={styles.detail}>
-              <Text accessibilityRole="header" style={styles.chapterHeading}>
-                {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'}
-              </Text>
-              {chapters.map((chapter, index) => {
-                const current = progress?.position === index + 1;
-                const saved = available.has(chapter.id);
-                const readState = chapterStates.get(chapter.id);
-                const status = [readState === true ? 'Read' : readState === undefined && current ? 'Current chapter' : 'Unread',
-                  saved && 'Downloaded'].filter(Boolean).join(' · ');
-                return (
-                  <View key={chapter.id} style={styles.chapterRow}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`${feedOnly ? 'Options for' : 'Read'} ${chapter.title}`}
-                      accessibilityHint={status} accessibilityActions={[{ name: 'chapterOptions', label: 'Chapter options' }]}
-                      onAccessibilityAction={() => setChapterMenu(index)} onLongPress={() => setChapterMenu(index)} disabled={!!busy}
-                      onPress={() => feedOnly ? setChapterMenu(index) : read(index)} style={[styles.chapterLink, current && styles.currentChapter]}>
-                      <Text style={styles.chapterTitle}>{chapter.title}</Text>
-                      {(readState !== undefined || current || saved) && <Text style={styles.secondary}>{status}</Text>}
-                    </Pressable>
-                    {novel && inLibrary && !feedOnly && <Pressable accessibilityRole="button"
-                      accessibilityLabel={saved ? `Remove download for ${chapter.title}` : `Download ${chapter.title}`}
-                      disabled={!!busy} style={styles.downloadAction} onPress={() => {
-                        if (saved) confirmRemoval(novel, chapter);
-                        else download(novel, [chapter]);
-                      }}>
-                      <Icon name={saved ? 'check' : 'download'} color={saved ? colors.accent : colors.muted} />
-                    </Pressable>}
-                  </View>
-                );
-              })}
-            </View>}
-            <View style={styles.readSpace} />
-          </>}
-        </ModalScrollView>
+        <FlatList
+          data={resolved ? chapters : []}
+          keyExtractor={(item, index) => `${item.id}:${index}`}
+          ListHeaderComponent={headerContent}
+          ListFooterComponent={<View style={[styles.readSpace, { height: 84 + bottom }]} />}
+          contentContainerStyle={styles.content}
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustContentInsets={false}
+          keyboardShouldPersistTaps="handled"
+          initialNumToRender={20}
+          maxToRenderPerBatch={24}
+          windowSize={7}
+          removeClippedSubviews
+          renderItem={({ item: chapter, index }) => (
+            <ChapterRow
+              chapter={chapter}
+              index={index}
+              current={progress?.position === index + 1}
+              saved={available.has(chapter.id)}
+              readState={chapterStates.get(chapter.id)}
+              feedOnly={feedOnly}
+              busy={!!busy}
+              showDownload={!!novel && inLibrary && !feedOnly}
+              onOpen={handleChapterOpen}
+              onMenu={handleChapterMenu}
+              onToggleDownload={handleToggleDownload}
+              styles={styles}
+              accentColor={colors.accent}
+              mutedColor={colors.muted}
+            />
+          )}
+        />
         {resolved && !feedOnly && <Pressable accessibilityRole="button" onPress={() => read()} disabled={!!busy}
           style={[styles.readButton, { right: layout.gutter + right, bottom: Math.max(12, bottom) }, busy && styles.disabled]}>
           {busy && !reduceMotion ? <ActivityIndicator size="small" color={colors.selectedText} /> : <View style={styles.play} />}
@@ -531,7 +593,8 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   menuOverlay: { flex: 1, backgroundColor: '#0006', justifyContent: 'flex-end' },
   menuSheet: { backgroundColor: colors.paper, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '80%' },
   menuContent: { paddingHorizontal: layout.gutter, paddingTop: 12, gap: 10 },
-  content: { width: '100%', alignSelf: 'center', maxWidth: layout.contentWidth, padding: layout.gutter, gap: 12 },
+  content: { width: '100%', alignSelf: 'center', maxWidth: layout.contentWidth, paddingHorizontal: layout.gutter, paddingTop: layout.gutter },
+  headerBlock: { gap: 12, paddingBottom: 4 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingBottom: 4 },
   heroCopy: { flex: 1, gap: 5 },
   title: { color: colors.ink, fontSize: 25, fontWeight: '700' },
