@@ -44,7 +44,7 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
     if (!working.current) close();
   }
 
-  const swipe = useModalSwipe('horizontal', goBack, !busy);
+  const swipe = useModalSwipe('back', goBack, !busy);
 
   async function run(label: string, work: () => void | Promise<void>) {
     if (working.current) return;

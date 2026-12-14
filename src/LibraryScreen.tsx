@@ -10,7 +10,7 @@ import { isLegacyKavitaSeries } from './kavita';
 import { type Book, allBooks, importBooks, readMetadata, readingPosition } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { ModalHeader } from './ModalHeader';
-import { useNavigationFade, useNavigationSwipe } from './navigation-motion';
+import { useNavigationFade } from './navigation-motion';
 import { actionText, control, layout } from './ui';
 import {
   type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, lastOpenedBooks, libraryGroups,
@@ -183,15 +183,7 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
     if (x !== current) tabs.current?.scrollTo({ x, animated });
   }
 
-  const libraryIndex = Math.max(0, groups.findIndex(({ id }) => id === (selectedGroup ?? allBooksLibraryId)));
   const libraryMotion = useNavigationFade(selectedGroup ?? allBooksLibraryId, reduceMotion);
-  const librarySwipe = useNavigationSwipe((direction) => {
-    const next = groups[libraryIndex + direction];
-    if (next) {
-      selectLibrary(next.id === allBooksLibraryId ? undefined : next.id);
-      revealLibraryTab(next.id, !reduceMotion);
-    }
-  }, active && !menu);
 
   const managedIndex = groups.findIndex(({ id }) => id === managedId);
   const managed = groups[managedIndex];
@@ -334,7 +326,7 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
           </Pressable>
         </ScrollView>
       </View>
-      <Animated.View {...librarySwipe} style={[styles.bookList, libraryMotion]}>
+      <Animated.View style={[styles.bookList, libraryMotion]}>
         <ScrollView key={selectedGroup ?? allBooksLibraryId} ref={listRef} style={styles.bookList} contentContainerStyle={styles.library}
         contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled">
         {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}

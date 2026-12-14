@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 import { isLegacyKavitaSeries, kavitaSeriesBooks } from './kavita';
 import { type Book, onlineBook, readingPosition, removeBook } from './library';
 import { ModalHeader } from './ModalHeader';
-import { useModalSwipe, useNavigationSwipe } from './navigation-motion';
+import { useModalSwipe, useNavigationBackSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import {
   allBooksLibraryId, chapterReadStates, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor,
@@ -67,7 +67,7 @@ export function BookDetails(props: BookDetailsProps) {
     });
     return () => listener.remove();
   }, [props.active]);
-  const swipe = useNavigationSwipe(closeDetails, props.active && !leaving);
+  const swipe = useNavigationBackSwipe(closeDetails, props.active && !leaving);
 
   return (
     <Animated.View {...swipe} style={[StyleSheet.absoluteFill, { opacity }]}

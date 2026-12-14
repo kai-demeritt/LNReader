@@ -137,7 +137,7 @@ export function SettingsScreen({ settings, change, preferences, changePreference
   }
 
   const motion = useNavigationFade(section ? 1 : 0, reduceMotion || !visible);
-  const swipe = useModalSwipe('horizontal', goBack, visible);
+  const swipe = useModalSwipe('back', goBack, visible);
   const content = (
     <ModalScrollView key={sheet ? 'book' : section ?? 'settings'} contentContainerStyle={styles.content}>
       {sheet ? <>

@@ -19,7 +19,7 @@ export function DownloadsScreen({ reduceMotion, close, onDetails }: {
   reduceMotion: boolean; close: () => void; onDetails: (novel: Novel) => void;
 }) {
   const colors = usePalette();
-  const swipe = useModalSwipe('horizontal', close);
+  const swipe = useModalSwipe('back', close);
   const { top, left, right } = useSafeAreaInsets();
   const [entries, setEntries] = useState(downloadedEntries);
   const [expanded, setExpanded] = useState(new Set<string>());

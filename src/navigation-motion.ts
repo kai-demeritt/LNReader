@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, PanResponder, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
+import { Animated, Easing, PanResponder, type GestureResponderEvent } from 'react-native';
 
-export type SwipeDirection = -1 | 1;
+const backSwipeEdgeWidth = 24;
 
 export function useNavigationFade(route: string | number, reduceMotion: boolean) {
   const previous = useRef(route);
@@ -25,39 +25,48 @@ export function useNavigationFade(route: string | number, reduceMotion: boolean)
   return { opacity };
 }
 
-export function useNavigationSwipe(
-  onSwipe: (direction: SwipeDirection) => void,
-  enabled = true,
-) {
-  const action = useRef(onSwipe);
-  useLayoutEffect(() => { action.current = onSwipe; }, [onSwipe]);
+export function useNavigationBackSwipe(onBack: () => void, enabled = true) {
+  const action = useRef(onBack);
+  useLayoutEffect(() => { action.current = onBack; }, [onBack]);
 
   return useMemo(() => {
+    let start: { x: number; y: number } | undefined;
     const responder = PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (
-        _event: GestureResponderEvent, gesture: PanResponderGestureState,
-      ) => {
-        const distance = Math.abs(gesture.dx);
-        return enabled && gesture.numberActiveTouches === 1 && distance >= 16 && distance > Math.abs(gesture.dy) * 1.5;
+      onStartShouldSetPanResponderCapture: ({ nativeEvent: { touches, pageX, pageY } }) => {
+        start = enabled && touches.length === 1 && pageX <= backSwipeEdgeWidth
+          ? { x: pageX, y: pageY }
+          : undefined;
+        return false;
       },
-      onPanResponderRelease: (_, gesture) => {
-        const distance = Math.abs(gesture.dx);
-        if (!enabled || distance < 58 || distance < Math.abs(gesture.dy) * 1.25) return;
-        action.current(gesture.dx < 0 ? 1 : -1);
+      onMoveShouldSetPanResponderCapture: (_, gesture) => {
+        if (!start || gesture.numberActiveTouches !== 1) return false;
+        const dx = gesture.moveX - start.x;
+        return dx >= 16 && dx > Math.abs(gesture.moveY - start.y) * 1.5;
       },
+      onPanResponderRelease: ({ nativeEvent: { pageX, pageY } }) => {
+        if (start && isDismissalSwipe(pageX - start.x, pageY - start.y)) action.current();
+        start = undefined;
+      },
+      onPanResponderTerminate: () => { start = undefined; },
     });
     return responder.panHandlers;
   }, [enabled]);
 }
 
+function isDismissalSwipe(distance: number, cross: number) {
+  return distance >= 58 && distance >= Math.abs(cross) * 1.25;
+}
+
 // Native modals keep the responder at their host. Observe touches inside the
 // modal without taking the responder away from its scroll views and controls.
-export function useModalSwipe(axis: 'horizontal' | 'down', onSwipe: () => void, enabled = true) {
+export function useModalSwipe(direction: 'back' | 'down', onSwipe: () => void, enabled = true) {
   const start = useRef<{ x: number; y: number; id: number } | undefined>(undefined);
   return {
     onTouchStart(event: GestureResponderEvent) {
       const { touches, pageX, pageY, identifier } = event.nativeEvent;
-      start.current = enabled && touches.length === 1 ? { x: pageX, y: pageY, id: identifier } : undefined;
+      start.current = enabled && touches.length === 1 && (direction === 'down' || pageX <= backSwipeEdgeWidth)
+        ? { x: pageX, y: pageY, id: identifier }
+        : undefined;
     },
     onTouchCancel() { start.current = undefined; },
     onTouchEnd(event: GestureResponderEvent) {
@@ -67,9 +76,9 @@ export function useModalSwipe(axis: 'horizontal' | 'down', onSwipe: () => void, 
       if (!enabled || !origin || !touch) return;
       const dx = touch.pageX - origin.x;
       const dy = touch.pageY - origin.y;
-      const distance = axis === 'down' ? dy : Math.abs(dx);
-      const cross = axis === 'down' ? dx : dy;
-      if (distance >= 58 && distance >= Math.abs(cross) * 1.25) onSwipe();
+      const distance = direction === 'down' ? dy : dx;
+      const cross = direction === 'down' ? dx : dy;
+      if (isDismissalSwipe(distance, cross)) onSwipe();
     },
   };
 }
