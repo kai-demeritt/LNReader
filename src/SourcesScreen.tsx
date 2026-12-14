@@ -20,6 +20,7 @@ const kavitaFilter = 'kavita';
 const pluginFilterPrefix = 'plugin:';
 const browseTabs = ['Sources', 'Extensions', 'Migrate'] as const;
 type BrowseTab = (typeof browseTabs)[number];
+type SourceSectionState = { loading: boolean; books: Novel[]; error?: string };
 
 export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   close: () => void; onSelect: (novel: Novel) => void; active: boolean; reduceMotion: boolean;
@@ -32,12 +33,10 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   const [order, setOrder] = useState(sourceOrder);
   const [reordering, setReordering] = useState(false);
   const [extension, setExtension] = useState<Extension>();
-  const [catalogError, setCatalogError] = useState<string>();
-  const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const [sections, setSections] = useState<Record<string, SourceSectionState>>({});
   const [section, setSection] = useState<BrowseTab>('Sources');
   const [query, setQuery] = useState('');
   const [sourceId, setSourceId] = useState<string>();
-  const [results, setResults] = useState<Novel[]>([]);
   const [libraryNovels, setLibraryNovels] = useState<Novel[]>(() => savedNovels().map(({ novel }) => novel));
   const [migratingBook, setMigratingBook] = useState<Novel>();
 
@@ -94,40 +93,42 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
 
   useEffect(() => {
     if (!active || section !== 'Sources') return;
-    setCatalogError(undefined);
     const controller = new AbortController();
     const activeSources = sourceId
       ? orderedSources.filter((entry) => entry.id === sourceId)
       : orderedSources;
 
     if (!activeSources.length) {
-      setResults([]);
-      setLoadingCatalog(false);
+      setSections({});
       return () => controller.abort();
     }
 
-    const hasRemote = activeSources.some((entry) => entry.id !== `${pluginFilterPrefix}lnreader-samples`);
-    if (hasRemote) {
-      setResults([]);
-      setLoadingCatalog(true);
-    } else {
-      setLoadingCatalog(false);
+    const initial: Record<string, SourceSectionState> = {};
+    for (const source of activeSources) {
+      initial[source.id] = { loading: true, books: [] };
     }
+    setSections(initial);
 
+    const hasRemote = activeSources.some((entry) => entry.id !== `${pluginFilterPrefix}lnreader-samples`);
     const timer = setTimeout(() => {
-      void Promise.allSettled(activeSources.map((source) => source.search(query, controller.signal)))
-        .then((outcomes) => {
-          if (controller.signal.aborted) return;
-          const books = outcomes.flatMap((outcome) => outcome.status === 'fulfilled' ? outcome.value : []);
-          const failed = outcomes.find((outcome) => outcome.status === 'rejected') as PromiseRejectedResult | undefined;
-          setResults(books);
-          if (!books.length && failed) {
-            setCatalogError(failed.reason instanceof Error ? failed.reason.message : 'Could not load sources.');
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoadingCatalog(false);
-        });
+      for (const source of activeSources) {
+        void source.search(query, controller.signal)
+          .then((books) => {
+            if (controller.signal.aborted) return;
+            setSections((prev) => ({ ...prev, [source.id]: { loading: false, books } }));
+          })
+          .catch((cause) => {
+            if (controller.signal.aborted) return;
+            setSections((prev) => ({
+              ...prev,
+              [source.id]: {
+                loading: false,
+                books: [],
+                error: cause instanceof Error ? cause.message : 'Could not load source.',
+              },
+            }));
+          });
+      }
     }, hasRemote ? 300 : 0);
 
     return () => {
@@ -253,26 +254,63 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
               ))}
             </View>
           )}
-          {results.map((item) => (
-            <FeedbackPressable key={item.id} accessibilityRole="button" accessibilityLabel={`Browse ${item.title}`}
-              onPress={() => onSelect(item)} style={styles.entry}>
-              <View style={styles.thumb}><BookCover cover={item.cover} /></View>
-              <View style={styles.copy}>
-                <Text style={styles.title}>{item.title}</Text>
-                <Text style={styles.secondary}>{[item.author, item.source].filter(Boolean).join(' · ')}</Text>
-              </View>
-            </FeedbackPressable>
-          ))}
-          {loadingCatalog && (reduceMotion ? <Text style={styles.secondary}>Searching sources…</Text>
-            : <ActivityIndicator accessibilityLabel="Searching sources" color={colors.accent} />)}
-          {catalogError && <Text accessibilityRole="alert" style={styles.error}>{catalogError}</Text>}
-          {!loadingCatalog && !catalogError && !results.length && (
+          {!orderedSources.length && (
             <Text style={styles.secondary}>
-              {orderedSources.length
-                ? 'No matches.'
-                : 'No sources enabled. Install Kavita or enable a plugin in Extensions.'}
+              No sources enabled. Install Kavita or enable a plugin in Extensions.
             </Text>
           )}
+          {!sourceId ? orderedSources.map((source) => {
+            const state = sections[source.id] ?? { loading: false, books: [] };
+            return (
+              <View key={source.id} style={styles.carouselSection}>
+                <FeedbackPressable accessibilityRole="button" accessibilityLabel={`Browse ${source.label}`}
+                  onPress={() => setSourceId(source.id)} style={styles.carouselHeader}>
+                  <Text style={styles.title}>{source.label}</Text>
+                  <View style={styles.chevron} />
+                </FeedbackPressable>
+                {state.loading && (reduceMotion ? <Text style={styles.secondary}>Searching…</Text>
+                  : <ActivityIndicator accessibilityLabel={`Searching ${source.label}`} color={colors.accent}
+                    style={styles.carouselSpinner} />)}
+                {state.error && <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text>}
+                {!state.loading && !state.error && !state.books.length && (
+                  <Text style={styles.secondary}>No matches.</Text>
+                )}
+                {!!state.books.length && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.carouselContent} keyboardShouldPersistTaps="handled">
+                    {state.books.map((item) => (
+                      <FeedbackPressable key={item.id} accessibilityRole="button"
+                        accessibilityLabel={`Browse ${item.title}`}
+                        onPress={() => onSelect(item)} style={styles.carouselCard}>
+                        <View style={styles.carouselCover}><BookCover cover={item.cover} /></View>
+                        <Text numberOfLines={2} style={styles.carouselTitle}>{item.title}</Text>
+                      </FeedbackPressable>
+                    ))}
+                  </ScrollView>
+                )}
+              </View>
+            );
+          }) : (() => {
+            const state = sections[sourceId] ?? { loading: false, books: [] };
+            return <>
+              {state.books.map((item) => (
+                <FeedbackPressable key={item.id} accessibilityRole="button" accessibilityLabel={`Browse ${item.title}`}
+                  onPress={() => onSelect(item)} style={styles.entry}>
+                  <View style={styles.thumb}><BookCover cover={item.cover} /></View>
+                  <View style={styles.copy}>
+                    <Text style={styles.title}>{item.title}</Text>
+                    <Text style={styles.secondary}>{[item.author, item.source].filter(Boolean).join(' · ')}</Text>
+                  </View>
+                </FeedbackPressable>
+              ))}
+              {state.loading && (reduceMotion ? <Text style={styles.secondary}>Searching sources…</Text>
+                : <ActivityIndicator accessibilityLabel="Searching sources" color={colors.accent} />)}
+              {state.error && <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text>}
+              {!state.loading && !state.error && !state.books.length && (
+                <Text style={styles.secondary}>No matches.</Text>
+              )}
+            </>;
+          })()}
         </>}
 
         {section === 'Migrate' && (
@@ -372,6 +410,13 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   entry: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border, paddingTop: 12 },
   thumb: { width: 44, height: 64, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.surface },
+  carouselSection: { gap: 10, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  carouselHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
+  carouselSpinner: { alignSelf: 'flex-start' },
+  carouselContent: { gap: 12, paddingVertical: 2 },
+  carouselCard: { width: 104, gap: 6 },
+  carouselCover: { width: 104, height: 152, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surface },
+  carouselTitle: { fontSize: 13, lineHeight: 17, fontWeight: '500', color: colors.ink },
   reorderCard: { padding: 12, borderRadius: 12, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border, gap: 8 },
   reorderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

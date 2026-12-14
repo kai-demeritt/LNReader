@@ -110,7 +110,6 @@ export function ExtensionsCatalog({
 
   const visibleIds = filteredIds.slice(0, maxVisiblePlugins);
   const hasOfficial = state.repositories.some((repository) => repository.url === officialPluginRepositoryUrl);
-  const hasSamples = state.repositories.some((repository) => repository.url === bundledSampleRepositoryUrl);
 
   return (
     <View style={styles.section}>
@@ -144,7 +143,6 @@ export function ExtensionsCatalog({
         {!hasOfficial && button('Import LNReader repository', async () => {
           onChange(await importPluginRepository(officialPluginRepositoryUrl));
         })}
-        {!hasSamples && button('Import sample repository', () => onChange(importSampleRepository()))}
       </View>
       {busy && <ActivityIndicator accessibilityLabel="Updating extensions" color={colors.accent} />}
       {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}

@@ -108,7 +108,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
   const [custom, setCustom] = useState(false);
   const [amount, setAmount] = useState('');
   const [memberships, setMemberships] = useState(libraryMemberships);
-  const [groups] = useState(() => libraryGroups().filter(({ id }) => id !== allBooksLibraryId));
+  const [groups] = useState(() => libraryGroups());
   const batch = useRef<AbortController | undefined>(undefined);
   const novel = resolved?.online;
   const shown = resolved ?? book;
@@ -124,10 +124,50 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
   const nextUnread = chapters.findIndex(({ id }, index) => index >= savedIndex && chapterStates.get(id) !== true);
   const resumeIndex = reopenedIndex !== -1 ? reopenedIndex : nextUnread !== -1 ? nextUnread : savedIndex;
   const hasUpcoming = novel?.chapters.some(({ id }, index) => index >= resumeIndex && !available.has(id));
-  const removalLabel = group ? 'Remove from library' : book.imported || book.online ? 'Delete book' : 'Remove sample';
-  const canRemove = group
-    ? memberships.some(({ libraryId, bookId }) => libraryId === group.id && bookId === book.id)
-    : inLibrary;
+  async function toggleLibraryEntry(libraryId: number) {
+    if (libraryId === allBooksLibraryId) {
+      if (inLibrary) {
+        await run('Removing book…', async () => {
+          await removeBook(book);
+          if (!book.online) {
+            setManageLibrary(false);
+            close();
+            return;
+          }
+          setInLibrary(false);
+          setMemberships(libraryMemberships());
+          setAvailable(downloadedChapterIds(book.id));
+          setChapterStates(chapterReadStates(book.id));
+          setSeries((current) => current && { books: current.books });
+          setManage(false);
+          setManageLibrary(false);
+          setCustom(false);
+          setAmount('');
+          setNotice('Removed from library.');
+        });
+      } else if (novel) {
+        await run('Adding to library…', () => {
+          saveNovel(novel);
+          setInLibrary(true);
+          setMemberships(libraryMemberships());
+        });
+      }
+      return;
+    }
+
+    const checked = memberships.some(({ libraryId: id, bookId }) => id === libraryId && bookId === book.id);
+    if (!inLibrary && novel) {
+      saveNovel(novel);
+      setInLibrary(true);
+    }
+    try {
+      setBookLibrary(book.id, libraryId, !checked);
+      setMemberships(libraryMemberships());
+      setError(undefined);
+    } catch {
+      setError('Could not update this library.');
+    }
+  }
   const openOnlyBook = useEffectEvent((novel: Novel) => onSelectBook(onlineBook(novel), false));
 
   useEffect(() => {
@@ -279,40 +319,6 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
     </Pressable>;
   }
 
-  function confirmBookRemoval() {
-    Alert.alert(`${removalLabel}?`, group
-      ? `This removes the book from ${group.name}. It will remain in All books.`
-      : book.imported || book.online ? 'This deletes the copy stored in LNReader and its reading progress.'
-        : 'This removes the sample from your library and clears its reading progress.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: removalLabel, style: 'destructive', onPress: () => void run('Removing book…', async () => {
-        if (group) {
-          setBookLibrary(book.id, group.id, false);
-          setMemberships(libraryMemberships());
-          setNotice(`Removed from ${group.name}.`);
-          return;
-        }
-
-        await removeBook(book);
-        if (!book.online) {
-          close();
-          return;
-        }
-
-        setInLibrary(false);
-        setMemberships(libraryMemberships());
-        setAvailable(downloadedChapterIds(book.id));
-        setChapterStates(chapterReadStates(book.id));
-        setSeries((current) => current && { books: current.books });
-        setManage(false);
-        setManageLibrary(false);
-        setCustom(false);
-        setAmount('');
-        setNotice('Removed from library.');
-      }) },
-    ]);
-  }
-
   return (
       <View style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}>
         <ModalHeader title={series ? 'Series' : 'Book Details'} close={onRequestClose} disabled={!!busy} />
@@ -358,23 +364,19 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
               );
             })}
             {series.legacy && !!available.size && <Text style={styles.secondary}>Use the download icon to open a previously saved copy.</Text>}
-            {series.legacy && canRemove && button(removalLabel, confirmBookRemoval, { destructive: true })}
             {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
             {notice && <Text accessibilityLiveRegion="polite" style={styles.secondary}>{notice}</Text>}
           </View>}
           {resolved && <>
             <View style={styles.actions}>
               {novel && !inLibrary && <Pressable accessibilityRole="button" disabled={!!busy} style={styles.toolbarAction}
-                onPress={() => void run('Adding to library…', () => {
-                  saveNovel(novel);
-                  setInLibrary(true);
-                })}>
+                onPress={() => setManageLibrary(true)}>
                 <Icon name="add" color={colors.accent} />
                 <Text style={styles.buttonText}>Add to library</Text>
               </Pressable>}
               {inLibrary && <Pressable accessibilityRole="button" accessibilityLabel="Manage library membership"
                 accessibilityState={{ expanded: manageLibrary }} disabled={!!busy} style={styles.toolbarAction}
-                onPress={() => setManageLibrary(!manageLibrary)}>
+                onPress={() => setManageLibrary(true)}>
                 <Icon name="library" color={colors.accent} />
                 <Text style={styles.buttonText}>In library</Text>
               </Pressable>}
@@ -406,28 +408,6 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
             </View>}
             {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
             {notice && <Text accessibilityLiveRegion="polite" style={styles.secondary}>{notice}</Text>}
-            {inLibrary && manageLibrary && <View style={styles.detail}>
-              {!!groups.length && <Text accessibilityRole="header" style={styles.label}>Libraries</Text>}
-              {groups.map((entry) => {
-                const checked = memberships.some(({ libraryId, bookId }) => libraryId === entry.id && bookId === book.id);
-                return (
-                  <Pressable key={entry.id} accessibilityRole="checkbox" accessibilityState={{ checked }} disabled={!!busy}
-                    accessibilityLabel={entry.name} onPress={() => {
-                      try {
-                        setBookLibrary(book.id, entry.id, !checked);
-                        setMemberships(libraryMemberships());
-                        setError(undefined);
-                      } catch {
-                        setError('Could not update this library.');
-                      }
-                    }} style={styles.libraryRow}>
-                    <Text style={styles.chapterTitle}>{entry.name}</Text>
-                    <Text style={styles.buttonText}>{checked ? '✓' : '+'}</Text>
-                  </Pressable>
-                );
-              })}
-              {canRemove && button(removalLabel, confirmBookRemoval, { destructive: true })}
-            </View>}
             {novel && manage && <View style={styles.detail}>
               <View style={styles.actions}>
                 {button('Download all', () => download(novel, pendingChapters(novel.chapters, available, 0, novel.chapters.length)),
@@ -498,6 +478,31 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
             <View style={styles.coverPreview}><BookCover cover={shown.cover} fullscreen /></View>
           </View>
         </EdgeModal>}
+        <EdgeModal visible={active && manageLibrary} transparent animationType={reduceMotion ? 'none' : 'fade'}
+          onRequestClose={() => setManageLibrary(false)}>
+          <View style={styles.menuOverlay}>
+            <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setManageLibrary(false)} />
+            <View style={styles.menuSheet} accessibilityViewIsModal>
+              <ModalHeader title="Libraries" close={() => setManageLibrary(false)} cancel sheet />
+              <ModalScrollView contentContainerStyle={styles.menuContent}>
+                {groups.map((entry) => {
+                  const isAll = entry.id === allBooksLibraryId;
+                  const checked = isAll
+                    ? inLibrary
+                    : memberships.some(({ libraryId, bookId }) => libraryId === entry.id && bookId === book.id);
+                  const title = isAll ? 'All books' : entry.name;
+                  return (
+                    <Pressable key={entry.id} accessibilityRole="checkbox" accessibilityState={{ checked }} disabled={!!busy}
+                      accessibilityLabel={title} onPress={() => void toggleLibraryEntry(entry.id)} style={styles.libraryRow}>
+                      <Text style={styles.chapterTitle}>{title}</Text>
+                      <Text style={styles.buttonText}>{checked ? '✓' : '+'}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ModalScrollView>
+            </View>
+          </View>
+        </EdgeModal>
         <EdgeModal visible={active && chapterMenu !== undefined} transparent animationType={reduceMotion ? 'none' : 'fade'}
           onRequestClose={() => setChapterMenu(undefined)}>
           <View style={styles.menuOverlay}>
