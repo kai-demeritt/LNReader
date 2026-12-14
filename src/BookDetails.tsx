@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, BackHandler, Easing, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from './BookCover';
@@ -11,7 +11,8 @@ import { Icon } from './Icon';
 import { isLegacyKavitaSeries, kavitaSeriesBooks } from './kavita';
 import { type Book, onlineBook, readingPosition, removeBook } from './library';
 import { ModalHeader } from './ModalHeader';
-import { day, night, usePalette } from './palette';
+import { useModalSwipe, useNavigationBackSwipe } from './navigation-motion';
+import { day, ePaper, night, usePalette } from './palette';
 import {
   allBooksLibraryId, chapterReadStates, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor,
   refreshSavedNovel, removeDownloadedChapters, saveDownloadedChapter, savedNovel, saveNovel, setBookLibrary,
@@ -23,30 +24,66 @@ import { actionText, control, layout } from './ui';
 type DetailAction = { primary?: boolean; disabled?: boolean; destructive?: boolean; whileBusy?: boolean };
 
 type BookDetailsProps = {
-  book: Book; group?: LibraryGroup; fromBrowse?: boolean; close: () => void; reduceMotion: boolean;
+  active: boolean; book: Book; group?: LibraryGroup; fromBrowse?: boolean; close: () => void; reduceMotion: boolean;
   onSelectBook: (book: Book, fromSeriesList: boolean) => void;
   onRead: (book: Book, chapter?: { index: number; total: number }) => void;
 };
 
 export function BookDetails(props: BookDetailsProps) {
   const activeWork = useRef(false);
+  const closing = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+  const opacity = useRef(new Animated.Value(props.reduceMotion ? 1 : 0)).current;
+  useEffect(() => {
+    if (props.reduceMotion) {
+      opacity.setValue(1);
+      return;
+    }
+    const transition = Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true });
+    transition.start();
+    return () => transition.stop();
+  }, [opacity, props.reduceMotion]);
+
   function closeDetails() {
-    if (!activeWork.current) props.close();
+    if (activeWork.current || closing.current) return;
+    if (props.reduceMotion) {
+      props.close();
+      return;
+    }
+    closing.current = true;
+    setLeaving(true);
+    Animated.timing(opacity, {
+      duration: 190, easing: Easing.out(Easing.cubic), toValue: 0, useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) props.close();
+    });
   }
+  const onBack = useEffectEvent(closeDetails);
+  useEffect(() => {
+    if (!props.active) return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack();
+      return true;
+    });
+    return () => listener.remove();
+  }, [props.active]);
+  const swipe = useNavigationBackSwipe(closeDetails, props.active && !leaving);
+
   return (
-    <EdgeModal onRequestClose={closeDetails} animationType={props.reduceMotion ? 'none' : 'slide'}>
+    <Animated.View {...swipe} style={[StyleSheet.absoluteFill, { opacity }]}
+      pointerEvents={props.active && !leaving ? 'auto' : 'none'}>
       <BookDetailsContent key={`${props.book.id}:${props.book.online?.kavita?.bookId ?? ''}`}
         {...props} onRequestClose={closeDetails} activeWork={activeWork} />
-    </EdgeModal>
+    </Animated.View>
   );
 }
 
-function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, onSelectBook, onRead, activeWork, reduceMotion }: BookDetailsProps & {
+function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestClose, onSelectBook, onRead, activeWork, reduceMotion }: BookDetailsProps & {
   onRequestClose: () => void;
   activeWork: RefObject<boolean>;
 }) {
   const colors = usePalette();
-  const styles = colors.night ? nightStyles : dayStyles;
+  const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const { top, bottom, left, right } = useSafeAreaInsets();
   const opensKavitaSeries = !!book.online?.kavita && book.online.kavita.bookId === undefined
     && (fromBrowse || isLegacyKavitaSeries(book.online));
@@ -56,6 +93,8 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
   const [available, setAvailable] = useState(() => downloadedChapterIds(book.id));
   const [chapterStates, setChapterStates] = useState(() => chapterReadStates(book.id));
   const [chapterMenu, setChapterMenu] = useState<number>();
+  const [coverOpen, setCoverOpen] = useState(false);
+  const coverSwipe = useModalSwipe('down', () => setCoverOpen(false), active && coverOpen);
   const [fileBytes, setFileBytes] = useState<number>();
   const [localCount, setLocalCount] = useState(0);
   const [loadError, setLoadError] = useState<string>();
@@ -73,7 +112,8 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
   const batch = useRef<AbortController | undefined>(undefined);
   const novel = resolved?.online;
   const shown = resolved ?? book;
-  const offline = novel ? downloadStorage(book.id) : undefined;
+  const feedOnly = !!novel?.royalRoad;
+  const offline = novel && !feedOnly ? downloadStorage(book.id) : undefined;
   const progress = progressFor(book.id);
   const chapters = novel?.chapters ?? Array.from({ length: localCount }, (_, index) => ({
     id: String(index), title: `Chapter ${index + 1}`,
@@ -89,6 +129,10 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
     ? memberships.some(({ libraryId, bookId }) => libraryId === group.id && bookId === book.id)
     : inLibrary;
   const openOnlyBook = useEffectEvent((novel: Novel) => onSelectBook(onlineBook(novel), false));
+
+  useEffect(() => {
+    if (active) setChapterStates(chapterReadStates(book.id));
+  }, [active, book.id]);
 
   useEffect(() => () => batch.current?.abort(), []);
 
@@ -160,7 +204,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
   }
 
   function read(index?: number) {
-    if (!resolved || activeWork.current) return;
+    if (!resolved || activeWork.current || feedOnly) return;
     const selected = index ?? (chapters.length ? resumeIndex : undefined);
     if (selected !== undefined && !chapters[selected]) return;
     onRead(resolved, selected === undefined ? undefined : { index: selected, total: chapters.length });
@@ -274,12 +318,15 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
         <ModalHeader title={series ? 'Series' : 'Book Details'} close={onRequestClose} disabled={!!busy} />
         <ModalScrollView contentContainerStyle={styles.content}>
           <View style={styles.hero}>
-            <BookCover cover={shown.cover} large />
+            {shown.cover ? <Pressable accessibilityRole="button" accessibilityLabel="View full-screen cover"
+              onPress={() => setCoverOpen(true)}>
+              <BookCover cover={shown.cover} large />
+            </Pressable> : <BookCover large />}
             <View style={styles.heroCopy}>
               <Text accessibilityRole="header" style={styles.title}>{shown.title}</Text>
               {shown.author && <Text style={styles.secondary}>{shown.author}</Text>}
               <Text style={styles.secondary}>{shown.online?.source ?? shown.format.toUpperCase()}</Text>
-              {(!opensKavitaSeries || resolved) && <Text style={styles.secondary}>{readingPosition(shown, progress)}</Text>}
+              {(!opensKavitaSeries || resolved || series?.legacy) && <Text style={styles.secondary}>{readingPosition(shown, progress)}</Text>}
             </View>
           </View>
           {!resolved && !series && <View style={styles.detail} accessibilityLiveRegion="polite">
@@ -287,7 +334,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
               <Text accessibilityRole="alert" style={styles.error}>{loadError}</Text>
               {button('Retry', () => { setLoadError(undefined); setAttempt((previous) => previous + 1); })}
             </> : <View style={styles.status}>
-              <ActivityIndicator color={colors.accent} />
+              {!reduceMotion && <ActivityIndicator color={colors.accent} />}
               <Text style={styles.secondary}>{opensKavitaSeries ? 'Loading books…' : 'Loading chapters…'}</Text>
             </View>}
           </View>}
@@ -331,7 +378,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
                 <Icon name="library" color={colors.accent} />
                 <Text style={styles.buttonText}>In library</Text>
               </Pressable>}
-              {inLibrary && novel && <Pressable accessibilityRole="button" accessibilityLabel="Manage downloads"
+              {inLibrary && novel && !feedOnly && <Pressable accessibilityRole="button" accessibilityLabel="Manage downloads"
                 accessibilityState={{ expanded: manage }} disabled={!!busy} style={styles.toolbarAction} onPress={() => setManage(!manage)}>
                 <Icon name="download" color={colors.accent} />
                 <Text style={styles.buttonText}>Downloads</Text>
@@ -345,14 +392,15 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
                 <Text style={styles.buttonText}>{expanded ? 'Show less' : 'Read full summary'}</Text>
               </Pressable>
             </View>}
-            <View style={styles.detail}>
+            {feedOnly ? <Text style={styles.secondary}>This RSS feed lists recent releases. Connect a chapter catalog in Browse → Extensions → Royal Road to read in LNReader.</Text>
+              : <View style={styles.detail}>
               <Text style={styles.label}>Offline storage</Text>
               <Text style={styles.secondary}>{offline
                 ? `${formatBytes(offline.bytes)} · ${offline.count} ${offline.count === 1 ? 'chapter' : 'chapters'}`
                 : fileBytes === undefined ? 'Unavailable' : formatBytes(fileBytes)}</Text>
-            </View>
+            </View>}
             {busy && <View style={styles.status} accessibilityLiveRegion="polite">
-              <ActivityIndicator color={colors.accent} />
+              {!reduceMotion && <ActivityIndicator color={colors.accent} />}
               <Text style={[styles.secondary, styles.copy]}>{busy}</Text>
               {batch.current && button('Stop download', () => batch.current?.abort(), { whileBusy: true })}
             </View>}
@@ -415,14 +463,14 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
                   saved && 'Downloaded'].filter(Boolean).join(' · ');
                 return (
                   <View key={chapter.id} style={styles.chapterRow}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Read ${chapter.title}`}
+                    <Pressable accessibilityRole="button" accessibilityLabel={`${feedOnly ? 'Options for' : 'Read'} ${chapter.title}`}
                       accessibilityHint={status} accessibilityActions={[{ name: 'chapterOptions', label: 'Chapter options' }]}
                       onAccessibilityAction={() => setChapterMenu(index)} onLongPress={() => setChapterMenu(index)} disabled={!!busy}
-                      onPress={() => read(index)} style={[styles.chapterLink, current && styles.currentChapter]}>
+                      onPress={() => feedOnly ? setChapterMenu(index) : read(index)} style={[styles.chapterLink, current && styles.currentChapter]}>
                       <Text style={styles.chapterTitle}>{chapter.title}</Text>
                       {(readState !== undefined || current || saved) && <Text style={styles.secondary}>{status}</Text>}
                     </Pressable>
-                    {novel && inLibrary && <Pressable accessibilityRole="button"
+                    {novel && inLibrary && !feedOnly && <Pressable accessibilityRole="button"
                       accessibilityLabel={saved ? `Remove download for ${chapter.title}` : `Download ${chapter.title}`}
                       disabled={!!busy} style={styles.downloadAction} onPress={() => {
                         if (saved) confirmRemoval(novel, chapter);
@@ -437,12 +485,20 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
             <View style={styles.readSpace} />
           </>}
         </ModalScrollView>
-        {resolved && <Pressable accessibilityRole="button" onPress={() => read()} disabled={!!busy}
+        {resolved && !feedOnly && <Pressable accessibilityRole="button" onPress={() => read()} disabled={!!busy}
           style={[styles.readButton, { right: layout.gutter + right, bottom: Math.max(12, bottom) }, busy && styles.disabled]}>
-          {busy ? <ActivityIndicator size="small" color={colors.selectedText} /> : <View style={styles.play} />}
+          {busy && !reduceMotion ? <ActivityIndicator size="small" color={colors.selectedText} /> : <View style={styles.play} />}
           <Text style={styles.primaryText}>{progress || chapterStates.size ? 'Resume Reading' : 'Start Reading'}</Text>
         </Pressable>}
-        <EdgeModal visible={chapterMenu !== undefined} transparent animationType={reduceMotion ? 'none' : 'fade'}
+        {active && coverOpen && shown.cover && <EdgeModal animationType={reduceMotion ? 'none' : 'fade'}
+          onRequestClose={() => setCoverOpen(false)}>
+          <View {...coverSwipe} style={[styles.screen, { paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}
+            onAccessibilityEscape={() => setCoverOpen(false)}>
+            <ModalHeader close={() => setCoverOpen(false)} sheet />
+            <View style={styles.coverPreview}><BookCover cover={shown.cover} fullscreen /></View>
+          </View>
+        </EdgeModal>}
+        <EdgeModal visible={active && chapterMenu !== undefined} transparent animationType={reduceMotion ? 'none' : 'fade'}
           onRequestClose={() => setChapterMenu(undefined)}>
           <View style={styles.menuOverlay}>
             <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setChapterMenu(undefined)} />
@@ -466,6 +522,7 @@ function BookDetailsContent({ book, group, fromBrowse, close, onRequestClose, on
 
 const makeStyles = (colors: typeof day) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
+  coverPreview: { flex: 1 },
   menuOverlay: { flex: 1, backgroundColor: '#0006', justifyContent: 'flex-end' },
   menuSheet: { backgroundColor: colors.paper, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '80%' },
   menuContent: { paddingHorizontal: layout.gutter, paddingTop: 12, gap: 10 },
@@ -506,3 +563,4 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
 
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
+const paperStyles = makeStyles(ePaper);

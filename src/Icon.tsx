@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-export type IconName = 'search' | 'sort' | 'add' | 'more' | 'library' | 'back' | 'updates' | 'history' | 'browse' | 'download' | 'check';
+export type IconName = 'search' | 'sort' | 'add' | 'more' | 'library' | 'back' | 'history' | 'browse' | 'download' | 'check';
 
 export function Icon({ name, color }: { name: IconName; color: string }) {
   const fill = { backgroundColor: color };
@@ -26,10 +26,6 @@ export function Icon({ name, color }: { name: IconName; color: string }) {
         <View style={[styles.book, stroke, fill]} />
         <View style={styles.bookmark} />
       </>}
-      {name === 'updates' && <View style={[styles.ring, stroke]}>
-        <View style={[styles.line, styles.notificationMark, fill]} />
-        <View style={[styles.dot, styles.notificationDot, fill]} />
-      </View>}
       {name === 'history' && <>
         <View style={[styles.ring, stroke, styles.historyRing]} />
         <View style={[styles.historyArrow, stroke]} />
@@ -67,8 +63,6 @@ const styles = StyleSheet.create({
   book: { position: 'absolute', width: 12, height: 17, borderRadius: 2, left: 8, top: 2 },
   bookmark: { position: 'absolute', width: 3, height: 8, borderRadius: 1, left: 14, top: 2, backgroundColor: '#7d89aa' },
   ring: { width: 19, height: 19, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  notificationMark: { width: 2, height: 6, marginBottom: 2 },
-  notificationDot: { width: 2, height: 2 },
   historyRing: { borderLeftColor: 'transparent' },
   historyArrow: { position: 'absolute', top: 5, left: 2, width: 6, height: 6, borderLeftWidth: 2, borderBottomWidth: 2 },
   clockHands: { position: 'absolute', top: 7, left: 11, width: 5, height: 6, borderLeftWidth: 2, borderBottomWidth: 2 },

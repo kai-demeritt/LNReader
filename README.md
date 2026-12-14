@@ -1,37 +1,34 @@
+<p align="center"><img src="assets/app-icon.png" alt="LNReader icon featuring 书" width="112"></p>
+
 # LNReader
 
-LNReader is the working name for an offline-first light novel reader for iOS and Android. The project uses Expo, React Native, and TypeScript.
+An offline-first reading app for light novels, EPUBs, and PDFs on iOS and Android. The app keeps imported files, reading progress, library organization, and downloaded chapters on your device.
 
-## Local development
+## Read and organize
 
-Use Node.js 24 and npm.
+- **Library.** Import DRM-free EPUB and PDF files, organize them into multiple libraries, and search or sort each library. Book Details shows available covers, summaries, chapter status, and offline storage.
+- **Reader.** Read EPUBs in continuous scroll or sideways pages. Tap the center to show the controls. Press and hold a chapter in Book Details to mark it read or unread or mark earlier chapters as read. Reading appearance and typography can be set per book.
+- **History.** Find recent books by date or search by title and resume from a saved position. Clearing an entry keeps the book and its bookmark.
+- **Downloads.** In **More → Downloads**, select individual chapters, whole books, or all downloads to remove the offline copies.
+- **Display.** Night mode follows the system by default. In **More → Settings → Appearance**, enable E-paper mode for a high-contrast interface, sideways pages, and still transitions. Reduce motion is also available on its own.
 
-- iOS requires Xcode 26.4 or later and an iOS simulator.
-- Android requires Android Studio with Android SDK Platform 37 and a running emulator or connected device.
+The app includes two editions of *Alice’s Adventures in Wonderland* for trying the reader. [Sample credits](assets/samples/README.md)
 
-See [Expo SDK 58 platform requirements](https://docs.expo.dev/versions/v58.0.0/#support-for-android-and-ios-versions).
+## Browse sources
+
+Project Gutenberg offers public-domain EPUBs. Kavita connects to a library you configure in **Browse → Extensions**. LNReader can also read compatible HTTPS catalogs. Available chapters stream on demand and can be downloaded from Book Details.
+
+**Royal Road** can browse a chapter catalog provided or authorized by an author or publisher. To read those books in LNReader, connect the HTTPS catalog in **Browse → Extensions → Royal Road**. You can also follow fiction IDs through Royal Road’s RSS release feeds. [Source guide](docs/source-catalogs.md)
+
+## Run locally
+
+Install Node.js 24 and npm. For iOS, install Xcode and an iOS simulator. For Android, install Android Studio, Android SDK Platform 37, and an emulator or use a connected Android device. [Expo SDK platform requirements](https://docs.expo.dev/versions/v58.0.0/#support-for-android-and-ios-versions)
 
 ```sh
 npm ci
 npm run ios
-# Or build for Android
+# Or run on Android
 npm run android
 ```
 
-After installing a development build, use `npm start` to start Metro. Run `npm run typecheck` to check TypeScript.
-
-## Offline reader prototype
-
-Open either included edition of *Alice’s Adventures in Wonderland* from Sample books. Use **Import books** to select one or more EPUB or PDF files. The app keeps its own copy of each import, which stays readable if the original is moved or deleted. **Details** shows the embedded title and author when available, along with the format, file name, storage, and reading progress. The library shows embedded EPUB raster covers or PDF JPEG thumbnails when available.
-
-The EPUB reader supports reflowable, DRM-free books with scrolling, illustrations in common raster formats, and previous and next page controls. The reader shows pages based on the current screen and reading settings, while Book Details shows progress through the EPUB’s chapters. The PDF reader uses the document’s original pages and supports scrolling and zoom. The app remembers each book’s place independently.
-
-Under **Settings**, choose continuous vertical scrolling or sideways pages. Night mode follows the device by default and updates the EPUB background and text together. You can also leave night mode on or off. Open **Aa** while reading an EPUB to change text size, typeface, line spacing, and page-turn gestures. PDFs retain their fixed typography and original page colors.
-
-The prototype uses native PDF rendering. Run it in a development build or a release build. Simulator release builds bundle the app and samples so you can test them with Metro stopped.
-
-See the [sample sources](assets/samples/README.md).
-
-## Online sources
-
-Browse a selection of public-domain titles and save chapters to read offline. [Source catalogs](docs/source-catalogs.md) explains how to add a compatible HTTPS feed.
+Use `npm start` to start Metro for an installed development build. Run `npm run typecheck` to check TypeScript. The PDF renderer requires a native development or release build. Release builds include the JavaScript bundle and the sample books.

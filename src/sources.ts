@@ -7,6 +7,7 @@ export type Chapter = { id: string; title: string; url?: string; kavitaFile?: { 
 export type Novel = {
   id: string; title: string; author?: string; cover?: string; summary?: string;
   source: string; epub?: string; kavita?: { server: string; seriesId: number; bookId?: number }; chapters: Chapter[];
+  royalRoad?: { fictionId: string; url: string };
 };
 export type Repository = { url: string; name: string; novels: Novel[] };
 export type Source = {
@@ -24,7 +25,7 @@ export function httpsUrl(value: string, base?: string) {
   return url.href;
 }
 
-async function request(url: string, maxBytes: number, sameOrigin = false, signal?: AbortSignal) {
+export async function request(url: string, maxBytes: number, sameOrigin = false, signal?: AbortSignal) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal?.aborted) abort();
@@ -172,6 +173,7 @@ export function resolveNovel(novel: Novel) {
 }
 
 export async function fetchNovelChapter(novel: Novel, chapter: Chapter, signal?: AbortSignal) {
+  if (novel.royalRoad) throw new Error('Connect a Royal Road chapter catalog to read in LNReader.');
   if (novel.kavita) return readKavitaChapter(novel, chapter, signal);
   if (novel.epub) return (await openArchive(novel.epub, signal)).chapterBody(Number(chapter.id));
   if (!chapter.url) throw new Error('Missing chapter address.');

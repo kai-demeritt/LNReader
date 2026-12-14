@@ -40,3 +40,11 @@ Open **Browse → Extensions** and tap **Kavita** to enter the server address an
 This source supports EPUB series and local reading progress. Standalone EPUBs use their internal chapter order. Open a series with multiple EPUBs to choose an individual book. Each book has its own chapters, downloads, and reading progress. If an earlier version saved an entire volume, that offline copy is still available from the series list. Downloaded entries stay available offline after disconnecting the server. Other Kavita media formats and server-side progress sync are outside this integration.
 
 Use an HTTPS server URL. This build also permits HTTP for `kavita.example.org`, the configured Tailscale server.
+
+## Royal Road
+
+In **Browse → Extensions → Royal Road**, use **Connect chapter catalog** with an author- or publisher-authorized HTTPS catalog in the version 1 format above. The **Royal Road** Browse filter lists books from that catalog. Chapter links point to text files on the catalog host. The app opens these chapters in its EPUB reader and supports downloads.
+
+The same extension can follow a fiction’s Royal Road RSS feed by URL or numeric ID. The feed provides recent releases, and previously seen entries stay in your followed list. RSS entries contain release metadata. An authorized chapter catalog provides the reading text.
+
+The vendored [RSS source definition](../assets/sources/royal-road.json) comes from [LNReader Sources](https://github.com/kai-demeritt/LNReader-sources/tree/7d71cf4). The community Android LNReader app installs JavaScript plugins through its own fetch and parsing APIs. This app’s iOS distribution uses bundled adapters and data-only catalogs because Apple restricts downloading code that changes app behavior. Royal Road’s terms restrict automated access to site pages. [Upstream extension format](https://github.com/LNReader/lnreader-plugins/blob/master/docs/docs.md) · [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#software-requirements) · [Royal Road Terms of Service](https://www.royalroad.com/tos)

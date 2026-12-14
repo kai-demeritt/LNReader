@@ -1,9 +1,10 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, AppState, BackHandler, Easing, PixelRatio, Platform, StatusBar, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Pdf, { type PdfRef } from 'react-native-pdf';
-import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
+import { AppAppearanceProvider, AppearanceSetup, GlassBackdrop, useAppAppearance } from './src/AppAppearance';
 import { CenteredBar } from './src/CenteredBar';
 import { type Location, epubPage } from './src/epub-page';
 import { maxEpubBytes, openEpub } from './src/epub';
@@ -16,7 +17,7 @@ import { errorMessage as message } from './src/LibraryScreen';
 import { downloadedChapter, progressFor, recordBookOpened, saveProgress, saveSetting, setChaptersRead, setting } from './src/reader-state';
 import { type ReadingSettings, readingSettings, readingSettingsFor, saveBookSettings, saveReadingSetting } from './src/reading-settings';
 import { SettingsScreen } from './src/SettingsScreen';
-import { day, night, PaletteContext, usePalette } from './src/palette';
+import { day, ePaper, night, PaletteContext, usePalette } from './src/palette';
 import { fetchNovelChapter, type Chapter, type Novel } from './src/sources';
 import { actionText, control, layout } from './src/ui';
 
@@ -32,12 +33,17 @@ function ReaderOverlay({ edge, visible, opacity, children }: Overlay & {
 }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const colors = usePalette();
+  const glass = useAppAppearance().selection === 'glass' && colors !== ePaper;
   const placement = edge === 'top' ? { top: 0, paddingTop: insets.top } : { bottom: 0, paddingBottom: insets.bottom };
   return (
-    <Animated.View style={[styles.overlay, placement, { opacity }]}
+    <Animated.View style={[styles.overlay, glass && styles.glassOverlay, placement, { opacity }]}
       pointerEvents={visible ? 'auto' : 'none'} accessibilityElementsHidden={!visible}
       importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>
-      {children}
+      {glass ? <View style={styles.glassControls}>
+        <GlassBackdrop radius={26} dense />
+        {children}
+      </View> : children}
     </Animated.View>
   );
 }
@@ -52,10 +58,12 @@ function ReaderProgress({ overlay, position, chapter, previous, next, first, las
   last?: boolean;
 }) {
   const styles = useStyles();
+  const colors = usePalette();
+  const glass = useAppAppearance().selection === 'glass' && colors !== ePaper;
   return (
     <ReaderOverlay edge="bottom" {...overlay}>
       <CenteredBar
-        style={styles.controls}
+        style={[styles.controls, glass && styles.unruled]}
         sideWidth={52}
         leading={previous && (
           <Pressable accessibilityRole="button" accessibilityLabel="Previous page"
@@ -88,6 +96,13 @@ function ReaderProgress({ overlay, position, chapter, previous, next, first, las
   );
 }
 
+function ReaderLoading({ label, reduceMotion }: { label: string; reduceMotion: boolean }) {
+  const styles = useStyles();
+  return reduceMotion ? <View style={styles.chapterError}>
+    <Text style={styles.position} accessibilityLiveRegion="polite">{label}…</Text>
+  </View> : <ActivityIndicator style={styles.loading} accessibilityLabel={label} />;
+}
+
 type ReaderControls = {
   overlay: Overlay; toggleControls: () => void; reduceMotion: boolean;
   pageMargins?: { marginTop: number; marginBottom: number };
@@ -102,7 +117,7 @@ function chapterSection(body: string) {
   return `<section class="ln-page-group"><div class="ln-section">${body}</div></section>`;
 }
 
-function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins, chapter, stream }: {
+function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins, chapter, stream, reduceMotion }: {
   epub: Pick<Epub, 'count' | 'chapterBody'>; id: string; settings: ReadingSettings; chapter?: OnlineChapter; stream?: ChapterStream;
 } & ReaderControls) {
   const styles = useStyles();
@@ -217,7 +232,8 @@ function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins, 
   }, [epub]);
   const online = !!chapter;
   const source = useMemo(() => contents.body === undefined ? undefined
-    : { html: epubPage(contents.body, settings, location.current, theme.night, online) }, [contents, settings, theme.night, online]);
+    : { html: epubPage(contents.body, settings, location.current, theme, online, reduceMotion) },
+  [contents, settings, theme, online, reduceMotion]);
 
   return (
     <>
@@ -232,6 +248,7 @@ function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins, 
           automaticallyAdjustContentInsets={false}
           contentInsetAdjustmentBehavior="never"
           scalesPageToFit={settings.layout === 'continuous'}
+          showsVerticalScrollIndicator={false}
           originWhitelist={['about:blank']}
           onShouldStartLoadWithRequest={({ url }) => url === 'about:blank'}
           onLoadStart={() => {
@@ -247,8 +264,8 @@ function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins, 
       <ReaderProgress overlay={overlay} position={pagination}
         chapter={chapter && { index: chapterOffset + (pagination?.index ?? 0), total: chapterCount }}
         previous={pagination ? () => move(-1) : undefined} next={pagination ? () => move(1) : undefined}
-        first={chapter ? pagination?.atStart && chapter.index === 0 : pagination?.page === 1}
-        last={chapter ? pagination?.atEnd && chapterOffset + pagination.index === chapterCount - 1 : pagination?.page === pagination?.total} />
+        first={pagination?.atStart && chapterOffset === 0}
+        last={pagination?.atEnd && chapterOffset + pagination.index === chapterCount - 1} />
     </>
   );
 }
@@ -272,6 +289,7 @@ function OnlineReader({ novel, settings, setControlsVisible, ...controls }: Onli
   const total = novel.chapters.length;
   const [location, setLocation] = useState(() => onlineLocation(novel));
   const [attempt, setAttempt] = useState(0);
+  const turning = useRef(false);
   const [result, setResult] = useState<{ epub: Pick<Epub, 'count' | 'chapterBody'> } | { error: string }>();
   const chapter = novel.chapters[location.index];
 
@@ -282,10 +300,12 @@ function OnlineReader({ novel, settings, setControlsVisible, ...controls }: Onli
       try {
         const body = await readOnlineChapter(novel, chapter, controller.signal);
         if (controller.signal.aborted) return;
-        recordBookOpened(novel.id);
+        turning.current = false;
+        recordBookOpened(novel.id, novel);
         setResult({ epub: { count: 1, chapterBody: () => body } });
       } catch (cause) {
         if (controller.signal.aborted) return;
+        turning.current = false;
         setControlsVisible(true);
         setResult({ error: message(cause, 'Could not load this chapter.') });
       }
@@ -296,7 +316,8 @@ function OnlineReader({ novel, settings, setControlsVisible, ...controls }: Onli
 
   function turn(delta: -1 | 1) {
     const index = location.index + delta;
-    if (index < 0 || index >= total) return;
+    if (turning.current || index < 0 || index >= total) return;
+    turning.current = true;
     setResult(undefined);
     setLocation({ index, fraction: delta < 0 ? 1 : 0 });
   }
@@ -317,7 +338,7 @@ function OnlineReader({ novel, settings, setControlsVisible, ...controls }: Onli
         }}>
           <Text style={styles.action}>Retry</Text>
         </Pressable>}
-      </View> : <ActivityIndicator style={styles.loading} accessibilityLabel="Loading chapter" />}
+      </View> : <ReaderLoading label="Loading chapter" reduceMotion={controls.reduceMotion} />}
       {chapter && <ReaderProgress overlay={controls.overlay} chapter={position}
         previous={error ? () => turn(-1) : undefined} next={error ? () => turn(1) : undefined}
         first={location.index === 0} last={location.index === total - 1} />}
@@ -351,7 +372,7 @@ function ContinuousChapterRun({ novel, location, previous, settings, setControls
       try {
         const body = await readOnlineChapter(novel, chapter, controller.signal);
         if (controller.signal.aborted) return;
-        if (next === location.index) recordBookOpened(novel.id);
+        if (next === location.index) recordBookOpened(novel.id, novel);
         setBodies((current) => [...current, body]);
       } catch (cause) {
         if (controller.signal.aborted) return;
@@ -376,7 +397,7 @@ function ContinuousChapterRun({ novel, location, previous, settings, setControls
       {epub ? <EpubReader epub={epub} id={novel.id} settings={settings}
         stream={{ bodies: appended, prefetch: (index) => setWanted((current) => Math.max(current, index)) }}
         chapter={{ ...position, fraction: location.fraction, ids: novel.chapters, turn: previous }} {...controls} />
-        : loadingStart ? <ActivityIndicator style={styles.loading} accessibilityLabel="Loading chapter" /> : null}
+        : loadingStart ? <ReaderLoading label="Loading chapter" reduceMotion={controls.reduceMotion} /> : null}
       {failure && <View style={epub
         ? [styles.streamError, { bottom: Math.max(12, bottom) + (controls.overlay.visible ? progressHeight : 0) }]
         : styles.chapterError}>
@@ -401,7 +422,7 @@ function PdfReader({ uri, id, settings, overlay, toggleControls, reduceMotion, p
   const [error, setError] = useState<string>();
   const pdf = useRef<PdfRef>(null);
   const width = useRef(0);
-  const shift = useRef(new Animated.Value(0)).current;
+  const pageOpacity = useRef(new Animated.Value(1)).current;
 
   function move(delta: -1 | 1) {
     if (!position || !pdf.current) return;
@@ -409,15 +430,15 @@ function PdfReader({ uri, id, settings, overlay, toggleControls, reduceMotion, p
     if (target < 1 || target > position.total) return;
     pdf.current.setPage(target);
     if (horizontal && !reduceMotion) {
-      shift.setValue(delta * (settings.swipe === 'right' ? -18 : 18));
-      Animated.timing(shift, { toValue: 0, duration: 160, useNativeDriver: true }).start();
+      pageOpacity.setValue(0.72);
+      Animated.timing(pageOpacity, { toValue: 1, duration: 160, useNativeDriver: true }).start();
     }
   }
 
   if (error) return <Text accessibilityRole="alert" style={styles.readerError}>{error}</Text>;
   return (
     <View style={styles.web}>
-      <Animated.View style={[styles.web, styles.pdfFrame, pageMargins, { transform: [{ translateX: shift }] }]}
+      <Animated.View style={[styles.web, styles.pdfFrame, pageMargins, { opacity: pageOpacity }]}
         onLayout={(event) => { width.current = event.nativeEvent.layout.width; }}>
         <Pdf
           ref={pdf}
@@ -458,6 +479,7 @@ function Reader({ book, close, backLabel, settings, onSettings, reduceMotion }: 
   const styles = useStyles();
   const colors = usePalette();
   const insets = useSafeAreaInsets();
+  const glass = useAppAppearance().selection === 'glass' && colors !== ePaper;
   const [publication, setPublication] = useState<Publication>();
   const [error, setError] = useState<string>();
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -466,8 +488,12 @@ function Reader({ book, close, backLabel, settings, onSettings, reduceMotion }: 
     setControlsVisible((visible) => !visible);
   }
   useEffect(() => {
+    if (reduceMotion) {
+      controlsOpacity.setValue(controlsVisible ? 1 : 0);
+      return;
+    }
     const animation = Animated.timing(controlsOpacity, {
-      toValue: controlsVisible ? 1 : 0, duration: reduceMotion ? 0 : 180, useNativeDriver: true,
+      toValue: controlsVisible ? 1 : 0, duration: 180, useNativeDriver: true,
     });
     animation.start();
     return () => animation.stop();
@@ -510,11 +536,11 @@ function Reader({ book, close, backLabel, settings, onSettings, reduceMotion }: 
       {book.online ? <SourceReader novel={book.online} settings={settings}
         setControlsVisible={setControlsVisible} {...controls} />
         : error ? <Text accessibilityRole="alert" style={styles.readerError}>{error}</Text>
-        : !publication ? <ActivityIndicator style={styles.loading} accessibilityLabel="Opening book" />
+        : !publication ? <ReaderLoading label="Opening book" reduceMotion={reduceMotion} />
         : publication.format === 'epub' ? <EpubReader epub={publication.epub} id={book.id} settings={settings} {...controls} />
         : <PdfReader key={`${settings.layout}:${settings.swipe}`} uri={publication.uri} id={book.id} settings={settings} {...controls} />}
       <ReaderOverlay edge="top" {...overlay}>
-        <View style={styles.toolbar}>
+        <View style={[styles.toolbar, glass && styles.unruled]}>
           <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={close} style={styles.control}>
             <Icon name="back" color={colors.ink} />
           </Pressable>
@@ -529,9 +555,10 @@ function Reader({ book, close, backLabel, settings, onSettings, reduceMotion }: 
 }
 
 function AppContent() {
+  const { selection } = useAppAppearance();
   const [defaults, setDefaults] = useState(readingSettings);
   const [preferences, setPreferences] = useState(homeSettings);
-  const [session, setSession] = useState<{ book: Book; settings: ReadingSettings; fromDetails?: boolean } | undefined>(() => {
+  const [session, setSession] = useState<{ book: Book; settings: ReadingSettings; backLabel?: string } | undefined>(() => {
     const id = setting('last-open-book');
     if (!id) return;
     try {
@@ -543,35 +570,43 @@ function AppContent() {
     }
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const [systemReduceMotion, setSystemReduceMotion] = useState(false);
+  const reduceMotion = preferences.ePaper || preferences.reduceMotion || systemReduceMotion;
   const readerTransition = useRef(new Animated.Value(session ? 1 : 0)).current;
   const closingReader = useRef(false);
   const book = session?.book;
   const settings = session?.settings ?? defaults;
+  const readerSettings = useMemo(() => preferences.ePaper && settings.layout !== 'horizontal'
+    ? { ...settings, layout: 'horizontal' as const } : settings, [preferences.ePaper, settings]);
   const insets = useSafeAreaInsets();
   const readerSideInset = Math.max(insets.left, insets.right);
 
   useEffect(() => {
     let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => { if (mounted) setReduceMotion(enabled); });
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => { if (mounted) setSystemReduceMotion(enabled); });
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setSystemReduceMotion);
     return () => { mounted = false; subscription.remove(); };
   }, []);
 
   function animateReader(toValue: number, complete?: () => void) {
-    Animated.timing(readerTransition, { toValue, duration: reduceMotion ? 0 : 220,
+    if (reduceMotion) {
+      readerTransition.setValue(toValue);
+      complete?.();
+      return;
+    }
+    Animated.timing(readerTransition, { toValue, duration: 220,
       easing: Easing.out(Easing.cubic), useNativeDriver: true })
       .start(({ finished }) => { if (finished) complete?.(); });
   }
 
-  function openBook(selected: Book, chapter?: ChapterPosition) {
+  function openBook(selected: Book, chapter?: ChapterPosition, backLabel = 'Back to book details') {
     if (chapter && progressFor(selected.id)?.position !== chapter.index + 1) {
       saveProgress(selected.id, { position: chapter.index + 1, total: chapter.total, fraction: 0 });
     }
     const preferences = readingSettingsFor(selected.id, defaults);
     saveSetting('last-open-book', selected.id);
     readerTransition.setValue(reduceMotion ? 1 : 0);
-    setSession({ book: selected, settings: preferences, fromDetails: true });
+    setSession({ book: selected, settings: preferences, backLabel });
   }
 
   function closeBook() {
@@ -609,22 +644,28 @@ function AppContent() {
     return () => listener.remove();
   }, [book]);
   const scheme = useColorScheme();
-  const isNight = settings.appearance === 'on' || (settings.appearance === 'system' && scheme === 'dark');
-  const palette = isNight ? night : day;
-  const styles = isNight ? nightStyles : dayStyles;
+  const isNight = !preferences.ePaper && (settings.appearance === 'on' || (settings.appearance === 'system' && scheme === 'dark'));
+  const palette = preferences.ePaper ? ePaper : isNight ? night : day;
+  const styles = preferences.ePaper ? paperStyles : isNight ? nightStyles : dayStyles;
+  if (!selection) {
+    return <PaletteContext.Provider value={palette}>
+      <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
+      <AppearanceSetup />
+    </PaletteContext.Provider>;
+  }
   return (
     <PaletteContext.Provider value={palette}>
       <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
-      <SafeAreaView edges={['top']} style={styles.screen} accessibilityElementsHidden={!!book}
+      <View style={styles.screen} accessibilityElementsHidden={!!book}
         importantForAccessibility={book ? 'no-hide-descendants' : 'auto'}>
         <HomeScreen active={!book && !settingsOpen} reduceMotion={reduceMotion} onOpen={openBook}
+          onResume={(entry) => openBook(entry, undefined, 'Back to history')}
           preferences={preferences} onSettings={() => setSettingsOpen(true)} />
-      </SafeAreaView>
-      {book && <Animated.View style={[StyleSheet.absoluteFill, { opacity: readerTransition,
-        transform: [{ translateX: readerTransition.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }]}>
+      </View>
+      {book && <Animated.View style={[StyleSheet.absoluteFill, { opacity: readerTransition }]}>
         <View style={[styles.screen, { paddingHorizontal: readerSideInset }]}>
-          <Reader key={book.id} book={book} close={closeBook} settings={settings}
-            backLabel={session?.fromDetails ? 'Back to book details' : 'Back to library'}
+          <Reader key={book.id} book={book} close={closeBook} settings={readerSettings}
+            backLabel={session?.backLabel ?? 'Back to library'}
             reduceMotion={reduceMotion} onSettings={() => setSettingsOpen(true)} />
         </View>
       </Animated.View>}
@@ -641,14 +682,19 @@ function AppContent() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AppContent />
+      <AppAppearanceProvider>
+        <AppContent />
+      </AppAppearanceProvider>
     </SafeAreaProvider>
   );
 }
 
-const makeStyles = ({ paper, ink, accent, border, error, surface, raised }: typeof day) => StyleSheet.create({
+const makeStyles = ({ paper, ink, accent, border, error, surface, raised }: typeof day, opaque = false) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: paper },
-  overlay: { position: 'absolute', left: 0, right: 0, backgroundColor: `${surface}f5` },
+  overlay: { position: 'absolute', left: 0, right: 0, backgroundColor: opaque ? surface : `${surface}f5` },
+  glassOverlay: { backgroundColor: 'transparent' },
+  glassControls: { width: '94%', maxWidth: layout.contentWidth, alignSelf: 'center' },
+  unruled: { borderTopWidth: 0, borderBottomWidth: 0 },
   toolbar: { minHeight: toolbarHeight, flexDirection: 'row', alignItems: 'center', gap: 4,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: border, paddingHorizontal: 4 },
   action: { ...actionText, color: ink, fontSize: 18 },
@@ -676,4 +722,8 @@ const makeStyles = ({ paper, ink, accent, border, error, surface, raised }: type
 
 const dayStyles = makeStyles(day);
 const nightStyles = makeStyles(night);
-const useStyles = () => usePalette().night ? nightStyles : dayStyles;
+const paperStyles = makeStyles(ePaper, true);
+function useStyles() {
+  const colors = usePalette();
+  return colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
+}
