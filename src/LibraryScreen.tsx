@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from './BookCover';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
+import { hapticSelection, hapticSuccess } from './haptics';
 import { type HomeSettings } from './home-settings';
 import { Icon } from './Icon';
 import { isLegacyKavitaSeries } from './kavita';
@@ -196,17 +197,20 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
       setChaptersRead(book.id, book.online.chapters.map(({ id }) => id), read);
     }
     saveProgress(book.id, { position: read ? total : 1, total, fraction: read ? 1 : 0 });
+    hapticSuccess();
     refresh();
     setMenu(undefined);
   }
 
   async function toggleBookLibrary(book: Book, libraryId: number) {
     if (libraryId === allBooksLibraryId) {
+      hapticSelection();
       await removeBook(book);
       refresh();
       setMenu(undefined);
       return;
     }
+    hapticSelection();
     const checked = memberships.some(({ libraryId: id, bookId }) => id === libraryId && bookId === book.id);
     setBookLibrary(book.id, libraryId, !checked);
     setMemberships(libraryMemberships());
@@ -219,6 +223,7 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
   }
 
   function selectLibrary(id?: number) {
+    hapticSelection();
     saveSetting('last-library', id === undefined ? '' : String(id));
     setSort(readSort(id));
     setFilter(readFilter(id));
@@ -461,6 +466,7 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
             {menu === 'sort' && sortOptions.map((option) => (
               <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: option.id === sort }}
                 accessibilityLabel={option.label} style={styles.option} onPress={() => {
+                  hapticSelection();
                   saveSetting(librarySortKey(selectedGroup), option.id);
                   setSort(option.id);
                   setMenu(undefined);
@@ -472,6 +478,7 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
             {menu === 'filter' && filterOptions.map((option) => (
               <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: option.id === filter }}
                 accessibilityLabel={option.label} style={styles.option} onPress={() => {
+                  hapticSelection();
                   saveSetting(filterKey(selectedGroup), option.id);
                   setFilter(option.id);
                   setMenu(undefined);

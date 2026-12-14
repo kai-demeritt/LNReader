@@ -16,6 +16,8 @@ export const columnOptions = [
 
 export const screenAnimationOptions = [
   { value: 'fade', label: 'Fade' },
+  { value: 'slide', label: 'Slide' },
+  { value: 'scale', label: 'Zoom' },
   { value: 'none', label: 'None' },
 ] as const;
 
@@ -40,7 +42,10 @@ export function homeSettings(): HomeSettings {
     coverProgress: setting(settingKey('coverProgress')) !== 'false',
     ePaper: setting(settingKey('ePaper')) === 'true',
     reduceMotion: setting(settingKey('reduceMotion')) === 'true',
-    screenAnimation: setting(settingKey('screenAnimation')) === 'none' ? 'none' : 'fade',
+    screenAnimation: (() => {
+      const value = setting(settingKey('screenAnimation'));
+      return screenAnimationOptions.find((option) => option.value === value)?.value ?? 'fade';
+    })(),
   };
 }
 

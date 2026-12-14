@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeModal } from './EdgeModal';
 import { FeedbackPressable } from './FeedbackPressable';
+import { hapticImpact, hapticSelection, hapticSuccess } from './haptics';
 import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
@@ -12,6 +13,50 @@ import {
   type PluginId, type PluginRepository, type PluginSettings, type RepositoryPlugin,
 } from './plugin-repositories';
 import { actionText, control, layout } from './ui';
+
+const PluginRow = memo(function PluginRow({
+  plugin, enabled, installedVersion, busy, onEnable, onDisable, onBrowse, styles,
+}: {
+  plugin: RepositoryPlugin;
+  enabled: boolean;
+  installedVersion?: string;
+  busy: boolean;
+  onEnable: () => void;
+  onDisable: () => void;
+  onBrowse: () => void;
+  styles: ReturnType<typeof makeStyles>;
+}) {
+  const hasUpdate = enabled && installedVersion && installedVersion !== plugin.version;
+  return (
+    <View style={styles.row}>
+      <Text style={styles.title}>{plugin.name}</Text>
+      <Text style={styles.secondary}>{[plugin.lang, plugin.site].filter(Boolean).join(' · ')}</Text>
+      <Text style={styles.secondary}>
+        {hasUpdate
+          ? `Installed ${installedVersion} · Update ${plugin.version} available`
+          : `Version ${plugin.version}`}
+      </Text>
+      <View style={styles.actions}>
+        {enabled ? <>
+          <FeedbackPressable accessibilityRole="button" disabled={busy}
+            onPress={hasUpdate ? onEnable : onBrowse}
+            style={[styles.button, styles.primary, busy && styles.disabled]}>
+            <Text style={[styles.buttonText, styles.primaryText]}>{hasUpdate ? 'Update' : 'Browse'}</Text>
+          </FeedbackPressable>
+          <FeedbackPressable accessibilityRole="button" disabled={busy}
+            onPress={onDisable} style={[styles.button, busy && styles.disabled]}>
+            <Text style={styles.buttonText}>Disable</Text>
+          </FeedbackPressable>
+        </> : (
+          <FeedbackPressable accessibilityRole="button" disabled={busy}
+            onPress={onEnable} style={[styles.button, styles.primary, busy && styles.disabled]}>
+            <Text style={[styles.buttonText, styles.primaryText]}>Enable</Text>
+          </FeedbackPressable>
+        )}
+      </View>
+    </View>
+  );
+});
 
 function RepositoryModal({
   repository, state, busy, error, onRun, onChange, onEnable, onDisable, onBrowse, close, reduceMotion,
@@ -82,9 +127,10 @@ function RepositoryModal({
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.modalContent, { paddingBottom: 24 + bottom }]}
-          initialNumToRender={20}
-          maxToRenderPerBatch={24}
-          windowSize={7}
+          initialNumToRender={12}
+          maxToRenderPerBatch={14}
+          windowSize={5}
+          removeClippedSubviews
           ListHeaderComponent={
             <View style={styles.modalHeader}>
               <Text selectable style={styles.secondary}>{repository.url}</Text>
@@ -106,7 +152,8 @@ function RepositoryModal({
                   const selected = lang === activeLanguage;
                   return (
                     <FeedbackPressable key={lang} accessibilityRole="radio" accessibilityState={{ checked: selected }}
-                      onPress={() => setLanguage(lang)} style={[styles.pill, selected && styles.pillSelected]}>
+                      onPress={() => { hapticSelection(); setLanguage(lang); }}
+                      style={[styles.pill, selected && styles.pillSelected]}>
                       <Text style={[styles.pillText, selected && styles.pillTextSelected]}>{lang}</Text>
                     </FeedbackPressable>
                   );
@@ -117,30 +164,24 @@ function RepositoryModal({
               <Text style={styles.secondary}>{filtered.length} sources</Text>
             </View>
           }
-          renderItem={({ item: plugin }) => {
-            const enabled = state.enabled.includes(plugin.id);
-            const installed = state.installed?.[plugin.id];
-            const hasUpdate = enabled && installed && installed.version !== plugin.version;
-            return (
-              <View style={styles.row}>
-                <Text style={styles.title}>{plugin.name}</Text>
-                <Text style={styles.secondary}>{[plugin.lang, plugin.site].filter(Boolean).join(' · ')}</Text>
-                <Text style={styles.secondary}>
-                  {hasUpdate
-                    ? `Installed ${installed.version} · Update ${plugin.version} available`
-                    : `Version ${plugin.version}`}
-                </Text>
-                <View style={styles.actions}>
-                  {enabled ? <>
-                    {hasUpdate
-                      ? button('Update', () => onEnable(plugin.id, repository.url), true)
-                      : button('Browse', () => { close(); onBrowse(plugin.id); }, true)}
-                    {button('Disable', () => onDisable(plugin.id))}
-                  </> : button('Enable', () => onEnable(plugin.id, repository.url), true)}
-                </View>
-              </View>
-            );
-          }}
+          renderItem={({ item: plugin }) => (
+            <PluginRow
+              plugin={plugin}
+              enabled={state.enabled.includes(plugin.id)}
+              installedVersion={state.installed?.[plugin.id]?.version}
+              busy={busy}
+              onEnable={() => void onRun(async () => {
+                await onEnable(plugin.id, repository.url);
+                hapticSuccess();
+              })}
+              onDisable={() => void onRun(() => {
+                hapticSelection();
+                onDisable(plugin.id);
+              })}
+              onBrowse={() => { close(); onBrowse(plugin.id); }}
+              styles={styles}
+            />
+          )}
         />
       </View>
     </EdgeModal>
@@ -257,7 +298,8 @@ export function ExtensionsCatalog({
         return (
           <View key={repository.url} style={styles.repoSection}>
             <FeedbackPressable accessibilityRole="button" accessibilityLabel={`Open ${repoTitle}`}
-              onPress={() => setOpenRepoUrl(repository.url)} style={styles.repoHeader}>
+              hitSlop={8}
+              onPress={() => { hapticImpact('light'); setOpenRepoUrl(repository.url); }} style={styles.repoHeader}>
               <View style={styles.copy}>
                 <Text style={styles.title}>{repoTitle}</Text>
                 <Text style={styles.secondary}>{repository.plugins.length} sources available</Text>
@@ -271,7 +313,7 @@ export function ExtensionsCatalog({
                   const enabled = state.enabled.includes(plugin.id);
                   return (
                     <FeedbackPressable key={plugin.id} accessibilityRole="button"
-                      onPress={() => setOpenRepoUrl(repository.url)} style={styles.previewCard}>
+                      onPress={() => { hapticImpact('light'); setOpenRepoUrl(repository.url); }} style={styles.previewCard}>
                       <Text numberOfLines={1} style={styles.title}>{plugin.name}</Text>
                       <Text numberOfLines={1} style={styles.secondary}>{plugin.lang}</Text>
                       <Text style={[styles.badge, enabled && styles.badgeActive]}>
@@ -342,7 +384,7 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   badge: { fontSize: 12, fontWeight: '600', color: colors.muted, marginTop: 4 },
   badgeActive: { color: colors.accent },
   repoSection: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: 12, gap: 8 },
-  repoHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  repoHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 4 },
   copy: { flex: 1, gap: 2 },
   chevron: { width: 8, height: 8, marginRight: 4, borderTopWidth: 2, borderRightWidth: 2,
     borderColor: colors.muted, transform: [{ rotate: '45deg' }] },

@@ -3,26 +3,40 @@ import { Animated, Easing, PanResponder, type GestureResponderEvent } from 'reac
 
 const backSwipeEdgeWidth = 24;
 
-export function useNavigationFade(route: string | number, reduceMotion: boolean) {
+export type ScreenTransition = 'fade' | 'slide' | 'scale' | 'none';
+
+export function useNavigationFade(route: string | number, reduceMotion: boolean, style: ScreenTransition = 'fade') {
   const previous = useRef(route);
-  const opacity = useRef(new Animated.Value(1)).current;
+  const progress = useRef(new Animated.Value(1)).current;
 
   useLayoutEffect(() => {
     const changed = previous.current !== route;
     previous.current = route;
-    if (reduceMotion || !changed) {
-      opacity.setValue(1);
+    if (reduceMotion || style === 'none' || !changed) {
+      progress.setValue(1);
       return;
     }
-    opacity.setValue(0.35);
-    const animation = Animated.timing(opacity, {
+    progress.setValue(0);
+    const animation = Animated.timing(progress, {
       duration: 210, easing: Easing.out(Easing.cubic), toValue: 1, useNativeDriver: true,
     });
     animation.start();
     return () => animation.stop();
-  }, [route, opacity, reduceMotion]);
+  }, [route, progress, reduceMotion, style]);
 
-  return { opacity };
+  if (style === 'slide') {
+    return {
+      opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }),
+      transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }],
+    };
+  }
+  if (style === 'scale') {
+    return {
+      opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }),
+      transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }],
+    };
+  }
+  return { opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }) };
 }
 
 export function useNavigationBackSwipe(onBack: () => void, enabled = true) {

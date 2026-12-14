@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from './BookCover';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable } from './FeedbackPressable';
+import { hapticImpact, hapticSelection, hapticSuccess } from './haptics';
 import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
@@ -18,6 +19,8 @@ export type SearchableSource = {
   search: (query: string, signal: AbortSignal) => Promise<Novel[]>;
 };
 
+type SourceSectionState = { loading: boolean; books: Novel[]; error?: string };
+
 export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }: {
   book: Novel;
   sources: SearchableSource[];
@@ -29,42 +32,57 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
   const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const { top, left, right } = useSafeAreaInsets();
   const [query, setQuery] = useState(book.title);
-  const [searching, setSearching] = useState(false);
+  const [sections, setSections] = useState<Record<string, SourceSectionState>>({});
+  const [focusedSourceId, setFocusedSourceId] = useState<string>();
   const [migrating, setMigrating] = useState(false);
-  const [results, setResults] = useState<Novel[]>([]);
   const [selected, setSelected] = useState<Novel>();
   const [error, setError] = useState<string>();
 
   const busy = migrating;
-  const swipe = useModalSwipe('back', () => { if (!busy) close(); }, !busy);
+  const swipe = useModalSwipe('back', () => {
+    if (busy) return;
+    if (focusedSourceId) setFocusedSourceId(undefined);
+    else close();
+  }, !busy);
 
   useEffect(() => {
     const term = query.trim();
     if (!term || !sources.length) {
-      setResults([]);
-      setSearching(false);
+      setSections({});
       return;
     }
     const controller = new AbortController();
-    setSearching(true);
+    const initial: Record<string, SourceSectionState> = {};
+    for (const source of sources) {
+      initial[source.id] = { loading: true, books: [] };
+    }
+    setSections(initial);
     setError(undefined);
+
     const timer = setTimeout(() => {
-      void Promise.allSettled(sources.map((source) => source.search(term, controller.signal)))
-        .then((outcomes) => {
-          if (controller.signal.aborted) return;
-          const matches = outcomes
-            .flatMap((outcome) => outcome.status === 'fulfilled' ? outcome.value : [])
-            .filter((item) => item.id !== book.id);
-          setResults(matches);
-          if (!matches.length) {
-            const failed = outcomes.find((outcome) => outcome.status === 'rejected') as PromiseRejectedResult | undefined;
-            if (failed) setError(failed.reason instanceof Error ? failed.reason.message : 'Search failed.');
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setSearching(false);
-        });
+      for (const source of sources) {
+        void source.search(term, controller.signal)
+          .then((books) => {
+            if (controller.signal.aborted) return;
+            setSections((prev) => ({
+              ...prev,
+              [source.id]: { loading: false, books: books.filter((item) => item.id !== book.id) },
+            }));
+          })
+          .catch((cause) => {
+            if (controller.signal.aborted) return;
+            setSections((prev) => ({
+              ...prev,
+              [source.id]: {
+                loading: false,
+                books: [],
+                error: cause instanceof Error ? cause.message : 'Search failed.',
+              },
+            }));
+          });
+      }
     }, 300);
+
     return () => {
       clearTimeout(timer);
       controller.abort();
@@ -73,6 +91,7 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
 
   async function pickCandidate(candidate: Novel) {
     if (migrating) return;
+    hapticImpact('light');
     setMigrating(true);
     setError(undefined);
     try {
@@ -91,6 +110,7 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
     setMigrating(true);
     try {
       migrateNovel(book.id, selected);
+      hapticSuccess();
       onMigrated(selected);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not migrate book.');
@@ -98,10 +118,20 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
     }
   }
 
+  const focusedSource = sources.find((s) => s.id === focusedSourceId);
+
   return (
     <EdgeModal onRequestClose={() => { if (!busy) close(); }} animationType={reduceMotion ? 'none' : 'fade'}>
       <View {...swipe} style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}>
-        <ModalHeader title={`Migrate ${book.title}`} close={() => { if (!busy) close(); }} disabled={busy} />
+        <ModalHeader
+          title={focusedSource ? focusedSource.label : `Migrate ${book.title}`}
+          close={() => {
+            if (busy) return;
+            if (focusedSourceId) setFocusedSourceId(undefined);
+            else close();
+          }}
+          disabled={busy}
+        />
         <ModalScrollView contentContainerStyle={styles.content}>
           <Text style={styles.secondary}>
             Current source: {book.source} · {book.chapters.length} chapters
@@ -134,26 +164,71 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
             <TextInput accessibilityLabel="Search target sources" value={query} onChangeText={setQuery}
               style={styles.input} placeholder="Search title across enabled sources"
               placeholderTextColor={colors.muted} autoCorrect={false} editable={!busy} />
-            {(searching || migrating) && (
-              reduceMotion ? <Text style={styles.secondary}>Searching enabled sources…</Text>
-                : <ActivityIndicator accessibilityLabel="Searching enabled sources" color={colors.accent} />
+            {migrating && (
+              reduceMotion ? <Text style={styles.secondary}>Loading target book…</Text>
+                : <ActivityIndicator accessibilityLabel="Loading target book" color={colors.accent} />
             )}
             {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-            {!searching && !results.length && !error && (
-              <Text style={styles.secondary}>
-                {sources.length ? 'No matching titles found in enabled sources.' : 'Enable at least one source in Extensions to migrate.'}
-              </Text>
+            {!sources.length && (
+              <Text style={styles.secondary}>Enable at least one source in Extensions to migrate.</Text>
             )}
-            {results.map((item) => (
-              <FeedbackPressable key={item.id} accessibilityRole="button" disabled={busy}
-                onPress={() => void pickCandidate(item)} style={styles.entry}>
-                <View style={styles.thumb}><BookCover cover={item.cover} /></View>
-                <View style={styles.copy}>
-                  <Text style={styles.title}>{item.title}</Text>
-                  <Text style={styles.secondary}>{[item.author, item.source].filter(Boolean).join(' · ')}</Text>
+            {focusedSource ? (() => {
+              const state = sections[focusedSource.id] ?? { loading: false, books: [] };
+              return <>
+                <FeedbackPressable accessibilityRole="button" onPress={() => { hapticSelection(); setFocusedSourceId(undefined); }}
+                  style={styles.backPill}>
+                  <Text style={styles.buttonText}>‹ All sources</Text>
+                </FeedbackPressable>
+                {state.loading && (reduceMotion ? <Text style={styles.secondary}>Searching…</Text>
+                  : <ActivityIndicator accessibilityLabel={`Searching ${focusedSource.label}`} color={colors.accent} />)}
+                {state.error && <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text>}
+                {!state.loading && !state.error && !state.books.length && (
+                  <Text style={styles.secondary}>No matching titles found.</Text>
+                )}
+                {state.books.map((item) => (
+                  <FeedbackPressable key={item.id} accessibilityRole="button" disabled={busy}
+                    onPress={() => void pickCandidate(item)} style={styles.entry}>
+                    <View style={styles.thumb}><BookCover cover={item.cover} /></View>
+                    <View style={styles.copy}>
+                      <Text style={styles.title}>{item.title}</Text>
+                      <Text style={styles.secondary}>{[item.author, item.source].filter(Boolean).join(' · ')}</Text>
+                    </View>
+                  </FeedbackPressable>
+                ))}
+              </>;
+            })() : sources.map((source) => {
+              const state = sections[source.id] ?? { loading: false, books: [] };
+              return (
+                <View key={source.id} style={styles.carouselSection}>
+                  <FeedbackPressable accessibilityRole="button" accessibilityLabel={`Browse ${source.label} matches`}
+                    onPress={() => { hapticSelection(); setFocusedSourceId(source.id); }} style={styles.carouselHeader}>
+                    <Text style={styles.title}>{source.label}</Text>
+                    <View style={styles.chevron} />
+                  </FeedbackPressable>
+                  {state.loading && (reduceMotion ? <Text style={styles.secondary}>Searching…</Text>
+                    : <ActivityIndicator accessibilityLabel={`Searching ${source.label}`} color={colors.accent}
+                      style={styles.carouselSpinner} />)}
+                  {state.error && <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text>}
+                  {!state.loading && !state.error && !state.books.length && (
+                    <Text style={styles.secondary}>No matches.</Text>
+                  )}
+                  {!!state.books.length && (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                      style={styles.carouselEdge}
+                      contentContainerStyle={styles.carouselContent} keyboardShouldPersistTaps="handled">
+                      {state.books.map((item) => (
+                        <FeedbackPressable key={item.id} accessibilityRole="button" disabled={busy}
+                          accessibilityLabel={`Migrate to ${item.title}`}
+                          onPress={() => void pickCandidate(item)} style={styles.carouselCard}>
+                          <View style={styles.carouselCover}><BookCover cover={item.cover} /></View>
+                          <Text numberOfLines={2} style={styles.carouselTitle}>{item.title}</Text>
+                        </FeedbackPressable>
+                      ))}
+                    </ScrollView>
+                  )}
                 </View>
-              </FeedbackPressable>
-            ))}
+              );
+            })}
           </>}
         </ModalScrollView>
       </View>
@@ -178,10 +253,21 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
     borderColor: colors.border, gap: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: { ...control, paddingHorizontal: 14, backgroundColor: colors.paper },
+  backPill: { ...control, alignSelf: 'flex-start', paddingHorizontal: 12, backgroundColor: colors.surface },
   primary: { backgroundColor: colors.accent },
   buttonText: { ...actionText, color: colors.accent },
   primaryText: { color: colors.selectedText },
   disabled: { opacity: 0.5 },
+  carouselSection: { gap: 10, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  carouselHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
+  carouselSpinner: { alignSelf: 'flex-start' },
+  carouselEdge: { marginHorizontal: -layout.gutter },
+  carouselContent: { paddingHorizontal: layout.gutter, gap: 12, paddingVertical: 2 },
+  carouselCard: { width: 104, gap: 6 },
+  carouselCover: { width: 104, height: 152, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surface },
+  carouselTitle: { fontSize: 13, lineHeight: 17, fontWeight: '500', color: colors.ink },
+  chevron: { width: 8, height: 8, marginRight: 5, borderTopWidth: 2, borderRightWidth: 2,
+    borderColor: colors.muted, transform: [{ rotate: '45deg' }] },
 });
 
 const dayStyles = makeStyles(day);

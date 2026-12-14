@@ -7,6 +7,7 @@ import { formatBytes, pendingChapters } from './downloads';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { maxEpubBytes, openEpub } from './epub';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
+import { hapticSelection, hapticSuccess } from './haptics';
 import { Icon } from './Icon';
 import { isLegacyKavitaSeries, kavitaSeriesBooks } from './kavita';
 import { type Book, onlineBook, readingPosition, removeBook } from './library';
@@ -186,6 +187,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
       } else if (novel) {
         try {
           saveNovel(novel);
+          hapticSuccess();
           setInLibrary(true);
           setError(undefined);
         } catch {
@@ -195,6 +197,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
       return;
     }
 
+    hapticSelection();
     const checked = memberships.some(({ libraryId: id, bookId }) => id === libraryId && bookId === book.id);
     if (!inLibrary && novel) {
       saveNovel(novel);

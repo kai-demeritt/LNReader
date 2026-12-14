@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppearanceOptions, useAppAppearance } from './AppAppearance';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
+import { hapticSelection } from './haptics';
 import { columnOptions, optionalTabs, screenAnimationOptions, type HomeSettings } from './home-settings';
 import { type Format } from './library';
 import { ModalHeader } from './ModalHeader';
@@ -27,7 +28,7 @@ function Choices<T extends string>({ title, value, options, select }: {
         {options.map((option) => (
           <Pressable key={option.value} accessibilityRole="radio"
             accessibilityState={{ checked: option.value === value }}
-            onPress={() => select(option.value)}
+            onPress={() => { hapticSelection(); select(option.value); }}
             style={[styles.choice, option.value === value && styles.selected]}>
             <Text style={[styles.choiceLabel, option.value === value && styles.selectedLabel]}>{option.label}</Text>
           </Pressable>
@@ -103,7 +104,7 @@ function SwitchRow({ label, value, onChange }: { label: string; value: boolean; 
   return (
     <View style={styles.settingRow}>
       <Text accessible={false} importantForAccessibility="no" style={[styles.settingLabel, styles.switchLabel]}>{label}</Text>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onChange}
+      <Switch accessibilityLabel={label} value={value} onValueChange={(next) => { hapticSelection(); onChange(next); }}
         trackColor={{ false: colors.raised, true: colors.accent }} />
     </View>
   );

@@ -4,6 +4,7 @@ import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, TextInput
 import { BookCover } from './BookCover';
 import { ExtensionSettings, type Extension } from './ExtensionSettings';
 import { FeedbackPressable } from './FeedbackPressable';
+import { hapticImpact, hapticSelection } from './haptics';
 import { Icon } from './Icon';
 import { configuredKavitaServer, disconnectKavita, kavitaSource } from './kavita';
 import { MigrateModal, type SearchableSource } from './MigrateModal';
@@ -86,6 +87,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     const index = ids.indexOf(id);
     const target = index + delta;
     if (index === -1 || target < 0 || target >= ids.length) return;
+    hapticImpact('light');
     [ids[index], ids[target]] = [ids[target], ids[index]];
     saveSourceOrder(ids);
     setOrder(ids);
@@ -164,7 +166,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     const selected = sourceId === filter;
     return (
       <FeedbackPressable key={filter ?? 'all'} accessibilityRole="radio" accessibilityLabel={label}
-        accessibilityState={{ checked: selected }} onPress={() => setSourceId(filter)} style={styles.sourceFilter}>
+        accessibilityState={{ checked: selected }} onPress={() => { hapticSelection(); setSourceId(filter); }} style={styles.sourceFilter}>
         <View style={[styles.sourcePill, selected && styles.sourcePillSelected]}>
           {selected && <View style={styles.sourceCheck} />}
           <Text numberOfLines={1} style={[styles.sourceLabel, selected && styles.sourceLabelSelected]}>{label}</Text>
@@ -179,7 +181,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
       <View style={styles.tabStrip}>
         {browseTabs.map((tab) => (
           <FeedbackPressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: section === tab }}
-            onPress={() => setSection(tab)} style={styles.browseTab}>
+            onPress={() => { hapticSelection(); setSection(tab); }} style={styles.browseTab}>
             <Text style={[styles.tabLabel, section === tab && styles.activeBrowse]}>{tab}</Text>
             {section === tab && <View style={styles.underline} />}
           </FeedbackPressable>
