@@ -324,7 +324,9 @@ export function removePluginBundle(id: string) {
 
 export function defaultPluginFilters(filters?: Record<string, PluginFilter>) {
   if (!filters) return {};
-  return Object.fromEntries(Object.entries(filters).map(([key, entry]) => [key, entry.value]));
+  return Object.fromEntries(
+    Object.entries(filters).map(([key, entry]) => [key, { ...entry }]),
+  );
 }
 
 export function resolvePluginAssetUrl(site: string | undefined, value: string | undefined) {
