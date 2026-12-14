@@ -422,7 +422,7 @@ function PdfReader({ uri, id, settings, overlay, toggleControls, reduceMotion, p
   const [error, setError] = useState<string>();
   const pdf = useRef<PdfRef>(null);
   const width = useRef(0);
-  const shift = useRef(new Animated.Value(0)).current;
+  const pageOpacity = useRef(new Animated.Value(1)).current;
 
   function move(delta: -1 | 1) {
     if (!position || !pdf.current) return;
@@ -430,15 +430,15 @@ function PdfReader({ uri, id, settings, overlay, toggleControls, reduceMotion, p
     if (target < 1 || target > position.total) return;
     pdf.current.setPage(target);
     if (horizontal && !reduceMotion) {
-      shift.setValue(delta * (settings.swipe === 'right' ? -18 : 18));
-      Animated.timing(shift, { toValue: 0, duration: 160, useNativeDriver: true }).start();
+      pageOpacity.setValue(0.72);
+      Animated.timing(pageOpacity, { toValue: 1, duration: 160, useNativeDriver: true }).start();
     }
   }
 
   if (error) return <Text accessibilityRole="alert" style={styles.readerError}>{error}</Text>;
   return (
     <View style={styles.web}>
-      <Animated.View style={[styles.web, styles.pdfFrame, pageMargins, { transform: [{ translateX: shift }] }]}
+      <Animated.View style={[styles.web, styles.pdfFrame, pageMargins, { opacity: pageOpacity }]}
         onLayout={(event) => { width.current = event.nativeEvent.layout.width; }}>
         <Pdf
           ref={pdf}
@@ -662,8 +662,7 @@ function AppContent() {
           onResume={(entry) => openBook(entry, undefined, 'Back to history')}
           preferences={preferences} onSettings={() => setSettingsOpen(true)} />
       </View>
-      {book && <Animated.View style={[StyleSheet.absoluteFill, { opacity: readerTransition,
-        transform: [{ translateX: readerTransition.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }]}>
+      {book && <Animated.View style={[StyleSheet.absoluteFill, { opacity: readerTransition }]}>
         <View style={[styles.screen, { paddingHorizontal: readerSideInset }]}>
           <Reader key={book.id} book={book} close={closeBook} settings={readerSettings}
             backLabel={session?.backLabel ?? 'Back to library'}

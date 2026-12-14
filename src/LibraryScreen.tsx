@@ -10,7 +10,7 @@ import { isLegacyKavitaSeries } from './kavita';
 import { type Book, allBooks, importBooks, readMetadata, readingPosition } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { ModalHeader } from './ModalHeader';
-import { useNavigationMotion, useNavigationSwipe, type SwipeDirection } from './navigation-motion';
+import { useNavigationFade, useNavigationSwipe } from './navigation-motion';
 import { actionText, control, layout } from './ui';
 import {
   type BookMetadata, type LibraryGroup, type Progress, allBooksLibraryId, createLibrary, deleteLibrary, lastOpenedBooks, libraryGroups,
@@ -61,9 +61,8 @@ function readSort(libraryId?: number): Sort {
   return sortOptions.find((option) => option.id === saved)?.id ?? 'recently-added';
 }
 
-export function LibraryScreen({ active, onDetails, reduceMotion, preferences, listRef, onSwipeAtEdge }: {
+export function LibraryScreen({ active, onDetails, reduceMotion, preferences, listRef }: {
   active: boolean; onDetails: (book: Book, group?: LibraryGroup) => void; reduceMotion: boolean;
-  onSwipeAtEdge: (direction: SwipeDirection) => void;
   preferences: HomeSettings; listRef: Ref<ComponentRef<typeof ScrollView>>;
 }) {
   const styles = useStyles();
@@ -94,7 +93,8 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const tabs = useRef<ComponentRef<typeof ScrollView>>(null);
-  const tabOffsets = useRef(new Map<number, number>());
+  const tabLayouts = useRef(new Map<number, { x: number; width: number }>());
+  const railOffset = useRef(0);
   const revealNewTab = useRef(false);
   const revealSavedTab = useRef(true);
 
@@ -173,15 +173,24 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
     setSelectedGroup(id);
   }
 
+  function revealLibraryTab(id: number, animated: boolean) {
+    const item = tabLayouts.current.get(id);
+    if (!item) return;
+    const width = gridWidth + 2 * layout.gutter;
+    const current = railOffset.current;
+    const x = item.x < current ? item.x
+      : item.x + item.width > current + width ? item.x + item.width - width : current;
+    if (x !== current) tabs.current?.scrollTo({ x, animated });
+  }
+
   const libraryIndex = Math.max(0, groups.findIndex(({ id }) => id === (selectedGroup ?? allBooksLibraryId)));
-  const libraryMotion = useNavigationMotion(libraryIndex, reduceMotion);
+  const libraryMotion = useNavigationFade(selectedGroup ?? allBooksLibraryId, reduceMotion);
   const librarySwipe = useNavigationSwipe((direction) => {
     const next = groups[libraryIndex + direction];
     if (next) {
       selectLibrary(next.id === allBooksLibraryId ? undefined : next.id);
-      const x = tabOffsets.current.get(next.id);
-      if (x !== undefined) tabs.current?.scrollTo({ x: Math.max(0, x - 10), animated: !reduceMotion });
-    } else onSwipeAtEdge(direction);
+      revealLibraryTab(next.id, !reduceMotion);
+    }
   }, active && !menu);
 
   const managedIndex = groups.findIndex(({ id }) => id === managedId);
@@ -292,7 +301,9 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
       </View>
       <View style={styles.categoryBar}>
         <ScrollView ref={tabs} horizontal style={styles.tabs} contentContainerStyle={styles.tabStrip}
-          showsHorizontalScrollIndicator={false} onContentSizeChange={() => {
+          showsHorizontalScrollIndicator={false} scrollEventThrottle={16}
+          onScroll={({ nativeEvent }) => { railOffset.current = nativeEvent.contentOffset.x; }}
+          onContentSizeChange={() => {
             if (revealNewTab.current) {
               revealNewTab.current = false;
               tabs.current?.scrollToEnd({ animated: !reduceMotion });
@@ -306,10 +317,10 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
                 onAccessibilityAction={() => manageLibrary(id)}
                 onLongPress={() => manageLibrary(id)}
                 onLayout={({ nativeEvent }) => {
-                  tabOffsets.current.set(id, nativeEvent.layout.x);
+                  tabLayouts.current.set(id, nativeEvent.layout);
                   if (revealSavedTab.current && selected) {
                     revealSavedTab.current = false;
-                    tabs.current?.scrollTo({ x: Math.max(0, nativeEvent.layout.x - 10), animated: false });
+                    revealLibraryTab(id, false);
                   }
                 }}
                 onPress={() => selectLibrary(id === allBooksLibraryId ? undefined : id)} style={styles.tab}>
@@ -415,8 +426,8 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   tabs: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center' },
   tabStrip: { paddingHorizontal: layout.gutter, alignItems: 'center' },
   tab: { ...control, maxWidth: 180, minWidth: 74, paddingHorizontal: 12, borderRadius: 0 },
-  tabText: { ...actionText, color: colors.muted },
-  selectedTabText: { color: colors.accent, fontWeight: '700' },
+  tabText: { ...actionText, color: colors.muted, fontWeight: '700' },
+  selectedTabText: { color: colors.accent },
   tabIndicator: { position: 'absolute', bottom: 0, left: 10, right: 10, height: 3,
     borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: colors.accent },
   bookList: { flex: 1 },

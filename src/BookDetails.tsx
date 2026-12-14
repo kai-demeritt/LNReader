@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 import { isLegacyKavitaSeries, kavitaSeriesBooks } from './kavita';
 import { type Book, onlineBook, readingPosition, removeBook } from './library';
 import { ModalHeader } from './ModalHeader';
-import { useModalSwipe, useNavigationSwipe, type SwipeDirection } from './navigation-motion';
+import { useModalSwipe, useNavigationSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import { openRoyalRoad } from './royal-road';
 import {
@@ -35,7 +35,6 @@ export function BookDetails(props: BookDetailsProps) {
   const closing = useRef(false);
   const [leaving, setLeaving] = useState(false);
   const opacity = useRef(new Animated.Value(props.reduceMotion ? 1 : 0)).current;
-  const offset = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (props.reduceMotion) {
       opacity.setValue(1);
@@ -46,7 +45,7 @@ export function BookDetails(props: BookDetailsProps) {
     return () => transition.stop();
   }, [opacity, props.reduceMotion]);
 
-  function closeDetails(direction: SwipeDirection = 1) {
+  function closeDetails() {
     if (activeWork.current || closing.current) return;
     if (props.reduceMotion) {
       props.close();
@@ -54,11 +53,9 @@ export function BookDetails(props: BookDetailsProps) {
     }
     closing.current = true;
     setLeaving(true);
-    const options = { duration: 190, easing: Easing.out(Easing.cubic), useNativeDriver: true };
-    Animated.parallel([
-      Animated.timing(offset, { ...options, toValue: -direction * 48 }),
-      Animated.timing(opacity, { ...options, toValue: 0 }),
-    ]).start(({ finished }) => {
+    Animated.timing(opacity, {
+      duration: 190, easing: Easing.out(Easing.cubic), toValue: 0, useNativeDriver: true,
+    }).start(({ finished }) => {
       if (finished) props.close();
     });
   }
@@ -74,10 +71,10 @@ export function BookDetails(props: BookDetailsProps) {
   const swipe = useNavigationSwipe(closeDetails, props.active && !leaving);
 
   return (
-    <Animated.View {...swipe} style={[StyleSheet.absoluteFill, { opacity, transform: [{ translateX: offset }] }]}
+    <Animated.View {...swipe} style={[StyleSheet.absoluteFill, { opacity }]}
       pointerEvents={props.active && !leaving ? 'auto' : 'none'}>
       <BookDetailsContent key={`${props.book.id}:${props.book.online?.kavita?.bookId ?? ''}`}
-        {...props} onRequestClose={() => closeDetails()} activeWork={activeWork} />
+        {...props} onRequestClose={closeDetails} activeWork={activeWork} />
     </Animated.View>
   );
 }

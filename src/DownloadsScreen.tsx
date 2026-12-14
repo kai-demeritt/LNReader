@@ -77,7 +77,7 @@ export function DownloadsScreen({ reduceMotion, close, onDetails }: {
   }
 
   return (
-    <EdgeModal onRequestClose={close} animationType={reduceMotion ? 'none' : 'slide'}>
+    <EdgeModal onRequestClose={close} animationType={reduceMotion ? 'none' : 'fade'}>
       <View {...swipe} style={[styles.screen, { backgroundColor: colors.paper, paddingTop: top, paddingLeft: left, paddingRight: right }]}>
         <ModalHeader title="Downloads" close={close} />
         <ModalScrollView contentContainerStyle={styles.content}>

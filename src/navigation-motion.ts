@@ -3,44 +3,38 @@ import { Animated, Easing, PanResponder, type GestureResponderEvent, type PanRes
 
 export type SwipeDirection = -1 | 1;
 
-export function useNavigationMotion(index: number, reduceMotion: boolean) {
-  const previous = useRef(index);
+export function useNavigationFade(route: string | number, reduceMotion: boolean) {
+  const previous = useRef(route);
   const opacity = useRef(new Animated.Value(1)).current;
-  const translateX = useRef(new Animated.Value(0)).current;
 
   useLayoutEffect(() => {
-    const from = previous.current;
-    previous.current = index;
-    if (reduceMotion || from === index) {
+    const changed = previous.current !== route;
+    previous.current = route;
+    if (reduceMotion || !changed) {
       opacity.setValue(1);
-      translateX.setValue(0);
       return;
     }
     opacity.setValue(0.35);
-    translateX.setValue(index > from ? 26 : -26);
-    const options = { duration: 210, easing: Easing.out(Easing.cubic), useNativeDriver: true };
-    const animation = Animated.parallel([
-      Animated.timing(opacity, { ...options, toValue: 1 }),
-      Animated.timing(translateX, { ...options, toValue: 0 }),
-    ]);
+    const animation = Animated.timing(opacity, {
+      duration: 210, easing: Easing.out(Easing.cubic), toValue: 1, useNativeDriver: true,
+    });
     animation.start();
     return () => animation.stop();
-  }, [index, opacity, reduceMotion, translateX]);
+  }, [route, opacity, reduceMotion]);
 
-  return { opacity, transform: [{ translateX }] };
+  return { opacity };
 }
 
 export function useNavigationSwipe(
   onSwipe: (direction: SwipeDirection) => void,
   enabled = true,
-  capture = true,
 ) {
   const action = useRef(onSwipe);
   useLayoutEffect(() => { action.current = onSwipe; }, [onSwipe]);
 
   return useMemo(() => {
     const responder = PanResponder.create({
-      [capture ? 'onMoveShouldSetPanResponderCapture' : 'onMoveShouldSetPanResponder']: (
+      onMoveShouldSetPanResponderCapture: (
         _event: GestureResponderEvent, gesture: PanResponderGestureState,
       ) => {
         const distance = Math.abs(gesture.dx);
@@ -53,7 +47,7 @@ export function useNavigationSwipe(
       },
     });
     return responder.panHandlers;
-  }, [capture, enabled]);
+  }, [enabled]);
 }
 
 // Native modals keep the responder at their host. Observe touches inside the

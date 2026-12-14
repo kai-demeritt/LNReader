@@ -86,7 +86,7 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
   }
 
   return (
-    <EdgeModal onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'slide'}>
+    <EdgeModal onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'fade'}>
       <KeyboardAvoidingView {...swipe} style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ModalHeader title={title} close={goBack} disabled={!!busy} />

@@ -14,7 +14,7 @@ import { HistoryScreen } from './HistoryScreen';
 import { DownloadsScreen } from './DownloadsScreen';
 import { SourcesScreen } from './SourcesScreen';
 import { day, ePaper, night, usePalette } from './palette';
-import { useNavigationMotion, useNavigationSwipe, type SwipeDirection } from './navigation-motion';
+import { useNavigationFade } from './navigation-motion';
 import { actionText, layout } from './ui';
 
 type Tab = 'library' | OptionalTab | 'more';
@@ -40,20 +40,8 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
   const [details, setDetails] = useState<DetailsRoute>();
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   const visibleTabs = tabs.filter(({ id }) => id === 'library' || id === 'more' || preferences[id]);
-  const currentIndex = Math.max(0, visibleTabs.findIndex(({ id }) => id === selectedTab));
-  const current = visibleTabs[currentIndex];
-  const tabMotion = useNavigationMotion(currentIndex, reduceMotion);
-
-  function swipeTab(direction: SwipeDirection) {
-    const target = visibleTabs[currentIndex + direction];
-    if (!target) return;
-    Keyboard.dismiss();
-    setSelectedTab(target.id);
-  }
-
-  // The Library grid handles its own swipes; the Browse source rail keeps native horizontal scrolling.
-  const tabSwipe = useNavigationSwipe(swipeTab, active && !details && !downloadsOpen && current.id !== 'library',
-    current.id !== 'browse');
+  const current = visibleTabs.find(({ id }) => id === selectedTab) ?? visibleTabs[0];
+  const tabMotion = useNavigationFade(current.id, reduceMotion);
 
   useEffect(() => {
     if (current.id !== selectedTab) setSelectedTab(current.id);
@@ -70,7 +58,7 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
 
   return (
     <>
-      <Animated.View {...tabSwipe} style={[styles.screen, styles.tabViewport, { paddingTop: top, paddingLeft: left, paddingRight: right }, tabMotion]}
+      <Animated.View style={[styles.screen, styles.tabViewport, { paddingTop: top, paddingLeft: left, paddingRight: right }, tabMotion]}
         pointerEvents={details ? 'none' : 'auto'} accessibilityElementsHidden={!!details}
         importantForAccessibility={details ? 'no-hide-descendants' : 'auto'}>
         <View style={current.id === 'library' ? styles.screen : styles.hidden}>
@@ -78,7 +66,7 @@ export function HomeScreen({ active, onOpen, onResume, onSettings, preferences, 
             onDetails={(book, group) => {
               Keyboard.dismiss();
               setDetails({ book, group });
-            }} preferences={preferences} listRef={libraryList} onSwipeAtEdge={swipeTab} />
+            }} preferences={preferences} listRef={libraryList} />
         </View>
         {preferences.browse && <View style={current.id === 'browse' ? styles.screen : styles.hidden}>
           <SourcesScreen active={active && current.id === 'browse' && !details} reduceMotion={reduceMotion}

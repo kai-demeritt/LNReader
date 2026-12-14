@@ -8,7 +8,7 @@ import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { columnOptions, optionalTabs, type HomeSettings } from './home-settings';
 import { type Format } from './library';
 import { ModalHeader } from './ModalHeader';
-import { useNavigationMotion, useModalSwipe } from './navigation-motion';
+import { useNavigationFade, useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import { type ReadingSettings, textSize } from './reading-settings';
 import { actionText, control, layout } from './ui';
@@ -136,7 +136,7 @@ export function SettingsScreen({ settings, change, preferences, changePreference
     else close();
   }
 
-  const motion = useNavigationMotion(section ? 1 : 0, reduceMotion || !visible);
+  const motion = useNavigationFade(section ? 1 : 0, reduceMotion || !visible);
   const swipe = useModalSwipe('horizontal', goBack, visible);
   const content = (
     <ModalScrollView key={sheet ? 'book' : section ?? 'settings'} contentContainerStyle={styles.content}>
@@ -186,7 +186,7 @@ export function SettingsScreen({ settings, change, preferences, changePreference
   );
 
   return (
-    <EdgeModal visible={visible} onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'slide'} transparent={sheet}>
+    <EdgeModal visible={visible} onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'fade'} transparent={sheet}>
       <View style={sheet ? styles.overlay : styles.screen}>
         {sheet && <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />}
         <View {...swipe} style={sheet ? styles.sheet : [styles.screen, { paddingTop: insets.top }]} accessibilityViewIsModal>
