@@ -6,13 +6,17 @@ import { FeedbackPressable } from './FeedbackPressable';
 import { Icon } from './Icon';
 import { configuredKavitaServer, kavitaSource } from './kavita';
 import { day, ePaper, night, usePalette } from './palette';
+import { PluginRepositoriesScreen } from './PluginRepositoriesScreen';
+import { pluginName, pluginSettings, setPluginEnabled, type PluginId } from './plugin-repositories';
 import { sourceRepositories } from './reader-state';
 import { followedRoyalRoad, royalRoadChapterCatalog, royalRoadName } from './royal-road';
-import { catalogSource, gutenbergSource, type Novel } from './sources';
+import { bundledPluginSource, catalogSource, gutenbergSource, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
 
 const kavitaFilter = 'kavita';
 const royalRoadFilter = 'royal-road';
+const samplesFilter = 'lnreader-samples';
+const samplesSource = bundledPluginSource(samplesFilter);
 const browseTabs = ['Sources', 'Extensions', 'Migrate'] as const;
 type BrowseTab = (typeof browseTabs)[number];
 
@@ -21,6 +25,9 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
 }) {
   const colors = usePalette();
   const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
+  const [plugins, setPlugins] = useState(pluginSettings);
+  const [showPluginRepositories, setShowPluginRepositories] = useState(false);
+  const samplesEnabled = plugins.enabled.includes('lnreader-samples');
   const [repositories, setRepositories] = useState(sourceRepositories);
   const [royalRoad, setRoyalRoad] = useState(followedRoyalRoad);
   const [royalRoadCatalog, setRoyalRoadCatalog] = useState(royalRoadChapterCatalog);
@@ -31,6 +38,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   const [section, setSection] = useState<BrowseTab>('Sources');
   const [query, setQuery] = useState('');
   const [sourceUrl, setSourceUrl] = useState<string>();
+  const royalRoadVisible = plugins.enabled.includes('royalroad') || royalRoad.length > 0 || !!royalRoadCatalog;
   const [results, setResults] = useState<Novel[]>([]);
   useEffect(() => {
     let current = true;
@@ -49,8 +57,9 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     const royalCatalogs = royalRoadCatalog ? [catalogSource(royalRoadCatalog)] : [];
     const sources = selected ? [catalogSource(selected)]
       : sourceUrl === 'gutenberg' ? [gutenbergSource]
+      : sourceUrl === samplesFilter ? [samplesSource]
       : sourceUrl === kavitaFilter ? [] : sourceUrl === royalRoadFilter ? royalCatalogs
-        : [gutenbergSource, ...repositories.map(catalogSource), ...royalCatalogs];
+        : [gutenbergSource, ...repositories.map(catalogSource), ...royalCatalogs, ...(samplesEnabled ? [samplesSource] : [])];
     const followed = !royalRoadCatalog && (!sourceUrl || sourceUrl === royalRoadFilter)
       ? royalRoad.filter(({ title }) => title.toLowerCase().includes(query.trim().toLowerCase())) : [];
     if (sourceUrl === kavitaFilter) {
@@ -59,6 +68,11 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     } else setLoadingCatalog(false);
     void Promise.all(sources.map((source) => source.search(query))).then((books) => {
       if (!controller.signal.aborted && sourceUrl !== kavitaFilter) setResults([...books.flat(), ...followed]);
+    }).catch((cause) => {
+      if (!controller.signal.aborted) {
+        setResults([]);
+        setCatalogError(cause instanceof Error ? cause.message : 'Could not load sources.');
+      }
     });
     const timer = kavitaServer && sourceUrl === kavitaFilter ? setTimeout(() => {
         void kavitaSource(kavitaServer, controller.signal).search(query).then((books) => {
@@ -70,16 +84,27 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
         });
     }, 300) : undefined;
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [active, kavitaServer, query, repositories, royalRoad, royalRoadCatalog, section, sourceUrl]);
+  }, [active, kavitaServer, query, repositories, royalRoad, royalRoadCatalog, samplesEnabled, section, sourceUrl]);
 
   useEffect(() => {
-    if (!active || extension) return;
+    if (!active || extension || showPluginRepositories) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       close();
       return true;
     });
     return () => listener.remove();
-  }, [active, close, extension]);
+  }, [active, close, extension, showPluginRepositories]);
+
+  function browsePlugin(id: PluginId) {
+    setShowPluginRepositories(false);
+    if (id === 'royalroad' && !royalRoadCatalog) {
+      setExtension({ kind: 'royal-road' });
+      return;
+    }
+    setSection('Sources');
+    setSourceUrl(id === 'royalroad' ? royalRoadFilter : samplesFilter);
+    setQuery('');
+  }
 
   function button(label: string, action: () => void) {
     return <FeedbackPressable accessibilityRole="button" onPress={action} style={styles.button}>
@@ -131,6 +156,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
       </View> : <ScrollView key={section}
         contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {section === 'Extensions' ? <>
+          {button('Plugin repositories', () => setShowPluginRepositories(true))}
           {extensionRow('Kavita', kavitaServer ?? 'Connect to a Kavita library', { kind: 'kavita' })}
           {extensionRow(royalRoadName, royalRoadCatalog ? royalRoadCatalog.name : 'Connect a chapter catalog', { kind: 'royal-road' })}
           {repositories.map((repository) => <View key={repository.url}>
@@ -145,7 +171,8 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
             {sourceFilter('All sources')}
             {sourceFilter('Project Gutenberg', 'gutenberg')}
             {kavitaServer && sourceFilter('Kavita', kavitaFilter)}
-            {sourceFilter(royalRoadName, royalRoadFilter)}
+            {royalRoadVisible && sourceFilter(royalRoadName, royalRoadFilter)}
+            {samplesEnabled && sourceFilter(pluginName(samplesFilter), samplesFilter)}
             {repositories.map((repository) => sourceFilter(repository.name, repository.url))}
           </ScrollView>
           <View style={styles.actions}>
@@ -166,6 +193,14 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
           {!loadingCatalog && !catalogError && !results.length && <Text style={styles.secondary}>No matches.</Text>}
         </>}
       </ScrollView>}
+      {showPluginRepositories && <PluginRepositoriesScreen state={plugins} onChange={setPlugins}
+        close={() => setShowPluginRepositories(false)} reduceMotion={reduceMotion}
+        onEnable={(id) => setPlugins(setPluginEnabled(id, true))}
+        onDisable={(id) => {
+          setPlugins(setPluginEnabled(id, false));
+          if (sourceUrl === (id === 'royalroad' ? royalRoadFilter : samplesFilter)) setSourceUrl(undefined);
+        }}
+        onBrowse={browsePlugin} />}
       {extension && <ExtensionSettings extension={extension} server={kavitaServer} reduceMotion={reduceMotion}
         royalRoad={royalRoad} onRoyalRoadChanged={setRoyalRoad}
         royalRoadCatalog={royalRoadCatalog} onRoyalRoadCatalogChanged={setRoyalRoadCatalog}

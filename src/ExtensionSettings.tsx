@@ -9,10 +9,8 @@ import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import { refreshSavedNovel, removeSourceRepository, savedNovel, saveSourceRepository } from './reader-state';
-import {
-  connectRoyalRoadPluginRepository, disconnectRoyalRoadPluginRepository, fetchRoyalRoadChapterCatalog, fetchRoyalRoadNovel,
-  royalRoadName, royalRoadPluginRepository, saveFollowedRoyalRoad, saveRoyalRoadChapterCatalog,
-} from './royal-road';
+import { fetchRoyalRoadChapterCatalog, fetchRoyalRoadNovel, royalRoadName, saveFollowedRoyalRoad,
+  saveRoyalRoadChapterCatalog } from './royal-road';
 import { fetchRepository, type Novel, type Repository } from './sources';
 import { actionText, control, layout } from './ui';
 
@@ -34,8 +32,6 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
   const repository = extension.kind === 'repository' ? extension.repository : undefined;
   const [draftAddress, setDraftAddress] = useState<string>();
   const [chapterCatalogUrl, setChapterCatalogUrl] = useState(royalRoadCatalog?.url ?? '');
-  const [pluginRepository, setPluginRepository] = useState(royalRoadPluginRepository);
-  const [pluginRepositoryUrl, setPluginRepositoryUrl] = useState(pluginRepository?.url ?? '');
   const address = draftAddress ?? (isKavita ? server ?? defaultKavitaServer : repository?.url ?? '');
   const [authKey, setAuthKey] = useState('');
   const [busy, setBusy] = useState<string>();
@@ -151,25 +147,6 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
                 onRoyalRoadCatalogChanged(undefined);
                 setChapterCatalogUrl('');
                 setNotice('Chapter catalog disconnected.');
-              }))}
-            </View>
-            <Text accessibilityRole="header" style={styles.label}>LNReader plugin repository</Text>
-            <Text style={styles.statusText}>{pluginRepository
-              ? `The repository lists Royal Road ${pluginRepository.version}. This app uses its bundled Royal Road adapter.`
-              : 'Import a plugins.min.json URL to find Royal Road in an LNReader repository.'}</Text>
-            <TextInput accessibilityLabel="LNReader plugin repository URL" value={pluginRepositoryUrl} onChangeText={setPluginRepositoryUrl}
-              style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
-              placeholder="https://example.org/plugins.min.json" placeholderTextColor={colors.muted} />
-            <View style={styles.actions}>
-              {button(pluginRepository ? 'Refresh plugin repository' : 'Import plugin repository',
-                () => void run('Loading plugin repository…', async () => {
-                  setPluginRepository(await connectRoyalRoadPluginRepository(pluginRepositoryUrl));
-                  Keyboard.dismiss();
-                }), true)}
-              {pluginRepository && button('Remove plugin repository', () => void run('Removing plugin repository…', async () => {
-                disconnectRoyalRoadPluginRepository();
-                setPluginRepository(undefined);
-                setPluginRepositoryUrl('');
               }))}
             </View>
             <Text accessibilityRole="header" style={styles.label}>RSS follows</Text>

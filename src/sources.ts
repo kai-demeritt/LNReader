@@ -8,6 +8,7 @@ export type Novel = {
   id: string; title: string; author?: string; cover?: string; summary?: string;
   source: string; epub?: string; kavita?: { server: string; seriesId: number; bookId?: number }; chapters: Chapter[];
   royalRoad?: { fictionId: string; url: string };
+  plugin?: { id: ReadingPluginId; path: string };
 };
 export type Repository = { url: string; name: string; novels: Novel[] };
 export type Source = {
@@ -70,7 +71,7 @@ function optional(value: unknown, name: string, max?: number) {
   return value == null ? undefined : field(value, name, max);
 }
 
-type PluginEntry = {
+export type PluginEntry = {
   id: string;
   name: string;
   site: string;
@@ -80,11 +81,9 @@ type PluginEntry = {
   iconUrl: string;
 };
 
-export async function fetchPluginManifest(input: string): Promise<{ url: string; plugins: PluginEntry[] }> {
-  const url = httpsUrl(input.trim());
-  const manifest: unknown = JSON.parse(strFromU8(await request(url, maxTextBytes, true)));
+export function parsePluginManifest(manifest: unknown): PluginEntry[] {
   if (!Array.isArray(manifest)) throw new Error('Expected an LNReader plugins.min.json repository.');
-  const plugins = manifest.map((entry: unknown): PluginEntry => {
+  return manifest.map((entry: unknown): PluginEntry => {
     const plugin = object(entry);
     return {
       id: field(plugin.id, 'plugin ID'),
@@ -96,7 +95,12 @@ export async function fetchPluginManifest(input: string): Promise<{ url: string;
       iconUrl: httpsUrl(field(plugin.iconUrl, 'plugin icon URL', 2048)),
     };
   });
-  return { url, plugins };
+}
+
+export async function fetchPluginManifest(input: string) {
+  const url = httpsUrl(input.trim());
+  const data: unknown = JSON.parse(strFromU8(await request(url, maxTextBytes, true)));
+  return { url, plugins: parsePluginManifest(data) };
 }
 
 export async function fetchRepository(input: string): Promise<Repository> {
@@ -195,13 +199,60 @@ export function catalogSource(repository: Repository): Source {
   };
 }
 
+type PluginNovelItem = { path: string; name: string; cover?: string };
+type ReadingPlugin = {
+  name: string;
+  popularNovels(page: number): Promise<PluginNovelItem[]>;
+  searchNovels(query: string, page: number): Promise<PluginNovelItem[]>;
+  parseNovel(path: string): Promise<PluginNovelItem & {
+    author?: string; summary?: string; chapters?: { name: string; path: string }[];
+  }>;
+  parseChapter(path: string): Promise<string>;
+};
+
+// These modules ship with the app. Repository entries identify them by ID.
+const bundledReadingPlugins = {
+  'lnreader-samples': require('./bundled-plugins/lnreader-samples.js').default as ReadingPlugin,
+};
+
+type ReadingPluginId = keyof typeof bundledReadingPlugins;
+
+export function bundledPluginSource(id: ReadingPluginId): Source {
+  const plugin = bundledReadingPlugins[id];
+  return {
+    async search(query) {
+      const search = query.trim();
+      const items = search ? await plugin.searchNovels(search, 1) : await plugin.popularNovels(1);
+      return items.map(({ path, name, cover }): Novel => ({
+        id: `online:${id}:${encodeURIComponent(path)}`,
+        title: name,
+        cover,
+        source: plugin.name,
+        chapters: [],
+        plugin: { id, path },
+      }));
+    },
+    async details(novel) {
+      if (!novel.plugin) throw new Error('Missing plugin book path.');
+      const { author, cover, summary, chapters = [] } = await plugin.parseNovel(novel.plugin.path);
+      return { ...novel, author, cover: cover ?? novel.cover, summary,
+        chapters: chapters.map(({ name, path }) => ({ id: path, title: name })) };
+    },
+    async chapter(_, chapter) {
+      return plugin.parseChapter(chapter.id);
+    },
+  };
+}
+
 export function resolveNovel(novel: Novel) {
   if (novel.chapters.length) return Promise.resolve(novel);
   if (novel.kavita) return resolveKavitaNovel(novel);
+  if (novel.plugin) return bundledPluginSource(novel.plugin.id).details(novel);
   return novel.epub ? gutenbergSource.details(novel) : Promise.resolve(novel);
 }
 
 export async function fetchNovelChapter(novel: Novel, chapter: Chapter, signal?: AbortSignal) {
+  if (novel.plugin) return bundledPluginSource(novel.plugin.id).chapter(novel, chapter);
   if (novel.royalRoad) throw new Error('Connect a Royal Road chapter catalog to read in LNReader.');
   if (novel.kavita) return readKavitaChapter(novel, chapter, signal);
   if (novel.epub) return (await openArchive(novel.epub, signal)).chapterBody(Number(chapter.id));
