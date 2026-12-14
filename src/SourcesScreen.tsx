@@ -7,7 +7,7 @@ import { Icon } from './Icon';
 import { configuredKavitaServer, kavitaSource } from './kavita';
 import { day, ePaper, night, usePalette } from './palette';
 import { sourceRepositories } from './reader-state';
-import { followedRoyalRoad, royalRoadName } from './royal-road';
+import { followedRoyalRoad, royalRoadChapterCatalog, royalRoadName } from './royal-road';
 import { catalogSource, gutenbergSource, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
 
@@ -23,6 +23,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const [repositories, setRepositories] = useState(sourceRepositories);
   const [royalRoad, setRoyalRoad] = useState(followedRoyalRoad);
+  const [royalRoadCatalog, setRoyalRoadCatalog] = useState(royalRoadChapterCatalog);
   const [kavitaServer, setKavitaServer] = useState<string>();
   const [extension, setExtension] = useState<Extension>();
   const [catalogError, setCatalogError] = useState<string>();
@@ -45,10 +46,12 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     setCatalogError(undefined);
     const controller = new AbortController();
     const selected = repositories.find((entry) => entry.url === sourceUrl);
+    const royalCatalogs = royalRoadCatalog ? [catalogSource(royalRoadCatalog)] : [];
     const sources = selected ? [catalogSource(selected)]
-      : sourceUrl === 'gutenberg' ? [gutenbergSource] : sourceUrl === kavitaFilter || sourceUrl === royalRoadFilter ? []
-        : [gutenbergSource, ...repositories.map(catalogSource)];
-    const followed = !sourceUrl || sourceUrl === royalRoadFilter
+      : sourceUrl === 'gutenberg' ? [gutenbergSource]
+      : sourceUrl === kavitaFilter ? [] : sourceUrl === royalRoadFilter ? royalCatalogs
+        : [gutenbergSource, ...repositories.map(catalogSource), ...royalCatalogs];
+    const followed = !royalRoadCatalog && (!sourceUrl || sourceUrl === royalRoadFilter)
       ? royalRoad.filter(({ title }) => title.toLowerCase().includes(query.trim().toLowerCase())) : [];
     if (sourceUrl === kavitaFilter) {
       setResults([]);
@@ -67,7 +70,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
         });
     }, 300) : undefined;
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [active, kavitaServer, query, repositories, royalRoad, section, sourceUrl]);
+  }, [active, kavitaServer, query, repositories, royalRoad, royalRoadCatalog, section, sourceUrl]);
 
   useEffect(() => {
     if (!active || extension) return;
@@ -129,7 +132,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
         contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {section === 'Extensions' ? <>
           {extensionRow('Kavita', kavitaServer ?? 'Connect to a Kavita library', { kind: 'kavita' })}
-          {extensionRow(royalRoadName, 'Follow fiction with RSS', { kind: 'royal-road' })}
+          {extensionRow(royalRoadName, royalRoadCatalog ? royalRoadCatalog.name : 'Connect a chapter catalog', { kind: 'royal-road' })}
           {repositories.map((repository) => <View key={repository.url}>
             {extensionRow(repository.name, repository.url, { kind: 'repository', repository })}
           </View>)}
@@ -147,7 +150,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
           </ScrollView>
           <View style={styles.actions}>
             {sourceUrl === royalRoadFilter
-              ? button('Manage Royal Road feeds', () => setExtension({ kind: 'royal-road' }))
+              ? button('Manage Royal Road', () => setExtension({ kind: 'royal-road' }))
               : button('Source repositories', () => setSection('Extensions'))}
           </View>
           {results.map((item) => (
@@ -165,6 +168,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
       </ScrollView>}
       {extension && <ExtensionSettings extension={extension} server={kavitaServer} reduceMotion={reduceMotion}
         royalRoad={royalRoad} onRoyalRoadChanged={setRoyalRoad}
+        royalRoadCatalog={royalRoadCatalog} onRoyalRoadCatalogChanged={setRoyalRoadCatalog}
         onRoyalRoadBrowse={() => {
           setExtension(undefined);
           setSection('Sources');

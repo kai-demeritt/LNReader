@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeModal, ModalScrollView } from './EdgeModal';
@@ -9,18 +9,20 @@ import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import { refreshSavedNovel, removeSourceRepository, savedNovel, saveSourceRepository } from './reader-state';
-import { fetchRoyalRoadNovel, royalRoadHome, royalRoadName, saveFollowedRoyalRoad } from './royal-road';
+import { fetchRoyalRoadChapterCatalog, fetchRoyalRoadNovel, royalRoadName, saveFollowedRoyalRoad,
+  saveRoyalRoadChapterCatalog } from './royal-road';
 import { fetchRepository, type Novel, type Repository } from './sources';
 import { actionText, control, layout } from './ui';
 
 export type Extension = { kind: 'kavita' } | { kind: 'repository'; repository?: Repository } | { kind: 'royal-road' };
 
 export function ExtensionSettings({ extension, server, reduceMotion, close, onKavitaConnected, onKavitaDisconnected,
-  onRepositoryChanged, royalRoad, onRoyalRoadChanged, onRoyalRoadBrowse }: {
+  onRepositoryChanged, royalRoad, onRoyalRoadChanged, royalRoadCatalog, onRoyalRoadCatalogChanged, onRoyalRoadBrowse }: {
   extension: Extension; server?: string; reduceMotion: boolean; close: () => void;
   onKavitaConnected: (server: string) => void; onKavitaDisconnected: () => void;
   onRepositoryChanged: (removedUrl?: string) => void;
   royalRoad: Novel[]; onRoyalRoadChanged: (novels: Novel[]) => void; onRoyalRoadBrowse: () => void;
+  royalRoadCatalog?: Repository; onRoyalRoadCatalogChanged: (catalog?: Repository) => void;
 }) {
   const colors = usePalette();
   const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
@@ -29,6 +31,7 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
   const isRoyalRoad = extension.kind === 'royal-road';
   const repository = extension.kind === 'repository' ? extension.repository : undefined;
   const [draftAddress, setDraftAddress] = useState<string>();
+  const [chapterCatalogUrl, setChapterCatalogUrl] = useState(royalRoadCatalog?.url ?? '');
   const address = draftAddress ?? (isKavita ? server ?? defaultKavitaServer : repository?.url ?? '');
   const [authKey, setAuthKey] = useState('');
   const [busy, setBusy] = useState<string>();
@@ -125,14 +128,35 @@ export function ExtensionSettings({ extension, server, reduceMotion, close, onKa
             </View>
           </>}
           {isRoyalRoad && <>
-            <Text style={styles.statusText}>Follow a fiction’s RSS feed to see recent chapters and open them on Royal Road.</Text>
+            <Text accessibilityRole="header" style={styles.label}>In-app reading</Text>
+            <Text style={styles.statusText}>Connect a chapter catalog provided or authorized by a publisher or author to browse and read those books in LNReader.</Text>
+            <TextInput accessibilityLabel="Royal Road chapter catalog URL" value={chapterCatalogUrl} onChangeText={setChapterCatalogUrl}
+              style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
+              placeholder="https://example.org/catalog.json" placeholderTextColor={colors.muted} />
+            <View style={styles.actions}>
+              {button(royalRoadCatalog ? 'Refresh chapter catalog' : 'Connect chapter catalog',
+                () => void run('Loading chapter catalog…', async () => {
+                  const catalog = await fetchRoyalRoadChapterCatalog(chapterCatalogUrl);
+                  saveRoyalRoadChapterCatalog(catalog);
+                  Keyboard.dismiss();
+                  onRoyalRoadCatalogChanged(catalog);
+                  onRoyalRoadBrowse();
+                }), true)}
+              {royalRoadCatalog && button('Disconnect chapter catalog', () => void run('Disconnecting chapter catalog…', () => {
+                saveRoyalRoadChapterCatalog();
+                onRoyalRoadCatalogChanged(undefined);
+                setChapterCatalogUrl('');
+                setNotice('Chapter catalog disconnected.');
+              }))}
+            </View>
+            <Text accessibilityRole="header" style={styles.label}>RSS follows</Text>
+            <Text style={styles.statusText}>A fiction’s RSS feed lists recent chapter releases.</Text>
             <TextInput accessibilityLabel="Royal Road fiction link or ID" value={address} onChangeText={setDraftAddress}
               style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
               placeholder="Royal Road fiction link or ID" placeholderTextColor={colors.muted} />
             <View style={styles.actions}>
               {button('Follow fiction', () => void run('Loading feed…', () => followRoyalRoad(address)), true)}
-              {button('Visit Royal Road', () => void run('Opening Royal Road…', () => Linking.openURL(royalRoadHome)))}
-              {!!royalRoad.length && button('Browse followed fiction', onRoyalRoadBrowse)}
+              {(!!royalRoad.length || royalRoadCatalog) && button('Browse Royal Road', onRoyalRoadBrowse)}
             </View>
             {royalRoad.map((novel) => <View key={novel.id} style={styles.field}>
               <Text style={styles.label}>{novel.title}</Text>

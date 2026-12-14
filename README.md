@@ -18,7 +18,7 @@ The app includes two editions of *Alice’s Adventures in Wonderland* for trying
 
 Project Gutenberg offers public-domain EPUBs. Kavita connects to a library you configure in **Browse → Extensions**. LNReader can also read compatible HTTPS catalogs. Available chapters stream on demand and can be downloaded from Book Details.
 
-**Royal Road** follows recent releases through publisher-provided RSS feeds. In **Browse → Extensions → Royal Road**, paste a fiction URL or ID and choose **Follow fiction**. Chapters open on the Royal Road website. [Source guide](docs/source-catalogs.md)
+**Royal Road** can browse a chapter catalog provided or authorized by an author or publisher. To read those books in LNReader, connect the HTTPS catalog in **Browse → Extensions → Royal Road**. You can also follow fiction IDs through Royal Road’s RSS release feeds. [Source guide](docs/source-catalogs.md)
 
 ## Run locally
 

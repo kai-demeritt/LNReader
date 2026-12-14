@@ -41,10 +41,10 @@ This source supports EPUB series and local reading progress. Standalone EPUBs us
 
 Use an HTTPS server URL. This build also permits HTTP for `kavita.example.org`, the configured Tailscale server.
 
-## Royal Road RSS
+## Royal Road
 
-In **Browse → Extensions → Royal Road**, follow a fiction using its URL or numeric ID. Refresh its feed from the same screen to add new entries. The feed provides recent chapters, and previously seen entries stay in your followed list. Chapter links open on the publisher’s website.
+In **Browse → Extensions → Royal Road**, use **Connect chapter catalog** with an author- or publisher-authorized HTTPS catalog in the version 1 format above. The **Royal Road** Browse filter lists books from that catalog. Chapter links point to text files on the catalog host. The app opens these chapters in its EPUB reader and supports downloads.
 
-The vendored [source definition](../assets/sources/royal-road.json) comes from [LNReader Sources](https://github.com/kai-demeritt/LNReader-sources/tree/7d71cf4). It describes the publisher’s RSS and chapter URLs. The app ships the code that reads the feed.
+The same extension can follow a fiction’s Royal Road RSS feed by URL or numeric ID. The feed provides recent releases, and previously seen entries stay in your followed list. RSS entries contain release metadata. An authorized chapter catalog provides the reading text.
 
-The community Android LNReader app’s source format installs JavaScript plugins that rely on its fetch and parsing APIs. This app’s iOS distribution uses bundled adapters and data-only catalogs because Apple restricts downloading code that changes app behavior. Royal Road’s terms restrict automated access to site pages. This adapter uses the published syndication feed and opens the official chapter page. [Upstream extension format](https://github.com/LNReader/lnreader-plugins/blob/master/docs/docs.md) · [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#software-requirements) · [Royal Road Terms of Service](https://www.royalroad.com/tos)
+The vendored [RSS source definition](../assets/sources/royal-road.json) comes from [LNReader Sources](https://github.com/kai-demeritt/LNReader-sources/tree/7d71cf4). The community Android LNReader app installs JavaScript plugins through its own fetch and parsing APIs. This app’s iOS distribution uses bundled adapters and data-only catalogs because Apple restricts downloading code that changes app behavior. Royal Road’s terms restrict automated access to site pages. [Upstream extension format](https://github.com/LNReader/lnreader-plugins/blob/master/docs/docs.md) · [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#software-requirements) · [Royal Road Terms of Service](https://www.royalroad.com/tos)

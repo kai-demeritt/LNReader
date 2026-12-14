@@ -1,16 +1,29 @@
 import { DOMParser } from '@xmldom/xmldom';
 import { strFromU8 } from 'fflate';
-import { Linking } from 'react-native';
 import { URL } from 'react-native-url-polyfill';
 
 import definition from '../assets/sources/royal-road.json';
-import { recordBookOpened, saveProgress, saveSetting, setting } from './reader-state';
-import { httpsUrl, request, type Chapter, type Novel } from './sources';
+import { saveSetting, setting } from './reader-state';
+import { fetchRepository, httpsUrl, request, type Chapter, type Novel, type Repository } from './sources';
 
 const followedKey = 'source:royal-road:followed';
+const catalogKey = 'source:royal-road:catalog';
 const maxFeedBytes = 1024 * 1024;
 export const royalRoadName = definition.name;
-export const royalRoadHome = definition.origin + definition.home;
+
+export function royalRoadChapterCatalog(): Repository | undefined {
+  const saved = setting(catalogKey);
+  return saved ? JSON.parse(saved) as Repository : undefined;
+}
+
+export function saveRoyalRoadChapterCatalog(catalog?: Repository) {
+  saveSetting(catalogKey, catalog ? JSON.stringify(catalog) : '');
+}
+
+export async function fetchRoyalRoadChapterCatalog(url: string): Promise<Repository> {
+  const catalog = await fetchRepository(url);
+  return { ...catalog, novels: catalog.novels.map((novel) => ({ ...novel, source: royalRoadName })) };
+}
 
 export function followedRoyalRoad(): Novel[] {
   const saved = setting(followedKey);
@@ -70,15 +83,4 @@ export async function fetchRoyalRoadNovel(input: string) {
   const fiction = fictionAddress(input);
   const bytes = await request(definition.origin + definition.feedPath + fiction.fictionId, maxFeedBytes, true);
   return parseRoyalRoadFeed(strFromU8(bytes), fiction.url);
-}
-
-export async function openRoyalRoad(novel: Novel, index?: number) {
-  if (!novel.royalRoad) return;
-  const chapter = index === undefined ? undefined : novel.chapters[index];
-  const url = chapter?.url ? siteUrl(chapter.url).href : fictionAddress(novel.royalRoad.url).url;
-  await Linking.openURL(url);
-  if (chapter && index !== undefined) {
-    saveProgress(novel.id, { position: index + 1, total: novel.chapters.length, fraction: 0 });
-  }
-  recordBookOpened(novel.id, novel);
 }

@@ -6,7 +6,6 @@ import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { allBooks, onlineBook, readingPosition, type Book } from './library';
 import { usePalette } from './palette';
 import { clearReadingHistory, progressFor, readingHistory } from './reader-state';
-import { openRoyalRoad } from './royal-road';
 import { control, layout } from './ui';
 
 function historyRows() {
@@ -80,14 +79,10 @@ export function HistoryScreen({ active, onDetails, onResume }: {
                     new Date(openedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</Text>
                 </View>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Resume ${book.title}`} onPress={() => {
-                if (book.online?.royalRoad) {
-                  void openRoyalRoad(book.online, (progress?.position ?? 1) - 1).then(() => setRows(historyRows()))
-                    .catch(() => Alert.alert('Could not open this chapter.'));
-                } else onResume(book);
-              }}
+              <Pressable accessibilityRole="button" accessibilityLabel={`${book.online?.royalRoad ? 'View' : 'Resume'} ${book.title}`}
+                onPress={() => book.online?.royalRoad ? onDetails(book) : onResume(book)}
                 style={[styles.resume, { backgroundColor: colors.surface }]}>
-                <Text style={{ color: colors.accent }}>Resume</Text>
+                <Text style={{ color: colors.accent }}>{book.online?.royalRoad ? 'View' : 'Resume'}</Text>
               </Pressable>
             </View>
           </View>;

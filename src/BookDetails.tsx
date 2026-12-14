@@ -13,7 +13,6 @@ import { type Book, onlineBook, readingPosition, removeBook } from './library';
 import { ModalHeader } from './ModalHeader';
 import { useModalSwipe, useNavigationSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
-import { openRoyalRoad } from './royal-road';
 import {
   allBooksLibraryId, chapterReadStates, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor,
   refreshSavedNovel, removeDownloadedChapters, saveDownloadedChapter, savedNovel, saveNovel, setBookLibrary,
@@ -113,8 +112,8 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
   const batch = useRef<AbortController | undefined>(undefined);
   const novel = resolved?.online;
   const shown = resolved ?? book;
-  const browserOnly = !!novel?.royalRoad;
-  const offline = novel && !browserOnly ? downloadStorage(book.id) : undefined;
+  const feedOnly = !!novel?.royalRoad;
+  const offline = novel && !feedOnly ? downloadStorage(book.id) : undefined;
   const progress = progressFor(book.id);
   const chapters = novel?.chapters ?? Array.from({ length: localCount }, (_, index) => ({
     id: String(index), title: `Chapter ${index + 1}`,
@@ -205,13 +204,9 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
   }
 
   function read(index?: number) {
-    if (!resolved || activeWork.current) return;
+    if (!resolved || activeWork.current || feedOnly) return;
     const selected = index ?? (chapters.length ? resumeIndex : undefined);
     if (selected !== undefined && !chapters[selected]) return;
-    if (novel?.royalRoad) {
-      void run('Opening Royal Road…', () => openRoyalRoad(novel, selected));
-      return;
-    }
     onRead(resolved, selected === undefined ? undefined : { index: selected, total: chapters.length });
   }
 
@@ -383,7 +378,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
                 <Icon name="library" color={colors.accent} />
                 <Text style={styles.buttonText}>In library</Text>
               </Pressable>}
-              {inLibrary && novel && !browserOnly && <Pressable accessibilityRole="button" accessibilityLabel="Manage downloads"
+              {inLibrary && novel && !feedOnly && <Pressable accessibilityRole="button" accessibilityLabel="Manage downloads"
                 accessibilityState={{ expanded: manage }} disabled={!!busy} style={styles.toolbarAction} onPress={() => setManage(!manage)}>
                 <Icon name="download" color={colors.accent} />
                 <Text style={styles.buttonText}>Downloads</Text>
@@ -397,7 +392,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
                 <Text style={styles.buttonText}>{expanded ? 'Show less' : 'Read full summary'}</Text>
               </Pressable>
             </View>}
-            {browserOnly ? <Text style={styles.secondary}>Recent chapters from the Royal Road feed open in your browser.</Text>
+            {feedOnly ? <Text style={styles.secondary}>This RSS feed lists recent releases. Connect a chapter catalog in Browse → Extensions → Royal Road to read in LNReader.</Text>
               : <View style={styles.detail}>
               <Text style={styles.label}>Offline storage</Text>
               <Text style={styles.secondary}>{offline
@@ -468,14 +463,14 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
                   saved && 'Downloaded'].filter(Boolean).join(' · ');
                 return (
                   <View key={chapter.id} style={styles.chapterRow}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Read ${chapter.title}`}
+                    <Pressable accessibilityRole="button" accessibilityLabel={`${feedOnly ? 'Options for' : 'Read'} ${chapter.title}`}
                       accessibilityHint={status} accessibilityActions={[{ name: 'chapterOptions', label: 'Chapter options' }]}
                       onAccessibilityAction={() => setChapterMenu(index)} onLongPress={() => setChapterMenu(index)} disabled={!!busy}
-                      onPress={() => read(index)} style={[styles.chapterLink, current && styles.currentChapter]}>
+                      onPress={() => feedOnly ? setChapterMenu(index) : read(index)} style={[styles.chapterLink, current && styles.currentChapter]}>
                       <Text style={styles.chapterTitle}>{chapter.title}</Text>
                       {(readState !== undefined || current || saved) && <Text style={styles.secondary}>{status}</Text>}
                     </Pressable>
-                    {novel && inLibrary && !browserOnly && <Pressable accessibilityRole="button"
+                    {novel && inLibrary && !feedOnly && <Pressable accessibilityRole="button"
                       accessibilityLabel={saved ? `Remove download for ${chapter.title}` : `Download ${chapter.title}`}
                       disabled={!!busy} style={styles.downloadAction} onPress={() => {
                         if (saved) confirmRemoval(novel, chapter);
@@ -490,10 +485,10 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
             <View style={styles.readSpace} />
           </>}
         </ModalScrollView>
-        {resolved && <Pressable accessibilityRole="button" onPress={() => read()} disabled={!!busy}
+        {resolved && !feedOnly && <Pressable accessibilityRole="button" onPress={() => read()} disabled={!!busy}
           style={[styles.readButton, { right: layout.gutter + right, bottom: Math.max(12, bottom) }, busy && styles.disabled]}>
           {busy && !reduceMotion ? <ActivityIndicator size="small" color={colors.selectedText} /> : <View style={styles.play} />}
-          <Text style={styles.primaryText}>{browserOnly ? 'Read on Royal Road' : progress || chapterStates.size ? 'Resume Reading' : 'Start Reading'}</Text>
+          <Text style={styles.primaryText}>{progress || chapterStates.size ? 'Resume Reading' : 'Start Reading'}</Text>
         </Pressable>}
         {active && coverOpen && shown.cover && <EdgeModal animationType={reduceMotion ? 'none' : 'fade'}
           onRequestClose={() => setCoverOpen(false)}>
