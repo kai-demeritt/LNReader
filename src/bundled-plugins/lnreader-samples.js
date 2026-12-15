@@ -26,7 +26,7 @@ function entry(book) {
 exports.default = {
   id: 'lnreader-samples',
   name: 'LNReader Samples',
-  site: 'https://github.com/kai-demeritt/LNReader-sources',
+  site: 'https://github.com/kai-demeritt/LNReader',
   version: '1.0.0',
 
   async popularNovels(page) {
@@ -55,6 +55,6 @@ exports.default = {
   },
 
   resolveUrl(path) {
-    return this.site + '/blob/main/plugins/english/lnreader-samples.js#' + encodeURIComponent(path);
+    return this.site + '/blob/main/src/bundled-plugins/lnreader-samples.js#' + encodeURIComponent(path);
   },
 };
