@@ -16,7 +16,7 @@ import { useModalSwipe, useNavigationBackSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import {
   allBooksLibraryId, chapterReadStates, downloadedChapterIds, downloadStorage, libraryGroups, libraryMemberships, progressFor,
-  refreshSavedNovel, removeDownloadedChapters, saveDownloadedChapter, savedNovel, saveNovel, setBookLibrary,
+  refreshSavedNovel, refreshScriptChapters, removeDownloadedChapters, saveDownloadedChapter, savedNovel, saveNovel, setBookLibrary,
   setChaptersRead, type LibraryGroup,
 } from './reader-state';
 import { fetchNovelChapter, resolveNovel, type Chapter, type Novel } from './sources';
@@ -243,8 +243,22 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
             }
             target = books[0];
           }
-          const details = saved ? (target.chapters.length ? refreshSavedNovel(saved, target) : saved)
-            : await resolveNovel(target);
+          let details: Novel;
+          if (saved && target.plugin?.isolated && !target.chapters.length) {
+            try {
+              const latest = await resolveNovel(target);
+              if (!current) return;
+              details = refreshScriptChapters(saved, latest);
+              if (details === saved) setNotice('No updated chapters available. Showing the saved list.');
+            } catch {
+              if (!current) return;
+              details = saved;
+              setNotice('Could not refresh chapters. Showing the saved list.');
+            }
+          } else {
+            details = saved ? (target.chapters.length ? refreshSavedNovel(saved, target) : saved)
+              : await resolveNovel(target);
+          }
           if (!current) return;
           setAvailable(downloadedChapterIds(book.id));
           setInLibrary(!!saved);

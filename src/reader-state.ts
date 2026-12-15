@@ -298,6 +298,31 @@ export function saveNovel(novel: Novel) {
     novel.id, JSON.stringify(novel), Date.now());
 }
 
+export function refreshScriptChapters(saved: Novel, latest: Novel) {
+  if (!saved.plugin?.isolated || latest.id !== saved.id || latest.plugin?.id !== saved.plugin.id ||
+      latest.plugin.path !== saved.plugin.path || !latest.chapters.length) return saved;
+  const downloads = downloadedChapterIds(saved.id);
+  const live = new Set(latest.chapters.map(chapter => chapter.id));
+  // A source can hide chapters via preferences. Keep downloaded copies accessible offline.
+  const retained = saved.chapters.filter(chapter => !live.has(chapter.id) && downloads.has(chapter.id));
+  const novel = { ...latest, chapters: [...latest.chapters, ...retained] };
+  const progress = progressFor(saved.id);
+  const json = JSON.stringify(novel);
+  db().withTransactionSync(() => {
+    db().runSync('UPDATE online_books SET novel = ? WHERE id = ?', json, saved.id);
+    db().runSync('UPDATE book_activity SET novel = ? WHERE id = ?', json, saved.id);
+    if (!progress) return;
+    const current = saved.chapters[progress.position - 1];
+    const index = novel.chapters.findIndex(chapter => chapter.id === current?.id);
+    saveProgress(saved.id, {
+      position: index < 0 ? Math.min(progress.position, novel.chapters.length) : index + 1,
+      fraction: index < 0 ? 0 : progress.fraction,
+      total: novel.chapters.length,
+    });
+  });
+  return novel;
+}
+
 export function refreshSavedNovel(saved: Novel, latest: Novel) {
   const incoming = new Map(latest.chapters.map((chapter) => [chapter.id, chapter]));
   const existing = new Set(saved.chapters.map(({ id }) => id));

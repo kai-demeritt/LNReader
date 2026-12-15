@@ -11,6 +11,7 @@ function openReader(db) {
     execSync: sql => db.exec(sql),
     runSync: (sql, ...values) => db.prepare(sql).run(...values),
     getFirstSync: (sql, ...values) => db.prepare(sql).get(...values),
+    getAllSync: (sql, ...values) => db.prepare(sql).all(...values),
     withTransactionSync(fn) {
       db.exec('BEGIN');
       try {
@@ -59,5 +60,35 @@ test('upgrading removes only the retired story and preserves imported books and 
   assert.equal(reader.downloadedChapter(other, '1'), 'chapter');
   assert.equal(reader.progressFor(local).position, 2);
   assert.equal(reader.progressFor(other).fraction, 0.5);
+  db.close();
+});
+
+test('refreshing a saved plugin list follows chapter IDs and preserves downloads and history', () => {
+  const db = new DatabaseSync(':memory:');
+  const reader = openReader(db);
+  const id = 'online:extension:test';
+  const book = (...ids) => ({
+    id, plugin: { id: 'source', path: 'test', isolated: true },
+    chapters: ids.map(id => ({ id, title: id })),
+  });
+  const saved = book('intro', 'one', 'two', 'notes');
+  reader.saveNovel(saved);
+  reader.recordBookOpened(id, saved);
+  reader.saveDownloadedChapter(id, 'intro', 'offline');
+  reader.saveProgress(id, { position: 3, total: 4, fraction: 0.35 });
+  reader.setChaptersRead(id, ['one'], true);
+  const latest = reader.refreshScriptChapters(saved, book('two', 'one', 'three'));
+  assert.deepEqual(Array.from(latest.chapters, c => c.id), ['two', 'one', 'three', 'intro']);
+  assert.deepEqual({ ...reader.progressFor(id) }, { position: 1, total: 4, fraction: 0.35 });
+  assert.equal(reader.chapterReadStates(id).get('one'), true);
+  assert.equal(reader.downloadedChapter(id, 'intro'), 'offline');
+  assert.equal(JSON.stringify(reader.readingHistory()[0].novel), JSON.stringify(latest));
+  assert.equal(JSON.stringify(reader.savedNovel(id)), JSON.stringify(latest));
+  reader.refreshScriptChapters(latest, book('one'));
+  assert.deepEqual({ ...reader.progressFor(id) }, { position: 1, total: 2, fraction: 0 });
+  const before = JSON.stringify(reader.savedNovel(id));
+  reader.refreshScriptChapters(latest, book());
+  reader.refreshScriptChapters(latest, { ...book('other'), id: 'other' });
+  assert.equal(JSON.stringify(reader.savedNovel(id)), before);
   db.close();
 });
