@@ -1,0 +1,24 @@
+# Preparing a store release
+
+A source repository, a simulator build and an approved store listing are separate milestones. Use this checklist for each release candidate.
+
+## Build and verification
+
+1. Start from a fresh checkout of the intended commit, without local environment files, generated native folders or signing credentials. Use Node 24 and run the [contributor checks](../CONTRIBUTING.md). Keep source maps private.
+2. Confirm that no HTTP exception is configured. Generate both native projects with `npx expo prebuild --no-install`. Inspect the iOS Info.plist and Android network security configuration. Run CocoaPods before archiving iOS.
+3. Check that the release excludes the external plugin executor. Try a clean install and an upgrade. Check **Browse → Extensions** for the built-in sample and Kavita. Previously installed third-party repositories must stay unavailable.
+4. Verify the signed archive on a physical iPhone and the signed Android App Bundle through internal testing. Exercise the file picker, EPUB and PDF reading, rotation, offline resume, key removal and deletion. Test Kavita with an authorized HTTPS account and review what leaves the device.
+5. Check [Apple’s current SDK requirements](https://developer.apple.com/support/upcoming-requirements/), the archive privacy report, SDK signatures, required reasons and export compliance. Check the [Play target API](https://support.google.com/googleplay/android-developer/answer/16561298), merged permissions, [16 KB page compatibility](https://developer.android.com/guide/practices/page-sizes) and Play pre-launch report. Keep upload keys out of source control.
+
+## Listing and privacy
+
+- Choose a distinctive store identity before submission. This project shares its working name with [an independent Android project](https://github.com/LNReader/lnreader). Check the title, artwork and screenshots against [Apple’s copycat guidance](https://developer.apple.com/help/app-review/guideline-reference/4-1-prevent-copycat-rejection/) and [Play’s impersonation policy](https://support.google.com/googleplay/android-developer/answer/9888374/).
+- Publish the [privacy policy](../PRIVACY.md) and support contact at stable, publicly accessible URLs. Verify them signed out. Match the policy to the shipping version, including contact information, server activity, retention and deletion. Complete App Privacy, Data safety, age ratings, content rights, advertising and app access declarations from actual release behavior. See [Play User Data](https://support.google.com/googleplay/android-developer/answer/10144311).
+- Confirm rights for all content, artwork and dependencies. Include required attribution and source offers. Review store distribution rights again when accepting contributions under copyleft licenses.
+- Describe only shipping features. Do not advertise downloadable plugins, third-party catalogs or a public fiction service. Review [Apple guidelines 2.5.2, 4.7, 5.1 and 5.2](https://developer.apple.com/app-store/review/guidelines/) and [Play Device and Network Abuse](https://support.google.com/googleplay/android-developer/answer/16559646) before changing source capabilities.
+
+## Reviewer walkthrough
+
+Choose a style on first launch. Go to **Browse → Extensions → Enable sample** and tap **Browse** under LNReader Samples. Open *The Lantern at Low Tide* and choose **Start Reading**. Tap the center to show or hide controls. Open **More → Settings → Privacy policy** for the offline notice. No login is required for this flow.
+
+For the optional Kavita feature, provide a working review server with licensed test material and a dedicated, revocable key through the stores’ private review fields. Keep the server available throughout review. Never put reviewer credentials in repository files or screenshots.
