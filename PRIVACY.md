@@ -6,7 +6,7 @@ This policy covers LNReader and LNReader Community for iOS and Android by kaidem
 
 ## On your device
 
-LNReader copies files you select into app storage. It keeps book metadata, downloaded chapters, library membership, reading activity, progress and preferences there to support offline reading. Other apps and device backups may keep separate copies of files you import.
+LNReader copies files you select into app storage. It keeps book metadata, saved cover images, downloaded chapters, library membership, reading activity, progress and preferences there to support offline reading. Other apps and device backups may keep separate copies of files you import.
 
 ## Optional repositories
 

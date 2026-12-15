@@ -70,11 +70,11 @@ function reader() {
   };
   function start() {
     const manager = load('plugin-repositories', dependencies);
-    const { pluginSource, checkReadingAccess } = load('plugin-runtime', {
+    const { pluginSource, checkReadingAccess, loadCover } = load('plugin-runtime', {
       './chapter-markup': load('chapter-markup', { htmlparser2: require('htmlparser2') }),
       ...dependencies, './plugin-repositories': manager, 'base64-js': require('base64-js'),
     });
-    return { manager, pluginSource, checkReadingAccess };
+    return { manager, pluginSource, checkReadingAccess, loadCover };
   }
   return { start, responses, db, storage };
 }
@@ -386,4 +386,30 @@ test('offline covers follow library membership, source changes and the current a
   store.forgetExtension(plugin.id);
   save();
   assert.equal(read(), undefined);
+});
+
+test('a restarted reader uses offline artwork only while the source and host are allowed', async t => {
+  const { db, start, storage, responses } = reader();
+  t.after(() => db.close());
+  responses.set(base, [{ ...entry, rating: 'general' }]);
+  responses.set(new URL(entry.lnreaderCatalog, base).href, {
+    ...catalog, books: [{ ...catalog.books[0], cover: 'cover.png' }],
+  });
+  const { manager, pluginSource } = start();
+  const [repo] = (await manager.importPluginRepository(base)).repositories;
+  const id = repo.plugins[0].id;
+  await manager.enablePlugin(id, base);
+  const [book] = await pluginSource(id).search('');
+  storage.saveNovel(book);
+  storage.saveExtensionCover(book.id, id, book.cover, 'image');
+  const { loadCover } = start();
+  const signal = new AbortController().signal;
+  assert.equal((await loadCover(book.cover, signal)).uri, 'image');
+  manager.blockPlugin(id, true);
+  await assert.rejects(loadCover(book.cover, signal), /restricted/);
+  manager.blockPlugin(id, false);
+  const other = 'extension-cover:' + JSON.stringify([id, 'https://other.example/cover.png']);
+  await assert.rejects(loadCover(other, signal), /another host/);
+  manager.disablePlugin(id);
+  await assert.rejects(loadCover(book.cover, signal), /Install/);
 });

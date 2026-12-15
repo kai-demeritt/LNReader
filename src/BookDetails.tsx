@@ -395,7 +395,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
       <View style={styles.hero}>
         {shown.cover ? <Pressable accessibilityRole="button" accessibilityLabel="View full-screen cover"
           onPress={() => setCoverOpen(true)}>
-          <BookCover cover={shown.cover} large />
+          <BookCover cover={shown.cover} large saveFor={inLibrary ? shown.id : undefined} />
         </Pressable> : <BookCover large />}
         <View style={styles.heroCopy}>
           <Text accessibilityRole="header" style={styles.title}>{shown.title}</Text>

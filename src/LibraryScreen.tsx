@@ -39,7 +39,7 @@ function BookTile({ book, width, progress, showProgress, showFilename, onDetails
       accessibilityHint={hint || undefined}
       accessibilityValue={position ? { text: position } : undefined}
       onPress={onDetails} onLongPress={onLongPress} style={[styles.book, { width, height: width * 1.5 }]}>
-      <BookCover key={book.cover ? 'cover' : 'placeholder'} cover={book.cover} />
+      <BookCover key={book.cover ? 'cover' : 'placeholder'} cover={book.cover} saveFor={book.id} />
       <View style={styles.formatBadge}><Text style={styles.formatLabel}>{format}</Text></View>
       <View style={styles.tileCaption}>
         <Text numberOfLines={2} style={styles.bookTitle}>{book.title}</Text>

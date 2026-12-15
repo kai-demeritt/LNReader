@@ -5,7 +5,7 @@ import { runExtension } from './extension-executor';
 import { extensionRequest, sourceText } from './extension-http';
 import { plainChapter, approvedUrl, type Catalog } from './extension-policy';
 import { allowedContent, permitted, type Installed } from './plugin-repositories';
-import { extensionPackage } from './reader-state';
+import { extensionPackage, savedExtensionCover } from './reader-state';
 import type { Novel, Source } from './sources';
 
 // Keep the entire worker and all JavaScript adapters out of store bundles.
@@ -34,10 +34,14 @@ function coverReference(id: string, url?: string) {
 
 export async function loadCover(reference: string, signal: AbortSignal) {
   const [id, url] = JSON.parse(reference.slice('extension-cover:'.length));
+  if (typeof id !== 'string' || typeof url !== 'string') return undefined;
   const { entry } = installed(id);
+  approvedUrl(url, entry.site, entry.origins);
+  const cached = savedExtensionCover(reference);
+  if (cached) return { reference, sourceId: id, uri: cached.uri, cachedFor: cached.bookId };
   const { status, type, bytes } = await extensionRequest(url, entry.site, signal, undefined, { origins: entry.origins });
   if (status !== 200 || !type || !/^image\/(jpeg|png|webp|gif)$/.test(type)) return undefined;
-  return 'data:' + type + ';base64,' + fromByteArray(bytes);
+  return { reference, sourceId: id, uri: 'data:' + type + ';base64,' + fromByteArray(bytes) };
 }
 
 export function pluginSource(id: string, signal?: AbortSignal): Source {
