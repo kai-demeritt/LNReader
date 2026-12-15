@@ -593,7 +593,8 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
           <View style={styles.menuOverlay}>
             <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setLibrarySheet(undefined)} />
             <View style={styles.menuSheet} accessibilityViewIsModal>
-              <ModalHeader title={librarySheet === 'remove' ? 'Remove book?' : 'Libraries'} close={() => setLibrarySheet(undefined)} cancel sheet />
+              <ModalHeader title={librarySheet === 'remove' ? 'Remove book?' : 'Libraries'}
+                close={() => setLibrarySheet(undefined)} cancel={librarySheet === 'remove'} sheet />
               <ModalScrollView contentContainerStyle={styles.menuContent}>
                 {librarySheet === 'remove' ? <RemoveBookPrompt book={shown} onRemoved={bookRemoved}
                   cancel={() => setLibrarySheet(undefined)} /> : groups.map((entry) => {
