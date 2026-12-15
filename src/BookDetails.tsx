@@ -515,7 +515,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
             <ChapterRow
               chapter={chapter}
               index={index}
-              current={progress?.position === index + 1}
+              current={!!progress && savedIndex === index}
               saved={available.has(chapter.id)}
               readState={chapterStates.get(chapter.id)}
               feedOnly={feedOnly}

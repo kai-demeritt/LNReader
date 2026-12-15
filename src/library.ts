@@ -148,5 +148,6 @@ export async function importBooks() {
 export function readingPosition(book: Book, progress: Progress | undefined) {
   if (!progress) return 'Unread';
   const unit = book.format === 'pdf' ? 'Page' : isLegacyKavitaSeries(book.online) ? 'Book' : 'Chapter';
-  return `${unit} ${progress.position} of ${progress.total}`;
+  const total = book.online?.chapters.length || progress.total;
+  return `${unit} ${Math.min(progress.position, total)} of ${total}`;
 }
