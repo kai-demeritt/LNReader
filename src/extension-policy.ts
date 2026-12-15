@@ -171,12 +171,27 @@ export function requestOptions(input: unknown, allowPost = false) {
       throw new Error('Unsupported extension request header.');
     }
     const text = field(value, 'header', 512);
+    if (name === 'content-type' && text.toLowerCase() === 'application/grpc-web+proto') {
+      headers[name] = text.toLowerCase();
+      continue;
+    }
     if (name === 'content-type' && !/^(application\/(json|x-www-form-urlencoded)|text\/plain)(;\s*charset=utf-8)?$/i.test(text)) {
       throw new Error('Unsupported request content type.');
     }
     headers[name] = text;
   }
   const body = data.body;
+  const grpc = headers['content-type'] === 'application/grpc-web+proto';
+  if (grpc || data.frame !== undefined) {
+    const frame = data.frame;
+    if (!grpc || method !== 'POST' || body !== undefined || data.form !== undefined ||
+        !Array.isArray(frame) || frame.length < 5 || frame.length > 32768 ||
+        frame.some(byte => !Number.isInteger(byte) || byte < 0 || byte > 255) ||
+        frame[0] !== 0 || frame[1] !== 0 || frame[2] !== 0 || frame[3] * 256 + frame[4] !== frame.length - 5) {
+      throw new Error('Expected one uncompressed gRPC-Web message.');
+    }
+    return { method, headers, body: Uint8Array.from(frame) };
+  }
   if (body !== undefined && (method !== 'POST' || typeof body !== 'string' || body.length > 32768)) {
     throw new Error('Invalid or oversized extension request body.');
   }

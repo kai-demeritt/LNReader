@@ -282,3 +282,36 @@ test('only reviewed switch keys can change a script’s local preferences', asyn
   await manager.enablePlugin(id, base);
   assert.equal(manager.switchValue(id, option), true);
 });
+
+test('binary POST requires an approved origin and one bounded gRPC-Web frame', async () => {
+  const url = 'https://api.example/chapter';
+  const headers = { 'content-type': 'application/grpc-web+proto' };
+  const frame = [0, 0, 0, 0, 3, 0, 128, 255];
+  const options = { method: 'POST', headers, frame };
+  const grant = { origins: ['https://api.example'], allowPost: true, options };
+  let calls = 0;
+  const { extensionRequest } = load('extension-http', {
+    './extension-policy': policy,
+    'expo/fetch': { fetch: async (target, request) => {
+      calls++;
+      assert.equal(target, url);
+      assert.equal(request.credentials, 'omit');
+      assert.equal(request.redirect, 'error');
+      assert.deepEqual([...request.body], frame);
+      return new Response(Uint8Array.from(frame));
+    } },
+  });
+  const send = override => extensionRequest(url, base, undefined, undefined, { ...grant, ...override });
+  await assert.rejects(send({ allowPost: false }), /method/);
+  await assert.rejects(send({ origins: [] }), /another host/);
+  for (const override of [
+    { form: [] }, { body: '' }, { method: 'GET' }, { headers: {} }, { frame: undefined },
+    { frame: [128, 0, 0, 0, 0] }, { frame: [0, 0, 0, 0, 2, 255] },
+    { frame: [0, 0, 0, 0, 1, -1] }, { frame: [0, 0, 0, 0, 1, 256] },
+    { frame: [0, 0, 0, 0, 1, 0.5] }, { frame: [0, 0, 0, 127, 252, ...Array(32764).fill(0)] },
+  ]) await assert.rejects(send({ options: { ...options, ...override } }), /gRPC-Web/);
+  const response = await send({});
+  assert.equal(response.binary, true);
+  assert.deepEqual([...response.bytes], frame);
+  assert.equal(calls, 1);
+});

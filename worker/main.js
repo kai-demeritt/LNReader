@@ -1,5 +1,6 @@
 // Runs in a disposable Web Worker, with no React Native imports.
 import { sharedPackages } from './packages';
+import { toByteArray } from 'base64-js';
 
 let sequence = 0;
 const requests = new Map();
@@ -10,7 +11,15 @@ function request(path, options, browser = false) {
   const headers = Object.fromEntries(new Headers(options?.headers));
   let body = options?.body;
   let form;
-  if (body instanceof URLSearchParams) {
+  let frame;
+  if (ArrayBuffer.isView(body) || body instanceof ArrayBuffer) {
+    if (body.byteLength > 32768) throw new Error('Extension frame too large.');
+    const bytes = ArrayBuffer.isView(body)
+      ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+      : new Uint8Array(body);
+    frame = Array.from(bytes);
+    body = undefined;
+  } else if (body instanceof URLSearchParams) {
     headers['content-type'] ??= 'application/x-www-form-urlencoded;charset=UTF-8';
     body = body.toString();
   } else if (body instanceof FormData) {
@@ -26,7 +35,7 @@ function request(path, options, browser = false) {
     requests.set(request, { resolve, reject });
     const target = { request, url: String(path) };
     if (browser) emit({ type: 'browser', ...target });
-    else emit({ type: 'request', ...target, options: { method, headers, body: body ?? undefined, form } });
+    else emit({ type: 'request', ...target, options: { method, headers, body: body ?? undefined, form, frame } });
   });
 }
 // The user controls page readiness. Never pass plugin-supplied code, selectors or
@@ -36,7 +45,8 @@ async function fetchViaWebview(url) {
 }
 async function fetchApi(path, options) {
   const response = await request(path, options);
-  const result = new Response([204, 205, 304].includes(response.status) ? null : response.text, {
+  const body = response.base64 === undefined ? response.text : toByteArray(response.base64);
+  const result = new Response([204, 205, 304].includes(response.status) ? null : body, {
     status: response.status, headers: response.type ? { 'Content-Type': response.type } : {},
   });
   Object.defineProperty(result, 'url', { value: response.url });

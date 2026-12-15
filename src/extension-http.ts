@@ -34,7 +34,8 @@ export async function extensionRequest(input: string, base: string, signal?: Abo
       bytes.set(part, offset);
       offset += part.byteLength;
     }
-    return { url, status: response.status, bytes, type: response.headers.get('content-type')?.split(';')[0] };
+    const binary = options.headers['content-type'] === 'application/grpc-web+proto';
+    return { url, status: response.status, bytes, binary, type: response.headers.get('content-type')?.split(';')[0] };
   } finally {
     controller.abort();
     signal?.removeEventListener('abort', abort);

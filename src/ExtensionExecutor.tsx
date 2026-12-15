@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { fromByteArray } from 'base64-js';
 
 import { registerExtensionExecutor, type ExtensionCall } from './extension-executor';
 import { ExtensionBrowser } from './ExtensionBrowser';
@@ -175,7 +176,8 @@ export function ExtensionExecutor() {
         origins: job.call.origins, allowPost: job.call.allowPost,
         options: 'options' in payload ? payload.options : undefined,
       });
-      const value = { url: result.url, type: result.type, status: result.status, text: new TextDecoder().decode(result.bytes) };
+      const body = result.binary ? { base64: fromByteArray(result.bytes) } : { text: new TextDecoder().decode(result.bytes) };
+      const value = { url: result.url, type: result.type, status: result.status, ...body };
       inject('respond', job.id, { request, value });
     } catch (error) {
       inject('respond', job.id, { request, error: error instanceof Error ? error.message : 'Source request failed.' });

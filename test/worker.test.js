@@ -116,3 +116,28 @@ test('page review forwards only the URL and honors both sharing and cancellation
     assert.deepEqual(messages[1].value, value);
   }
 });
+
+test('binary requests respect typed array offsets and preserve non-UTF8 response bytes', async () => {
+  let receive;
+  const messages = [];
+  const self = {
+    postMessage(message) { messages.push(message); },
+    addEventListener(event, callback) { receive = callback; },
+  };
+  runInNewContext(worker, { self, URL, URLSearchParams, Headers, FormData, TextDecoder, TextEncoder, Response, AbortController });
+  const code = `module.exports = { popularNovels(){}, searchNovels(){}, parseNovel(){},
+    async parseChapter(){
+      const bytes = new Uint8Array([42, 0, 0, 0, 0, 2, 255, 254, 43]);
+      const response = await fetch('/chapter', { method: 'POST', body: bytes.subarray(1, 8),
+        headers: { 'Content-Type': 'application/grpc-web+proto' } });
+      return Array.from(new Uint8Array(await response.arrayBuffer()));
+    }
+  }`;
+  const running = receive({ data: { type: 'run', code, method: 'parseChapter', args: [] } });
+  assert.deepEqual([...messages[0].options.frame], [0, 0, 0, 0, 2, 255, 254]);
+  const bytes = [0, 0, 0, 0, 3, 255, 0, 128];
+  const value = { status: 200, base64: Buffer.from(bytes).toString('base64') };
+  await receive({ data: { type: 'response', request: 1, value } });
+  await running;
+  assert.deepEqual([...messages[1].value], bytes);
+});
