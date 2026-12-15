@@ -1,42 +1,79 @@
-<p align="center"><img src="assets/app-icon.png" alt="LNReader icon" width="92"></p>
-<h1 align="center">LNReader</h1>
-<p align="center">An offline-first light novel, EPUB and PDF reader for iOS and Android.</p>
-<p align="center"><a href="https://github.com/kai-demeritt/LNReader/actions/workflows/checks.yml"><img alt="Build and test status" src="https://github.com/kai-demeritt/LNReader/actions/workflows/checks.yml/badge.svg"></a></p>
-
-Import your books, organize them into libraries and pick up where you stopped. No account is required. This is an independent React Native and Expo project, unaffiliated with [LNReader for Android](https://github.com/LNReader/lnreader).
-
 <p align="center">
-  <img src="docs/screenshots/library.png" width="230" alt="Library on iPhone with an imported copy of Alice’s Adventures in Wonderland">
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/night.png" width="230" alt="Night mode showing the first chapter and page controls">
+  <img src="assets/app-icon.png" width="80" alt="">
+</p>
+<h1 align="center">LNReader</h1>
+<p align="center">
+  <strong>An offline-first light novel reader for iOS and Android</strong><br>
+  Import EPUBs and PDFs, browse your Kavita library, and save chapters for the trip home.
+</p>
+<p align="center">
+  <a href="https://github.com/kai-demeritt/LNReader/actions/workflows/checks.yml"><img alt="Build and test status" src="https://github.com/kai-demeritt/LNReader/actions/workflows/checks.yml/badge.svg"></a>
+</p>
+<p align="center">
+  <a href="#run-locally">Run locally</a> ·
+  <a href="#online-sources">Online sources</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-## Start reading
+<p align="center">
+  <img src="docs/screenshots/library.png" width="29%" alt="iPhone library with an imported copy of Alice’s Adventures in Wonderland">
+  &nbsp;
+  <img src="docs/screenshots/night.png" width="29%" alt="Chapter one in night mode with page controls on iPhone">
+  &nbsp;
+  <img src="docs/screenshots/extensions.png" width="29%" alt="Android extension manager with options to add a repository, import a file or install Kavita">
+</p>
 
-- **Bring your own books.** Tap **+** in Library to copy DRM-free EPUBs or PDFs into the app. Search, sort and group books into multiple libraries.
-- **Make it comfortable.** Switch between continuous scrolling and sideways pages. Tap the center to show controls. Set typography per EPUB or choose defaults for new books. Night mode follows the device by default.
-- **Track progress.** Long-press a chapter to mark it read or unread. Open History to return to a recent book. Manage offline chapters under **More → Downloads**.
-- **Connect your library.** In **Browse → Extensions**, connect Kavita or install sources from a publisher’s HTTPS repository or a local JSON file. The [source guide](docs/source-catalogs.md) covers permissions, updates and experimental JavaScript support.
+## Reading offline
 
-## Build locally
+- **Bring your own books.** Tap **Library → +** to copy DRM-free EPUBs and PDFs into the app. Group books into libraries, each with its own sort order.
+- **Set your reading preferences.** Scroll continuously across EPUB chapters or swipe through pages. Set typography for a single book or change the defaults. Night mode follows the device by default.
+- **Pick up where you stopped.** Reopen your last book or return through History. Long-press a chapter to change its read status.
 
-Use Node.js 24 and npm. Install Xcode and an iOS simulator on macOS for iOS, or Android Studio with SDK Platform 37, a compatible JDK and an emulator for Android. The PDF viewer requires a native build.
+No LNReader account is required. Your library, history and reading progress stay on the device. There is no cross-device progress sync.
+
+## Online sources
+
+Open **Browse → Extensions** to add a source. A fresh install starts without a public book catalog.
+
+| Source | What works today |
+| --- | --- |
+| [Kavita](docs/source-catalogs.md#connect-kavita) | Connect your HTTPS server with an Auth Key. Search EPUB series, open a volume and read chapters in the app. |
+| [Publisher catalogs](docs/source-catalogs.md#publish-a-catalog) | Add a compatible HTTPS repository or import a JSON file. Review permissions, install a source and browse its books. |
+| [JavaScript plugins](docs/source-catalogs.md#development-only-javascript) | Experimental in opt-in development builds. Only a subset of LNReader plugin APIs works. Standard builds exclude the script runner. |
+
+**For offline access**, add an online book to your library and download chapters from Book Details. Manage saved chapters under **More → Downloads**. Adding a book alone leaves its chapters online.
+
+There is no built-in Royal Road reader. Importing a plugin index lists sources and does not guarantee that a particular site will work. See the [source guide](docs/source-catalogs.md) for supported formats, permissions and examples.
+
+## Run locally
+
+Build from `main` for current features. [v0.1.0-local](https://github.com/kai-demeritt/LNReader/releases/tag/v0.1.0-local) preserves the earlier offline reader.
+
+Use Node.js 24 and npm. For iOS, install Xcode and an iOS simulator on macOS. For Android, install Android Studio with SDK Platform 37, a compatible JDK and an emulator. The PDF viewer requires a native build.
 
 ```sh
 git clone https://github.com/kai-demeritt/LNReader.git
 cd LNReader
 npm ci
-npm run ios
-# Or, for Android
-npm run android
 ```
 
-The first build generates native projects. For later JavaScript changes, use `npm start` with the installed development build. No credentials or environment files are needed. To test file import, transfer your own DRM-free EPUB or PDF to the device.
+Run `npm run ios` or `npm run android`. The first build generates the native project. For subsequent JavaScript changes, run `npm start` and open the installed development build. Local reading needs no credentials or environment files.
+
+## How it works
+
+LNReader uses TypeScript, React Native and Expo. Local files and online chapters share the library and reading history.
+
+- [Library](src/library.ts) copies imports into app storage. [SQLite](src/reader-state.ts) stores metadata, chapter state, reading positions and downloads.
+- [Source adapters](src/sources.ts) resolve books and chapters from [Kavita](src/kavita.ts) and [installed sources](src/plugin-runtime.ts). The [reader](App.tsx) checks for a saved chapter before fetching it.
+- [Continuous integration](.github/workflows/checks.yml) runs type checks, tests and both mobile exports. A [release check](scripts/check-release.mjs) inspects source maps to catch accidental inclusion of the experimental plugin runner.
+
+Run `npm run typecheck` and `npm test` before submitting changes.
 
 ## Project information
 
-Use [GitHub Issues](https://github.com/kai-demeritt/LNReader/issues) for support and feedback. Keep private details out of public reports.
+This is an independent project, unaffiliated with [LNReader for Android](https://github.com/LNReader/lnreader). Use [GitHub Issues](https://github.com/kai-demeritt/LNReader/issues) for feedback and the [security guide](SECURITY.md) for private reports.
 
-[Contributing](CONTRIBUTING.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Store review checklist](docs/store-review.md) · [License](LICENSE)
+[Privacy](PRIVACY.md) · [Store review checklist](docs/store-review.md) · [GPL-3.0-only](LICENSE)
 
-Copyright © 2026 kaidemeritt. The original code is licensed under [GPL-3.0-only](LICENSE).
+Copyright © 2026 kaidemeritt.
