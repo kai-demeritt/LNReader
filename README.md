@@ -10,7 +10,7 @@
   <a href="https://github.com/kai-demeritt/LNReader/actions/workflows/checks.yml"><img alt="Build and test status" src="https://github.com/kai-demeritt/LNReader/actions/workflows/checks.yml/badge.svg"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/kai-demeritt/LNReader/releases/tag/v0.2.0-community.1">Android prerelease</a> ·
+  <a href="https://github.com/kai-demeritt/LNReader/releases/tag/v0.2.0-community.2">Android prerelease</a> ·
   <a href="#run-locally">Run locally</a> ·
   <a href="#online-sources">Online sources</a> ·
   <a href="#how-it-works">How it works</a> ·
@@ -27,7 +27,7 @@
 
 ## Get the app
 
-**Android** · [Download Community 0.2.0 prerelease 1](https://github.com/kai-demeritt/LNReader/releases/tag/v0.2.0-community.1). This signed APK is experimental. Verify its checksum before sideloading and install only trusted extensions. Community has its own library and can coexist with the standard build.
+**Android** · [Download Community 0.2.0 prerelease 2](https://github.com/kai-demeritt/LNReader/releases/tag/v0.2.0-community.2). This signed APK is experimental. Verify its checksum before sideloading and install only trusted extensions. Install over prerelease 1 to keep your library and downloads. Community has its own library and can coexist with the standard build.
 
 **iOS** · [Build with Xcode](#run-locally) on macOS. Installing on a physical iPhone requires signing. There is no App Store or Play Store release.
 
@@ -48,6 +48,8 @@ Open **Browse → Extensions** to add a source. Tap **English classics** to try 
 | [Kavita](docs/source-catalogs.md#connect-kavita) | Connect your HTTPS server with an Auth Key. Search EPUB series, open a volume and read chapters in the app. |
 | [Publisher catalogs](docs/source-catalogs.md#publish-a-catalog) | Add a compatible HTTPS repository or import a JSON file. Review permissions, install a source and browse its books. |
 | [JavaScript plugins](docs/source-catalogs.md#community-edition) | Experimental in LNReader Community and opt-in development builds. Only a subset of LNReader plugin APIs works. Standard builds exclude the script runner. |
+
+Community prerelease 2 adds [site and POST permissions](docs/source-catalogs.md#reviewing-network-access), page review and extension settings. Try the [English Classics JavaScript plugin](https://github.com/kai-demeritt/LNReader-extensions#community-plugin) with **GET only**. You can toggle endnotes under **Browse → Extensions → Installed**.
 
 **For offline access**, add an online book to your library and download chapters from Book Details. Manage saved chapters under **More → Downloads**. Adding a book alone leaves its chapters online.
 
