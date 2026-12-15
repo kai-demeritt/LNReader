@@ -1,5 +1,5 @@
 import sampleManifest from '../assets/sources/plugins.min.json';
-import { installPluginBundle, removePluginBundle } from './plugin-runtime';
+import { externalPlugins, installPluginBundle, removePluginBundle } from './plugin-runtime';
 import { saveSetting, setting } from './reader-state';
 import { fetchPluginManifest, parsePluginManifest, type PluginEntry } from './sources';
 
@@ -33,6 +33,12 @@ export function pluginName(id: string, state = pluginSettings()) {
 }
 
 export function pluginSettings(): PluginSettings {
+  if (!externalPlugins) {
+    return {
+      repositories: [],
+      enabled: setting('source:bundled-sample') === '1' ? ['lnreader-samples'] : [],
+    };
+  }
   const value = setting('source:plugin-repositories');
   if (value) {
     const parsed = JSON.parse(value) as PluginSettings;
@@ -55,6 +61,7 @@ function readPluginRepository(url: string, entries: PluginEntry[]): PluginReposi
 }
 
 export async function importPluginRepository(input: string) {
+  if (!externalPlugins) throw new Error('Repository imports are disabled.');
   const { url, plugins } = await fetchPluginManifest(input);
   return savePluginRepository(readPluginRepository(url, plugins));
 }
@@ -75,7 +82,14 @@ export function removePluginRepository(url: string) {
 }
 
 export async function enablePlugin(id: string, repositoryUrl: string) {
-  const state = pluginSettings();
+  let state = pluginSettings();
+  if (id === 'lnreader-samples' && repositoryUrl === bundledSampleRepositoryUrl) {
+    if (!externalPlugins) {
+      saveSetting('source:bundled-sample', '1');
+      return pluginSettings();
+    }
+    state = importSampleRepository();
+  }
   const repository = state.repositories.find(({ url }) => url === repositoryUrl);
   const plugin = repository?.plugins.find((entry) => entry.id === id);
   if (!plugin) throw new Error('Import a repository that provides this source.');
@@ -103,6 +117,10 @@ export async function enablePlugin(id: string, repositoryUrl: string) {
 
 export function disablePlugin(id: string) {
   const state = pluginSettings();
+  if (!externalPlugins) {
+    if (id === 'lnreader-samples') saveSetting('source:bundled-sample', '0');
+    return pluginSettings();
+  }
   removePluginBundle(id);
   const installed = { ...(state.installed ?? {}) };
   delete installed[id];

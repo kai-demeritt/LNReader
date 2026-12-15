@@ -259,7 +259,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
           )}
           {!orderedSources.length && (
             <Text style={styles.secondary}>
-              No sources enabled. Install Kavita or enable a plugin in Extensions.
+              No sources enabled. Enable the sample or connect Kavita in Extensions.
             </Text>
           )}
           {!sourceId ? orderedSources.map((source) => {

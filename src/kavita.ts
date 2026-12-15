@@ -8,7 +8,7 @@ import { saveSetting, setting } from './reader-state';
 import { type Chapter, type Novel, type Source } from './sources';
 
 const secureKey = 'lnreader.kavita.connection';
-const allowedHost = httpHost(process.env.EXPO_PUBLIC_KAVITA_HTTP_HOST);
+const allowedHost = __DEV__ ? httpHost(process.env.EXPO_PUBLIC_KAVITA_HTTP_HOST) : '';
 export const defaultKavitaServer = allowedHost ? `http://${allowedHost}` : '';
 const epubFormat = 3;
 const pageSize = 80;

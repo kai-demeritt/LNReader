@@ -19,12 +19,24 @@
         "foregroundImage": "./assets/app-icon-foreground.png",
         "monochromeImage": "./assets/app-icon-monochrome.png",
         "backgroundColor": "#17233B"
-      }
+      },
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ]
     },
     "plugins": [
       "@config-plugins/react-native-pdf",
       "expo-sqlite",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       "./plugins/with-kavita-network"
     ]
   }

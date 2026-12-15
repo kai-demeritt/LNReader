@@ -13,6 +13,7 @@ import {
   bundledSampleRepositoryUrl, importPluginRepository, officialPluginRepositoryUrl, pluginName, removePluginRepository,
   type PluginId, type PluginRepository, type PluginSettings, type RepositoryPlugin,
 } from './plugin-repositories';
+import { externalPlugins } from './plugin-runtime';
 import { actionText, control, layout } from './ui';
 
 const PluginRow = memo(function PluginRow({
@@ -265,6 +266,13 @@ export function ExtensionsCatalog({
 
   return (
     <View style={styles.section}>
+      {!state.enabled.includes('lnreader-samples') && <View style={styles.row}>
+        <Text style={styles.title}>LNReader Samples</Text>
+        <Text style={styles.secondary}>Try The Lantern at Low Tide offline. Two chapters are included.</Text>
+        <View style={styles.actions}>
+          {button('Enable sample', () => onEnable('lnreader-samples', bundledSampleRepositoryUrl), true)}
+        </View>
+      </View>}
       {state.enabled.length > 0 && <>
         <Text accessibilityRole="header" style={styles.sectionHeader}>Enabled sources</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}
@@ -286,62 +294,64 @@ export function ExtensionsCatalog({
         </ScrollView>
       </>}
 
-      <Text accessibilityRole="header" style={styles.sectionHeader}>Repositories</Text>
-      <Text style={styles.secondary}>Only enable sources you trust. Plugins run code inside the app.</Text>
-      <TextInput accessibilityLabel="LNReader plugin repository URL" value={url} onChangeText={setUrl}
-        style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
-        placeholder="https://example.org/plugins.min.json" placeholderTextColor={colors.muted} />
-      <View style={styles.actions}>
-        {button('Import repository', async () => {
-          onChange(await importPluginRepository(url));
-          setUrl('');
-          Keyboard.dismiss();
-        }, true, !url.trim())}
-        {!hasOfficial && button('Import LNReader repository', async () => {
-          onChange(await importPluginRepository(officialPluginRepositoryUrl));
+      {externalPlugins && <>
+        <Text accessibilityRole="header" style={styles.sectionHeader}>Repositories</Text>
+        <Text style={styles.secondary}>Only enable sources you trust. Plugins run code inside the app.</Text>
+        <TextInput accessibilityLabel="LNReader plugin repository URL" value={url} onChangeText={setUrl}
+          style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
+          placeholder="https://example.org/plugins.min.json" placeholderTextColor={colors.muted} />
+        <View style={styles.actions}>
+          {button('Import repository', async () => {
+            onChange(await importPluginRepository(url));
+            setUrl('');
+            Keyboard.dismiss();
+          }, true, !url.trim())}
+          {!hasOfficial && button('Import LNReader repository', async () => {
+            onChange(await importPluginRepository(officialPluginRepositoryUrl));
+          })}
+        </View>
+        {busy && <ActivityIndicator accessibilityLabel="Updating extensions" color={colors.accent} />}
+        {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+
+        {state.repositories.filter((repo) => repo.url !== bundledSampleRepositoryUrl).map((repository) => {
+          const repoTitle = repository.url === officialPluginRepositoryUrl
+            ? 'LNReader repository'
+            : 'Imported repository';
+          const preview = repository.plugins.slice(0, 12);
+          return (
+            <View key={repository.url} style={styles.repoSection}>
+              <FeedbackPressable accessibilityRole="button" accessibilityLabel={`Open ${repoTitle}`}
+                hitSlop={8}
+                onPress={() => { hapticImpact('light'); setOpenRepoUrl(repository.url); }} style={styles.repoHeader}>
+                <View style={styles.copy}>
+                  <Text style={styles.title}>{repoTitle}</Text>
+                  <Text style={styles.secondary}>{repository.plugins.length} sources available</Text>
+                </View>
+                <View style={styles.chevron} />
+              </FeedbackPressable>
+              {preview.length > 0 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                  style={styles.edgeBleed} contentContainerStyle={styles.carouselBleed}>
+                  {preview.map((plugin) => {
+                    const enabled = state.enabled.includes(plugin.id);
+                    return (
+                      <FeedbackPressable key={plugin.id} accessibilityRole="button"
+                        onPress={() => { hapticImpact('light'); setOpenRepoUrl(repository.url); }} style={styles.previewCard}>
+                        <Text numberOfLines={1} style={styles.title}>{plugin.name}</Text>
+                        <Text numberOfLines={1} style={styles.secondary}>{plugin.lang}</Text>
+                        <Text style={[styles.badge, enabled && styles.badgeActive]}>
+                          {enabled ? 'Enabled' : `v${plugin.version}`}
+                        </Text>
+                      </FeedbackPressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </View>
+          );
         })}
-      </View>
-      {busy && <ActivityIndicator accessibilityLabel="Updating extensions" color={colors.accent} />}
-      {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-
-      {state.repositories.map((repository) => {
-        const repoTitle = repository.url === officialPluginRepositoryUrl
-          ? 'LNReader repository'
-          : 'Imported repository';
-        const preview = repository.plugins.slice(0, 12);
-        return (
-          <View key={repository.url} style={styles.repoSection}>
-            <FeedbackPressable accessibilityRole="button" accessibilityLabel={`Open ${repoTitle}`}
-              hitSlop={8}
-              onPress={() => { hapticImpact('light'); setOpenRepoUrl(repository.url); }} style={styles.repoHeader}>
-              <View style={styles.copy}>
-                <Text style={styles.title}>{repoTitle}</Text>
-                <Text style={styles.secondary}>{repository.plugins.length} sources available</Text>
-              </View>
-              <View style={styles.chevron} />
-            </FeedbackPressable>
-            {preview.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}
-                style={styles.edgeBleed} contentContainerStyle={styles.carouselBleed}>
-                {preview.map((plugin) => {
-                  const enabled = state.enabled.includes(plugin.id);
-                  return (
-                    <FeedbackPressable key={plugin.id} accessibilityRole="button"
-                      onPress={() => { hapticImpact('light'); setOpenRepoUrl(repository.url); }} style={styles.previewCard}>
-                      <Text numberOfLines={1} style={styles.title}>{plugin.name}</Text>
-                      <Text numberOfLines={1} style={styles.secondary}>{plugin.lang}</Text>
-                      <Text style={[styles.badge, enabled && styles.badgeActive]}>
-                        {enabled ? 'Enabled' : `v${plugin.version}`}
-                      </Text>
-                    </FeedbackPressable>
-                  );
-                })}
-              </ScrollView>
-            )}
-          </View>
-        );
-      })}
-
+      </>}
+      {!externalPlugins && error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       <Text accessibilityRole="header" style={[styles.sectionHeader, styles.spacedHeader]}>Kavita</Text>
       <View style={styles.row}>
         <Text style={styles.title}>Kavita</Text>
@@ -359,7 +369,7 @@ export function ExtensionsCatalog({
         </View>
       </View>
 
-      {openRepo && (
+      {externalPlugins && openRepo && (
         <RepositoryModal
           repository={openRepo}
           state={state}

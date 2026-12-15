@@ -32,5 +32,8 @@ jobs:
       - run: npm test
       - run: npx expo install --check
       - name: Bundle iOS and Android
-        run: npx expo export --platform all
+        env:
+          EXPO_PUBLIC_DEV_PLUGINS: '1' # Even an accidental opt-in must fail closed.
+        run: npx expo export --platform all --source-maps
+      - run: node scripts/check-release.mjs
       - run: npm audit --audit-level=high
