@@ -226,7 +226,7 @@ test('multipart grants allow duplicate text fields but reject file objects and h
   assert.throws(() => policy.requestOptions({ ...options, method: 'GET' }, true));
 });
 
-test('Community POST consent belongs to one installation and resets on reinstall', async () => {
+test('Community site and POST consent belong to one installation and resets on reinstall', async () => {
   const settings = new Map();
   const packages = new Map();
   const manager = load('plugin-repositories', {
@@ -245,11 +245,19 @@ test('Community POST consent belongs to one installation and resets on reinstall
   }, { EXPO_PUBLIC_LNREADER_EDITION: 'community' });
   const [repo] = (await manager.importPluginRepository(base)).repositories;
   const [a, b] = repo.plugins;
-  await manager.enablePlugin(a.id, base, true);
+  const review = { entry: a, additional: ['https://api.example'] };
+  await manager.enablePlugin(a.id, base, true, review);
+  await assert.rejects(manager.enablePlugin(a.id, base, true, { ...review, entry: b }), /changed/);
+  await assert.rejects(manager.enablePlugin(a.id, base, true, { entry: a, additional: ['https://*.example'] }));
   const both = await manager.enablePlugin(b.id, base);
   assert.equal(both.installed[a.id].allowPost, true);
   assert.equal(both.installed[b.id].allowPost, false);
-  assert.equal((await manager.enablePlugin(a.id, base, false)).installed[a.id].allowPost, false);
+  assert.deepEqual([...both.installed[a.id].origins], ['https://api.example']);
+  assert.equal(both.installed[b.id].origins, undefined);
+  assert.equal(both.repositories[0].plugins[0].origins, undefined);
+  const fresh = (await manager.enablePlugin(a.id, base, false)).installed[a.id];
+  assert.equal(fresh.allowPost, false);
+  assert.equal(fresh.origins, undefined);
 });
 
 test('only reviewed switch keys can change a script’s local preferences', async t => {
@@ -314,4 +322,21 @@ test('binary POST requires an approved origin and one bounded gRPC-Web frame', a
   assert.equal(response.binary, true);
   assert.deepEqual([...response.bytes], frame);
   assert.equal(calls, 1);
+});
+
+test('extra sites must be distinct, exact HTTPS origins within the installation limit', () => {
+  const plugin = { kind: 'script', site: base, origins: ['https://cdn.example'] };
+  const add = (...extra) => policy.installationOrigins(plugin, extra);
+  assert.deepEqual([...add('https://api.example/', 'https://static.example:8443')],
+    ['https://cdn.example', 'https://api.example', 'https://static.example:8443']);
+  for (const value of ['https://press.example', 'https://cdn.example', 'http://other.example',
+    'https://*.example', 'https://a.example/../', 'https://a.example?test', 'https://a.example#',
+    'https://user@a.example', 'https://a.example/path', 'https://a.example:443', 'https://0x7f000001']) {
+    assert.throws(() => add(value));
+  }
+  assert.throws(() => add('https://a.example', 'https://a.example'), /already/);
+  assert.throws(() => add('https://a.example', 'https://b.example', 'https://c.example'), /three/);
+  assert.throws(() => policy.installationOrigins({ kind: 'catalog' }, ['https://a.example']), /Catalog/);
+  assert.throws(() => policy.approvedUrl('https://other.example/private?secret=1', base),
+    error => error.message.endsWith('Blocked https://other.example'));
 });

@@ -155,9 +155,29 @@ export function plainChapter(text: string) {
 export function approvedUrl(input: string, site: string, origins: readonly string[] = []) {
   const url = new URL(https(input, site));
   if (url.origin !== new URL(site).origin && !origins.includes(url.origin)) {
-    throw new Error('This source cannot contact another host.');
+    throw new Error('This source cannot contact another host. Blocked ' + url.origin);
   }
   return url.href;
+}
+
+// A reader can supplement a legacy index with independently verified HTTPS sites.
+// Require canonical spelling so the grant is exactly what was shown on screen.
+export function installationOrigins(entry: Entry, additional: readonly string[]) {
+  const origins = new Set(entry.origins);
+  if (entry.kind !== 'script' && additional.length) throw new Error('Catalog permissions cannot be changed.');
+  for (const input of additional) {
+    const value = field(input, 'site', 300);
+    const url = new URL(https(value));
+    if (url.hostname.includes('*') || (value !== url.origin && value !== url.origin + '/')) {
+      throw new Error('Enter an exact HTTPS site without a path.');
+    }
+    if (url.origin === new URL(entry.site).origin || origins.has(url.origin)) {
+      throw new Error('That site is already listed.');
+    }
+    origins.add(url.origin);
+    if (origins.size > 3) throw new Error('Choose up to three extra sites.');
+  }
+  return [...origins];
 }
 
 export function requestOptions(input: unknown, allowPost = false) {

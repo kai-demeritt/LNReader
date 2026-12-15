@@ -1,5 +1,5 @@
 import { sourceText } from './extension-http';
-import { https, parseCatalog, parseIndex, type Entry, type Repository } from './extension-policy';
+import { https, installationOrigins, parseCatalog, parseIndex, type Entry, type Repository } from './extension-policy';
 import { runExtension } from './extension-executor';
 import { extensionManifests, forgetExtension, readExtensionStorage, replaceExtension, saveSetting, setting, writeExtensionStorage } from './reader-state';
 
@@ -126,12 +126,19 @@ export function removePluginRepository(url: string) {
   return pluginSettings();
 }
 
-export async function enablePlugin(id: string, repositoryUrl: string, post = false) {
+export type InstallReview = { entry: Entry; additional: readonly string[] };
+
+export async function enablePlugin(id: string, repositoryUrl: string, post = false, review?: InstallReview) {
   const lookup = () => pluginSettings().repositories.find(item => item.url === repositoryUrl)
     ?.plugins.find(item => item.id === id);
   const entry = lookup();
   if (!entry || !permitted(entry)) throw new Error('This extension is unavailable or restricted.');
+  if (review && JSON.stringify(review.entry) !== JSON.stringify(entry)) {
+    throw new Error('The repository changed. Review the source again.');
+  }
+  const origins = installationOrigins(entry, review?.additional ?? []);
   const { inline, ...manifest } = entry;
+  if (origins.length) manifest.origins = origins;
   let switches: PluginSwitch[] | undefined;
   let payload: string;
   if (entry.kind === 'catalog') {
