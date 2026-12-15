@@ -117,3 +117,9 @@ node scripts/check-royal-road.cjs /tmp/lnreader-royalroad.js
 ```
 
 The test rejects other revisions by SHA-256. Review changes before updating the pin. The Node VM is a test harness and must never run arbitrary user plugins. [Royal Road’s terms](https://www.royalroad.com/tos) restrict automated access without permission.
+
+### Building a Community APK for distribution
+
+Use a fresh checkout of the release tag with Node.js 24, JDK 17 and the Android SDK. Run `npm ci` and `./scripts/community-apk.sh`. The script checks the application ID and removes Expo’s default debug signing from the generated release configuration. It produces an unsigned APK. Use Android Build Tools’ `apksigner` to sign it separately with your own key. Android requires the same signing identity for upgrades. Back up your private signing key securely and keep it outside the repository.
+
+An APK built locally with a different certificate cannot update the GitHub build in place. Removing an installed copy can erase its local library. The standard edition and Community use separate application IDs and storage.

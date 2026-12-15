@@ -18,6 +18,11 @@ test('store and community have separate app identifiers and release policies', (
     const { externalPlugins } = load('plugin-repositories', deps, { [key]: edition, EXPO_PUBLIC_DEV_PLUGINS: '1' });
     const community = edition === 'community';
     assert.equal(externalPlugins, community);
+    if (community) {
+      assert.equal(native.version, '0.2.0');
+      assert.equal(native.android.versionCode, 2);
+      assert.equal(native.ios.buildNumber, '2');
+    }
     assert.equal(native.android.package, config.android.package + (community ? '.community' : ''));
     assert.equal(native.ios.bundleIdentifier, config.ios.bundleIdentifier + (community ? '.community' : ''));
   }
