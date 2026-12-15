@@ -191,3 +191,22 @@ test('migration refuses collisions and rolls back all changes if removal fails',
   assert.equal(reader.savedNovel('existing').id, 'existing');
   db.close();
 });
+
+test('volume labels disambiguate repeated chapter names across reordered editions', () => {
+  const db = new DatabaseSync(':memory:');
+  const reader = openReader(db);
+  const edition = (id, volumes) => ({ id, chapters: volumes.map((volume, index) => ({
+    id: id + index, volume, title: 'Prologue',
+  })) });
+  const original = edition('old', ['Winter', 'Spring', 'Summer']);
+  reader.saveNovel(original);
+  reader.saveProgress(original.id, { position: 2, total: 3, fraction: 0.4 });
+  reader.setChaptersRead(original.id, ['old0', 'old2'], true);
+  const target = edition('new', ['SPRING', ' Winter ', 'Autumn']);
+  const plan = reader.planMigration(original.id, target);
+  assert.equal(plan.progress.position, 1);
+  assert.equal(plan.unmatched, 1);
+  assert.equal(plan.positional, false);
+  assert.deepEqual(Object.fromEntries(plan.states), { new1: true });
+  db.close();
+});

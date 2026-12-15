@@ -472,11 +472,14 @@ export function planMigration(fromId: string, target: Novel) {
   }
 
   // IDs are scoped to each provider. Match unique titles before considering positions.
+  const compareVolumes = source.chapters.some(c => c.volume) && target.chapters.some(c => c.volume);
+  const normalize = (value = '') => value.trim().replace(/\s+/g, ' ').toLowerCase();
   function titles(book: Novel) {
     const map = new Map<string, number>();
-    book.chapters.forEach(({ title }, index) => {
-      const key = title.trim().replace(/\s+/g, ' ').toLowerCase();
-      if (key) map.set(key, map.has(key) ? -1 : index);
+    book.chapters.forEach(({ title, volume }, index) => {
+      if (!title.trim()) return;
+      const key = JSON.stringify([compareVolumes ? normalize(volume) : '', normalize(title)]);
+      map.set(key, map.has(key) ? -1 : index);
     });
     return map;
   }
@@ -491,7 +494,8 @@ export function planMigration(fromId: string, target: Novel) {
   // A legacy RSS listing only contains recent releases. Its first item may be chapter 200.
   let positional = false;
   if (!source.royalRoad && source.chapters.length === target.chapters.length) {
-    source.chapters.forEach((_, index) => {
+    source.chapters.forEach(({ volume }, index) => {
+      if (compareVolumes && normalize(volume) !== normalize(target.chapters[index].volume)) return;
       if (!matches.has(index) && !used.has(index)) {
         matches.set(index, index);
         positional = true;

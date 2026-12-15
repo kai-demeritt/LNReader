@@ -6,7 +6,7 @@ import { readKavitaChapter, resolveKavitaNovel } from './kavita';
 import { pluginSource } from './plugin-runtime';
 export { pluginSource };
 
-export type Chapter = { id: string; title: string; url?: string; kavitaFile?: { id: number; index?: number } };
+export type Chapter = { id: string; title: string; volume?: string; url?: string; kavitaFile?: { id: number; index?: number } };
 export type Novel = {
   id: string; title: string; author?: string; cover?: string; summary?: string;
   source: string; epub?: string; kavita?: { server: string; seriesId: number; bookId?: number }; chapters: Chapter[];

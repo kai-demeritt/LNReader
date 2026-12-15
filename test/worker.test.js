@@ -172,3 +172,14 @@ test('invalid plugin controls and ambiguous defaults are skipped', () => {
     {...item,options:Array(129).fill(item.options[0])}, {...item,options:[...item.options,...item.options]},
     {...item,type:'XCheckbox',value:{include:['a'],exclude:['a']}}]).length,0);
 });
+
+test('plugin volume labels preserve chapter IDs and omit transport page numbers', async () => {
+  const runtime = load('development-plugins', { './ExtensionExecutor': {}, './chapter-markup': {} });
+  const pages = [' Winter ', '2', 3, 'Invalid\u202e', 'Spring'];
+  const adapter = runtime.scriptSource(() => ({}), async () => ({
+    chapters: pages.map((page, index) => ({ path: String(index), name: 'Chapter', page })),
+  }));
+  const { chapters } = await adapter.details({ plugin: { path: 'title' } });
+  assert.deepEqual(Array.from(chapters, item => item.id), ['0', '1', '2', '3', '4']);
+  assert.deepEqual(Array.from(chapters, item => item.volume), ['Winter', undefined, undefined, undefined, 'Spring']);
+});

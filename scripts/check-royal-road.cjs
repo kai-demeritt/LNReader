@@ -20,12 +20,12 @@ const { scriptSource } = load('development-plugins', {
 });
 const fixtures = {
   popularNovels: '<div class="fiction-list-item"><figure><a href="/fiction/42/test"><img src="/cover.png" alt="Test"></a></figure></div>',
-  parseNovel: '<h1>Test</h1><a href="/profile/1">Author</a><script>window.chapters = [{"title":"First","url":"/fiction/42/test/chapter/7/first"}];</script>',
+  parseNovel: '<h1>Test</h1><a href="/profile/1">Author</a><script>window.chapters = [{"title":"First","volumeId":1,"url":"/fiction/42/test/chapter/7/first"},{"title":"Second","volumeId":2,"url":"/fiction/42/test/chapter/8/second"}];window.volumes = [{"id":1,"title":"Winter"},{"id":2,"title":"Spring"}];</script>',
   parseChapter: '<div class="chapter-content"><p>Fixture text.</p></div>',
 };
 fixtures.searchNovels = fixtures.popularNovels;
 
-async function call(method, args) {
+async function call(method, args, storage) {
   let receive, result, requests = 0;
   const self = {
     addEventListener(_, handler) { receive = handler; },
@@ -49,7 +49,7 @@ async function call(method, args) {
     },
   };
   runInNewContext(worker, { self, URL, URLSearchParams, FormData, Headers, Response, TextDecoder, TextEncoder, AbortController });
-  await receive({ data: { type: 'run', code, method, args } });
+  await receive({ data: { type: 'run', code, method, args, storage } });
   assert.equal(result.type, 'result', result.error);
   return result.value;
 }
@@ -68,7 +68,13 @@ async function check() {
   const book = await adapter.details(match);
   assert.equal(book.author, 'Author');
   assert.equal(book.chapters[0].title, 'First');
+  assert.equal(book.chapters[0].volume, undefined);
+  const volumes = scriptSource((path, title) => ({ plugin: { path }, title }),
+    (method, args) => call(method, args, JSON.stringify({ enableVol: true })));
+  const grouped = await volumes.details(match);
+  assert.deepEqual(Array.from(grouped.chapters, chapter => chapter.volume), ['Winter', 'Spring']);
+  assert.deepEqual(Array.from(grouped.chapters, chapter => chapter.id), Array.from(book.chapters, chapter => chapter.id));
   assert.match(await adapter.chapter(book, book.chapters[0]), /<p>Fixture text\.<\/p>/);
-  console.log('Royal Road fixture passed: validation, filtered browse, search, details and chapter.');
+  console.log('Royal Road fixture passed: validation, filtered browse, search, details, volumes and chapter.');
 }
 check().catch(error => { console.error(error.message); process.exitCode = 1; });
