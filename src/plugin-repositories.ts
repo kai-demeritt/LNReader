@@ -16,6 +16,8 @@ export type PluginSettings = {
   blocked: string[];
   adult: boolean;
 };
+export const classicsRepositoryUrl =
+  'https://raw.githubusercontent.com/kai-demeritt/LNReader-extensions/main/index.json';
 export const officialPluginRepositoryUrl =
   'https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json';
 

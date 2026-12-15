@@ -12,7 +12,7 @@ import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import {
-  blockPlugin, externalPlugins, importLocalRepository, importPluginRepository, officialPluginRepositoryUrl,
+  blockPlugin, classicsRepositoryUrl, externalPlugins, importLocalRepository, importPluginRepository, officialPluginRepositoryUrl,
   removePluginRepository, setAdultAccess,
   type PluginId, type PluginRepository, type PluginSettings, type RepositoryPlugin,
 } from './plugin-repositories';
@@ -300,6 +300,7 @@ export function ExtensionsCatalog({
     ]);
   }
 
+  const hasClassics = state.repositories.some(repository => repository.url === classicsRepositoryUrl);
   const hasOfficial = state.repositories.some((repository) => repository.url === officialPluginRepositoryUrl);
   const openRepo = state.repositories.find((repository) => repository.url === openRepoUrl);
 
@@ -344,6 +345,9 @@ export function ExtensionsCatalog({
             setUrl('');
           }, true, !url.trim())}
           {button('Import file', pickFile)}
+          {!hasClassics && button('English classics', async () => {
+            openImported(await importPluginRepository(classicsRepositoryUrl));
+          })}
           {externalPlugins && !hasOfficial && button('LNReader index', async () => {
             openImported(await importPluginRepository(officialPluginRepositoryUrl));
           })}

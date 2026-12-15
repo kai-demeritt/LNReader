@@ -34,7 +34,7 @@ No LNReader account is required. Your library, history and reading progress stay
 
 ## Online sources
 
-Open **Browse → Extensions** to add a source. A fresh install starts without a public book catalog.
+Open **Browse → Extensions** to add a source. Tap **English classics** to try the [optional catalog](https://github.com/kai-demeritt/LNReader-extensions) and install it after reviewing access. No books or sources are installed automatically.
 
 | Source | What works today |
 | --- | --- |
