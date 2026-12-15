@@ -13,7 +13,7 @@ for (const platform of ['android', 'ios']) {
   const sources = maps.flatMap(name => JSON.parse(readFileSync(join(dir, name), 'utf8')).sources);
   assert(sources.some(path => path.endsWith('/plugin-runtime.ts')), 'Expected the source adapter');
   assert(!sources.some(path => path.endsWith('/lnreader-samples.js')), 'Unexpected bundled demo');
-  for (const file of ['development-plugins.ts', 'ExtensionExecutor.tsx', 'worker.generated.js']) {
+  for (const file of ['development-plugins.ts', 'ExtensionExecutor.tsx', 'browser-page.ts', 'ExtensionBrowser.tsx', 'worker.generated.js']) {
     const bundled = sources.some(path => path.endsWith('/' + file));
     assert.equal(bundled, edition === 'community', `${platform} ${edition}: unexpected inclusion state for ${file}`);
   }

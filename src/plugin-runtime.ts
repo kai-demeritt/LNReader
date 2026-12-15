@@ -1,3 +1,4 @@
+import { URL } from 'react-native-url-polyfill';
 import { safeChapter } from './chapter-markup';
 import { fromByteArray } from 'base64-js';
 import { runExtension } from './extension-executor';
@@ -55,7 +56,16 @@ export function pluginSource(id: string, signal?: AbortSignal): Source {
     if (entry.kind === 'script') {
       if (!development) throw new Error('JavaScript sources require LNReader Community.');
       return development.scriptSource(book, (method, args) =>
-        runExtension({ id, method, args, code: payload, site: entry.site, origins: entry.origins, allowPost: entry.allowPost }, signal));
+        runExtension({
+          id, method, args, code: payload, site: entry.site, origins: entry.origins, allowPost: entry.allowPost,
+          browserAccess() {
+            const current = installed(id);
+            if (current.payload !== payload || JSON.stringify(current.entry) !== JSON.stringify(entry)) {
+              throw new Error('Extension changed. Open the source again.');
+            }
+            return { name: entry.name, publisher: new URL(entry.url).origin };
+          },
+        }, signal));
     }
     const { books }: Catalog = JSON.parse(payload);
     return {

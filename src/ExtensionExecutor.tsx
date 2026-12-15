@@ -3,6 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { registerExtensionExecutor, type ExtensionCall } from './extension-executor';
+import { ExtensionBrowser } from './ExtensionBrowser';
+import { approvedUrl } from './extension-policy';
 import { extensionRequest } from './extension-http';
 import { readExtensionStorage, writeExtensionStorage } from './reader-state';
 
@@ -52,10 +54,15 @@ type Job = {
   controller: AbortController;
   start: boolean;
   requests: number;
+  browserUsed?: boolean;
+  deadline: (ms: number) => void;
   finish: (error?: Error, value?: unknown) => void;
 };
 
 export function ExtensionExecutor() {
+  const [browser, setBrowser] = useState<{
+    job: Job; url: string; publisher: string; name: string; finish: (html?: string) => void;
+  }>();
   const [mounted, setMounted] = useState(false);
   const view = useRef<WebView<unknown>>(null);
   const ready = useRef(false);
@@ -71,7 +78,8 @@ export function ExtensionExecutor() {
     if (!ready.current || !job || job.start) return;
     job.start = true;
     const storage = job.call.id ? readExtensionStorage(job.call.id) : undefined;
-    inject('start', job.id, { ...job.call, storage });
+    const { code, method, args } = job.call;
+    inject('start', job.id, { code, method, args, storage });
   }
 
   useEffect(() => {
@@ -84,12 +92,18 @@ export function ExtensionExecutor() {
       if (queue.current.length >= 16) return reject(new Error('Too many extension tasks.'));
       setMounted(true);
       const abort = () => job.finish(new Error('Extension request cancelled.'));
+      let timeout: ReturnType<typeof setTimeout>;
       const job: Job = {
+        deadline(ms) {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => job.finish(new Error('The extension timed out.')), ms);
+        },
         id: ++sequence.current, call, controller: new AbortController(), start: false, requests: 0,
         finish(error, value) {
           if (!queue.current.includes(job)) return;
           queue.current = queue.current.filter((entry) => entry !== job);
           job.controller.abort();
+          if (job.browserUsed) setBrowser(current => current?.job === job ? undefined : current);
           clearTimeout(timeout);
           signal?.removeEventListener('abort', abort);
           if (job.start) inject('stop', job.id);
@@ -98,7 +112,7 @@ export function ExtensionExecutor() {
           advance();
         },
       };
-      const timeout = setTimeout(() => job.finish(new Error('The extension timed out.')), 20_000);
+      job.deadline(20_000);
       signal?.addEventListener('abort', abort, { once: true });
       queue.current.push(job);
       advance();
@@ -126,7 +140,7 @@ export function ExtensionExecutor() {
       return job.finish(undefined, payload.value);
     }
     if (payload.type === 'error' && 'error' in payload) job.finish(new Error(String(payload.error)));
-    if (payload.type !== 'request' || !('request' in payload) || !('url' in payload) ||
+    if ((payload.type !== 'request' && payload.type !== 'browser') || !('request' in payload) || !('url' in payload) ||
         typeof payload.request !== 'number' || typeof payload.url !== 'string') return;
 
     if (job.call.method === 'validate' || ++job.requests > 12 || payload.url.length > 2048) {
@@ -135,6 +149,28 @@ export function ExtensionExecutor() {
     }
     const request = payload.request;
     try {
+      if (payload.type === 'browser') {
+        const access = job.call.browserAccess;
+        if (!access || job.browserUsed || !job.call.id) throw new Error('Page review unavailable for this task.');
+        const url = approvedUrl(payload.url, job.call.site, job.call.origins);
+        const identity = access();
+        job.browserUsed = true;
+        job.deadline(120_000);
+        let finished = false;
+        setBrowser({ job, url, ...identity, finish(html) {
+          if (finished || job.controller.signal.aborted || queue.current[0] !== job) return;
+          finished = true;
+          setBrowser(undefined);
+          job.deadline(20_000);
+          try {
+            access();
+            inject('respond', job.id, { request, value: { ok: !!html, html: html ?? '' } });
+          } catch {
+            job.finish(new Error('Source access changed during page review.'));
+          }
+        } });
+        return;
+      }
       const result = await extensionRequest(payload.url, job.call.site, job.controller.signal, undefined, {
         origins: job.call.origins, allowPost: job.call.allowPost,
         options: 'options' in payload ? payload.options : undefined,
@@ -153,16 +189,20 @@ export function ExtensionExecutor() {
   }
 
   if (!mounted) return null;
-  return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.hidden}>
-    <WebView ref={view} source={source} cacheEnabled={false} domStorageEnabled={false}
-      javaScriptCanOpenWindowsAutomatically={false} allowFileAccess={false} allowUniversalAccessFromFileURLs={false}
-      sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false} originWhitelist={['*']}
-      onShouldStartLoadWithRequest={({ url }) => url === baseUrl || url === 'about:blank'}
-      onLoad={() => { ready.current = true; advance(); }}
-      onMessage={(event) => { void message(event).catch(fail); }}
-      onContentProcessDidTerminate={fail} onRenderProcessGone={fail}
-    />
-  </View>;
+  return <>
+    {browser && <ExtensionBrowser key={browser.job.id} url={browser.url} name={browser.name}
+      publisher={browser.publisher} finish={browser.finish} />}
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.hidden}>
+      <WebView ref={view} source={source} cacheEnabled={false} domStorageEnabled={false}
+        javaScriptCanOpenWindowsAutomatically={false} allowFileAccess={false} allowUniversalAccessFromFileURLs={false}
+        sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false} originWhitelist={['*']}
+        onShouldStartLoadWithRequest={({ url }) => url === baseUrl || url === 'about:blank'}
+        onLoad={() => { ready.current = true; advance(); }}
+        onMessage={(event) => { void message(event).catch(fail); }}
+        onContentProcessDidTerminate={fail} onRenderProcessGone={fail}
+      />
+    </View>
+  </>;
 }
 
 const styles = StyleSheet.create({ hidden: { position: 'absolute', width: 1, height: 1, opacity: 0 } });

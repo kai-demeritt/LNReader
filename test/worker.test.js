@@ -93,3 +93,26 @@ test('Community worker sends form fields without a caller-controlled multipart b
     method: 'POST', headers: { accept: 'text/html' }, form: [['work', '42']],
   });
 });
+
+test('page review forwards only the URL and honors both sharing and cancellation', async () => {
+  const code = `module.exports = { popularNovels(){}, searchNovels(){}, parseNovel(){},
+    parseChapter(){return require('@libs/fetch').fetchViaWebview('/chapter', {
+      waitForSelector: '#private', injectedJavaScript: 'alert(1)', method: 'POST'
+    })}
+  }`;
+  for (const html of ['', '<p>Approved</p>']) {
+    const messages = [];
+    let receive;
+    const self = {
+      postMessage(message) { messages.push(message); },
+      addEventListener(event, callback) { receive = callback; },
+    };
+    runInNewContext(worker, { self, URL, URLSearchParams, Headers, FormData, TextDecoder, TextEncoder, Response, AbortController });
+    const running = receive({ data: { type: 'run', code, method: 'parseChapter', args: [] } });
+    assert.deepEqual({ ...messages[0] }, { type: 'browser', request: 1, url: '/chapter' });
+    const value = { ok: !!html, html };
+    await receive({ data: { type: 'response', request: 1, value } });
+    await running;
+    assert.deepEqual(messages[1].value, value);
+  }
+});

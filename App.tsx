@@ -667,6 +667,7 @@ function AppContent() {
   return (
     <PaletteContext.Provider value={palette}>
       <StatusBar barStyle={isNight ? 'light-content' : 'dark-content'} />
+      {ExtensionHost && <ExtensionHost />}
       <View style={styles.screen} accessibilityElementsHidden={!!book}
         importantForAccessibility={book ? 'no-hide-descendants' : 'auto'}>
         <HomeScreen active={!book && !settingsOpen} reduceMotion={screenReduceMotion} onOpen={openBook}
@@ -693,7 +694,6 @@ function AppContent() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      {ExtensionHost && <ExtensionHost />}
       <AppAppearanceProvider>
         <AppContent />
       </AppAppearanceProvider>

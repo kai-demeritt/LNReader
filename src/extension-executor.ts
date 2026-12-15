@@ -1,5 +1,7 @@
 export type ExtensionCall = {
   id?: string;
+  // Native callback. Never send this capability to a worker.
+  browserAccess?: () => { name: string; publisher: string };
   code: string;
   site: string;
   origins?: string[];

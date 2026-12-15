@@ -5,7 +5,7 @@ let sequence = 0;
 const requests = new Map();
 const emit = self.postMessage.bind(self);
 const serve = self.addEventListener.bind(self);
-function request(path, options) {
+function request(path, options, browser = false) {
   const method = String(options?.method ?? 'GET').toUpperCase();
   const headers = Object.fromEntries(new Headers(options?.headers));
   let body = options?.body;
@@ -24,8 +24,15 @@ function request(path, options) {
   const request = ++sequence;
   return new Promise((resolve, reject) => {
     requests.set(request, { resolve, reject });
-    emit({ type: 'request', request, url: String(path), options: { method, headers, body: body ?? undefined, form } });
+    const target = { request, url: String(path) };
+    if (browser) emit({ type: 'browser', ...target });
+    else emit({ type: 'request', ...target, options: { method, headers, body: body ?? undefined, form } });
   });
+}
+// The user controls page readiness. Never pass plugin-supplied code, selectors or
+// timing options into the browser.
+async function fetchViaWebview(url) {
+  return request(url, undefined, true);
 }
 async function fetchApi(path, options) {
   const response = await request(path, options);
@@ -52,7 +59,7 @@ const storage = {
 };
 const requireExtensionModule = (name) => {
   if (name === '@libs/storage') return { storage, localStorage: storage };
-  if (name === '@libs/fetch') return { fetchText, fetchApi };
+  if (name === '@libs/fetch') return { fetchText, fetchApi, fetchViaWebview };
   if (name === '@libs/isAbsoluteUrl') return { isUrlAbsolute: (value) => /^https?:\/\//i.test(value) };
   if (Object.hasOwn(sharedPackages, name)) return sharedPackages[name];
   throw new Error('Unsupported extension module: ' + name);
