@@ -99,6 +99,12 @@ The **LNReader index** button imports the [upstream index](https://github.com/LN
 
 The adapter accepts a CommonJS export or default export with `popularNovels(page, options)`, `searchNovels(term, page)`, `parseNovel(path)` and `parseChapter(path)`. Return lists of `{ name, path, cover? }`, details with a `chapters` array of `{ name, path }`, and chapter HTML respectively. The reader rebuilds chapter markup from an allowlist. Select a JavaScript source and tap **Load more** to request the next page of popular books or search results. Paging stops when a page adds no new book IDs. For paged chapter lists, return an integer `totalPages` and implement `parsePage(path, pageString)` returning `{ chapters }`. The reader uses the first page from `parseNovel` when present, requesting up to 50 pages and accepting up to 5,000 unique chapters. Plugins that encode their own protobuf messages can use the gRPC-Web transport described below. The reader does not supply a protobuf schema or a fetchProto helper.
 
+### Named volumes on main
+
+For JavaScript sources, a chapter’s optional `page` string can name its volume. Book Details groups adjacent chapters with the same name. Tap a heading to collapse or expand it. Chapter numbers, downloads and read marks still follow the full book. Numeric page identifiers do not add headings.
+
+If an extension has a volume switch, enable it under **Browse → Extensions → Installed** and reopen the book from Browse to refresh a saved list. The refreshed volume labels stay available offline.
+
 ### Browse filters on main
 
 In Community, install a compatible JavaScript plugin or reinstall it to read its filter definitions. Reinstalling resets its settings and custom permissions. In **Browse → Sources**, select that source with the search field empty. Open **Filters**, change the options and tap **Apply filters**. For groups that support exclusions, tap once to include, twice to exclude and again to clear. **Reset** restores defaults in the form. Apply to refresh the list.

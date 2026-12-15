@@ -1,9 +1,10 @@
-import { memo, type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { memo, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, BackHandler, Easing, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RemoveBookPrompt } from './RemoveBookPrompt';
 import { BookCover } from './BookCover';
+import { chapterRows } from './chapter-rows';
 import { formatBytes, pendingChapters } from './downloads';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { maxEpubBytes, openEpub } from './epub';
@@ -25,6 +26,10 @@ import { actionText, control, layout } from './ui';
 
 type DetailAction = { primary?: boolean; disabled?: boolean; destructive?: boolean; whileBusy?: boolean };
 
+function chapterName(chapter: Chapter) {
+  return chapter.volume ? chapter.volume + ', ' + chapter.title : chapter.title;
+}
+
 const ChapterRow = memo(function ChapterRow({
   chapter, index, current, saved, readState, feedOnly, busy, showDownload, onOpen, onMenu, onToggleDownload, styles, accentColor, mutedColor,
 }: {
@@ -43,11 +48,12 @@ const ChapterRow = memo(function ChapterRow({
   accentColor: string;
   mutedColor: string;
 }) {
+  const name = chapterName(chapter);
   const status = [readState === true ? 'Read' : readState === undefined && current ? 'Current chapter' : 'Unread',
     saved && 'Downloaded'].filter(Boolean).join(' · ');
   return (
     <View style={styles.chapterRow}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${feedOnly ? 'Options for' : 'Read'} ${chapter.title}`}
+      <Pressable accessibilityRole="button" accessibilityLabel={`${feedOnly ? 'Options for' : 'Read'} ${name}`}
         accessibilityHint={status} accessibilityActions={[{ name: 'chapterOptions', label: 'Chapter options' }]}
         onAccessibilityAction={() => onMenu(index)} onLongPress={() => onMenu(index)} disabled={busy}
         onPress={() => feedOnly ? onMenu(index) : onOpen(index)} style={[styles.chapterLink, current && styles.currentChapter]}>
@@ -55,7 +61,7 @@ const ChapterRow = memo(function ChapterRow({
         {(readState !== undefined || current || saved) && <Text style={styles.secondary}>{status}</Text>}
       </Pressable>
       {showDownload && <Pressable accessibilityRole="button"
-        accessibilityLabel={saved ? `Remove download for ${chapter.title}` : `Download ${chapter.title}`}
+        accessibilityLabel={saved ? `Remove download for ${name}` : `Download ${name}`}
         disabled={busy} style={styles.downloadAction} onPress={() => onToggleDownload(chapter, saved)}>
         <Icon name={saved ? 'check' : 'download'} color={saved ? accentColor : mutedColor} />
       </Pressable>}
@@ -155,9 +161,19 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
   const feedOnly = !!novel?.royalRoad;
   const offline = novel && !feedOnly ? downloadStorage(book.id) : undefined;
   const progress = progressFor(book.id);
-  const chapters = novel?.chapters ?? Array.from({ length: localCount }, (_, index) => ({
+  const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set());
+  const chapters = useMemo<Chapter[]>(() => novel?.chapters ?? Array.from({ length: localCount }, (_, index) => ({
     id: String(index), title: `Chapter ${index + 1}`,
-  }));
+  })), [novel, localCount]);
+  const rows = useMemo(() => chapterRows(chapters, collapsed), [chapters, collapsed]);
+  function toggleVolume(index: number) {
+    setCollapsed(current => {
+      const next = new Set(current);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  }
   const savedIndex = Math.max(0, Math.min(chapters.length - 1, (progress?.position ?? 1) - 1));
   // Existing progress may predate chapter tracking. Revisit an earlier chapter only if it was marked unread.
   const reopenedIndex = chapters.findIndex(({ id }, index) => index < savedIndex && chapterStates.get(id) === false);
@@ -359,7 +375,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
   }
 
   function confirmRemoval(book: Novel, chapter?: Chapter) {
-    Alert.alert(chapter ? `Remove download for ${chapter.title}?` : 'Remove all downloads?',
+    Alert.alert(chapter ? `Remove download for ${chapterName(chapter)}?` : 'Remove all downloads?',
       'Your book and reading progress will stay in the library.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Remove', style: 'destructive', onPress: () => {
@@ -521,8 +537,8 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
       <View style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}>
         <ModalHeader title={series ? 'Series' : 'Book Details'} close={onRequestClose} disabled={!!busy} />
         <FlatList
-          data={resolved ? chapters : []}
-          keyExtractor={(item, index) => `${item.id}:${index}`}
+          data={resolved ? rows : []}
+          keyExtractor={item => `${item.kind}:${item.index}`}
           ListHeaderComponent={headerContent}
           ListFooterComponent={<View style={[styles.readSpace, { height: 84 + bottom }]} />}
           contentContainerStyle={styles.content}
@@ -533,13 +549,20 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
           maxToRenderPerBatch={24}
           windowSize={7}
           removeClippedSubviews
-          renderItem={({ item: chapter, index }) => (
+          renderItem={({ item }) => item.kind === 'volume' ? (
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: item.expanded }}
+              onPress={() => toggleVolume(item.index)} style={styles.volume}>
+              <Text style={[styles.volumeTitle, styles.copy]}>{item.title}</Text>
+              <Text style={styles.secondary}>{item.count} {item.count === 1 ? 'chapter' : 'chapters'}</Text>
+              <View style={[styles.arrow, item.expanded && styles.openArrow]} />
+            </Pressable>
+          ) : (
             <ChapterRow
-              chapter={chapter}
-              index={index}
-              current={!!progress && savedIndex === index}
-              saved={available.has(chapter.id)}
-              readState={chapterStates.get(chapter.id)}
+              chapter={item.chapter}
+              index={item.index}
+              current={!!progress && savedIndex === item.index}
+              saved={available.has(item.chapter.id)}
+              readState={chapterStates.get(item.chapter.id)}
               feedOnly={feedOnly}
               busy={!!busy}
               showDownload={!!novel && inLibrary && !feedOnly}
@@ -596,7 +619,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
           <View style={styles.menuOverlay}>
             <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setChapterMenu(undefined)} />
             <View style={styles.menuSheet} accessibilityViewIsModal>
-              <ModalHeader title={chapterMenu === undefined ? 'Chapter options' : chapters[chapterMenu].title}
+              <ModalHeader title={chapterMenu === undefined ? 'Chapter options' : chapterName(chapters[chapterMenu])}
                 close={() => setChapterMenu(undefined)} cancel sheet />
               {chapterMenu !== undefined && <ModalScrollView contentContainerStyle={styles.menuContent}>
                 {button('Mark as read', () => markChapters([chapterMenu], true))}
@@ -641,6 +664,12 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   disabled: { opacity: 0.55 },
   error: { color: colors.error },
   countInput: { ...control, minWidth: 90, borderColor: colors.border, borderWidth: 1, paddingHorizontal: 12, color: colors.ink },
+  volume: { flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: colors.surface,
+    borderRadius: 14, minHeight: layout.controlSize, marginTop: 10, paddingVertical: 12, paddingHorizontal: 16 },
+  volumeTitle: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  arrow: { width: 8, height: 8, borderTopWidth: 2, borderRightWidth: 2, borderColor: colors.accent,
+    transform: [{ rotate: '45deg' }] },
+  openArrow: { transform: [{ rotate: '135deg' }] },
   chapterHeading: { color: colors.ink, fontSize: 18, fontWeight: '700', marginBottom: 2 },
   chapterRow: { flexDirection: 'row', alignItems: 'center', gap: 8,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
