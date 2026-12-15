@@ -112,7 +112,7 @@ type ReaderControls = {
 type OnlineChapter = ChapterPosition & {
   fraction: number; turn: (delta: -1 | 1) => void; ids: readonly Pick<Chapter, 'id'>[];
 };
-type ChapterStream = { bodies: readonly string[]; prefetch: (index: number) => void };
+type ChapterStream = { bodies: readonly string[]; prefetch: (index: number, atEnd: boolean) => void };
 
 function chapterSection(body: string) {
   return `<section class="ln-page-group"><div class="ln-section">${body}</div></section>`;
@@ -206,7 +206,7 @@ function EpubReader({ epub, id, settings, overlay, toggleControls, pageMargins, 
       const { index, page, total, atStart, atEnd } = event;
       setPagination((current) => current && current.index === index && current.page === page && current.total === total &&
         current.atStart === atStart && current.atEnd === atEnd ? current : { index, page, total, atStart, atEnd });
-      stream?.prefetch(chapterOffset + index + 1);
+      stream?.prefetch(chapterOffset + index + 1, atEnd === true);
       const previous = location.current;
       if (index > previous.index) finishChapters(previous.index, index);
       if (atEnd && chapterOffset + index === chapterCount - 1 &&
@@ -362,6 +362,7 @@ function ContinuousChapterRun({ novel, location, previous, settings, setControls
   const styles = useStyles();
   const { bottom } = useSafeAreaInsets();
   const [bodies, setBodies] = useState<string[]>([]);
+  const [boundary, setBoundary] = useState<number>();
   const [wanted, setWanted] = useState(location.index + 1);
   const [error, setError] = useState<string>();
   const next = location.index + bodies.length;
@@ -394,11 +395,17 @@ function ContinuousChapterRun({ novel, location, previous, settings, setControls
   const total = novel.chapters.length;
   const position = { index: location.index, total };
   const loadingStart = !epub && !error && total > 0;
-  const failure = error ?? (total === 0 ? 'This book has no chapters.' : undefined);
+  // A failed lookahead must not cover a downloaded chapter while it is being read.
+  const failure = epub
+    ? error && boundary === next ? 'The next chapter could not be loaded.' : undefined
+    : error ?? (total === 0 ? 'This book has no chapters.' : undefined);
   return (
     <>
       {epub ? <EpubReader epub={epub} id={novel.id} settings={settings}
-        stream={{ bodies: appended, prefetch: (index) => setWanted((current) => Math.max(current, index)) }}
+        stream={{ bodies: appended, prefetch: (index, atEnd) => {
+          setBoundary(atEnd ? index : undefined);
+          setWanted((current) => Math.max(current, index));
+        } }}
         chapter={{ ...position, fraction: location.fraction, ids: novel.chapters, turn: previous }} {...controls} />
         : loadingStart ? <ReaderLoading label="Loading chapter" reduceMotion={controls.reduceMotion} /> : null}
       {failure && <View style={epub
