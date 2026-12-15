@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { URL } from 'react-native-url-polyfill';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeModal } from './EdgeModal';
@@ -9,7 +10,7 @@ import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import {
-  importPluginRepository, officialPluginRepositoryUrl, pluginName, removePluginRepository,
+  bundledSampleRepositoryUrl, importPluginRepository, officialPluginRepositoryUrl, pluginName, removePluginRepository,
   type PluginId, type PluginRepository, type PluginSettings, type RepositoryPlugin,
 } from './plugin-repositories';
 import { actionText, control, layout } from './ui';
@@ -109,6 +110,21 @@ function RepositoryModal({
 
   const repoTitle = repository.url === officialPluginRepositoryUrl ? 'LNReader repository' : 'Imported repository';
 
+  function confirmInstall(plugin: RepositoryPlugin) {
+    const install = () => void onRun(async () => {
+      await onEnable(plugin.id, repository.url);
+      hapticSuccess();
+    });
+    if (repository.url === bundledSampleRepositoryUrl) return install();
+    const action = state.enabled.includes(plugin.id) ? 'Update' : 'Enable';
+    const origin = new URL(plugin.url).origin;
+    Alert.alert(
+      `${action} source?`,
+      `Code from ${origin} will run inside LNReader without a sandbox. It can access app data and send network requests. Only continue if you trust this publisher.\n\n${plugin.name} · ${plugin.version}`,
+      [{ text: 'Cancel', style: 'cancel' }, { text: action, onPress: install }],
+    );
+  }
+
   function button(label: string, action: () => void | Promise<void>, primary = false) {
     return (
       <FeedbackPressable accessibilityRole="button" disabled={busy}
@@ -170,10 +186,7 @@ function RepositoryModal({
               enabled={state.enabled.includes(plugin.id)}
               installedVersion={state.installed?.[plugin.id]?.version}
               busy={busy}
-              onEnable={() => void onRun(async () => {
-                await onEnable(plugin.id, repository.url);
-                hapticSuccess();
-              })}
+              onEnable={() => confirmInstall(plugin)}
               onDisable={() => void onRun(() => {
                 hapticSelection();
                 onDisable(plugin.id);
@@ -274,6 +287,7 @@ export function ExtensionsCatalog({
       </>}
 
       <Text accessibilityRole="header" style={styles.sectionHeader}>Repositories</Text>
+      <Text style={styles.secondary}>Only enable sources you trust. Plugins run code inside the app.</Text>
       <TextInput accessibilityLabel="LNReader plugin repository URL" value={url} onChangeText={setUrl}
         style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
         placeholder="https://example.org/plugins.min.json" placeholderTextColor={colors.muted} />

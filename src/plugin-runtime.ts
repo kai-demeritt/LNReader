@@ -1,3 +1,4 @@
+import { fetch as download } from 'expo/fetch';
 import { gcm } from '@noble/ciphers/aes.js';
 import { bytesToUtf8, utf8ToBytes } from '@noble/ciphers/utils.js';
 import { load as loadCheerio } from 'cheerio';
@@ -293,11 +294,36 @@ export function hasPluginBundle(id: string) {
 }
 
 export async function installPluginBundle(id: string, url: string) {
-  const response = await fetchApi(url, { headers: { 'Cache-Control': 'no-cache, no-store' } });
-  if (!response.ok) throw new Error(`Could not download plugin (HTTP ${response.status}).`);
-  const code = await response.text();
-  if (!code.trim() || code.length > maxBundleBytes) {
-    throw new Error('The plugin bundle is empty or too large.');
+  // Keep the download on the origin shown in the confirmation dialog.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  let code: string;
+  try {
+    const response = await download(url, {
+      redirect: 'error', credentials: 'omit', signal: controller.signal,
+      headers: { 'Cache-Control': 'no-cache, no-store' },
+    });
+    if (!response.ok) throw new Error(`Could not download plugin (HTTP ${response.status}).`);
+    if (!response.body || Number(response.headers.get('content-length')) > maxBundleBytes) {
+      throw new Error('The plugin bundle is empty or too large.');
+    }
+    const reader = response.body.getReader();
+    const bytes = new Uint8Array(maxBundleBytes);
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (size + value.length > maxBundleBytes) {
+        controller.abort();
+        throw new Error('The plugin bundle is too large.');
+      }
+      bytes.set(value, size);
+      size += value.length;
+    }
+    code = new TextDecoder().decode(bytes.subarray(0, size));
+    if (!code.trim()) throw new Error('The plugin bundle is empty.');
+  } finally {
+    clearTimeout(timer);
   }
   const instance = loadPluginCode(id, code);
   if (!pluginDirectory.exists) pluginDirectory.create({ idempotent: true, intermediates: true });
