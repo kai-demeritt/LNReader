@@ -23,6 +23,9 @@ function db() {
       id TEXT PRIMARY KEY, position INTEGER NOT NULL,
       total INTEGER NOT NULL, fraction REAL NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS extension_packages (
+      id TEXT PRIMARY KEY, manifest TEXT NOT NULL, payload TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS libraries (
       id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE
@@ -428,4 +431,25 @@ export function migrateNovel(fromId: string, toNovel: Novel) {
     }
     removeBookData(fromId);
   });
+}
+
+export function extensionManifests() {
+  return db().getAllSync<{ manifest: string }>('SELECT manifest FROM extension_packages ORDER BY rowid');
+}
+
+export function extensionPackage(id: string) {
+  return db().getFirstSync<{ manifest: string; payload: string }>(
+    'SELECT manifest, payload FROM extension_packages WHERE id = ?', id);
+}
+
+export function replaceExtension(id: string, manifest: string, payload: string) {
+  db().runSync(
+    `INSERT INTO extension_packages (id, manifest, payload) VALUES (?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET manifest = excluded.manifest, payload = excluded.payload`,
+    id, manifest, payload,
+  );
+}
+
+export function forgetExtension(id: string) {
+  db().runSync('DELETE FROM extension_packages WHERE id = ?', id);
 }

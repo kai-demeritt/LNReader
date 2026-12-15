@@ -1,43 +1,75 @@
-import type { PluginInstance } from './development-plugins';
-export type { PluginInstance };
+import { fromByteArray } from 'base64-js';
+import { runExtension } from './extension-executor';
+import { extensionRequest, sourceText } from './extension-http';
+import { plainChapter, sameOrigin, type Catalog } from './extension-policy';
+import { permitted, type Installed } from './plugin-repositories';
+import { extensionPackage } from './reader-state';
+import type { Novel, Source } from './sources';
 
-// Metro eliminates the development-only require from release bundles.
-const runtime: typeof import('./development-plugins') | undefined =
+// Keep the entire worker and all JavaScript adapters out of production bundles.
+const development: typeof import('./development-plugins') | undefined =
   __DEV__ && process.env.EXPO_PUBLIC_DEV_PLUGINS === '1' ? require('./development-plugins') : undefined;
+export const ExtensionHost = development?.ExtensionExecutor;
 
-export const externalPlugins = !!runtime;
-
-export function loadInstalledPlugin(id: string): PluginInstance {
-  if (!runtime) throw new Error('External sources are unavailable in this build.');
-  return runtime.loadInstalledPlugin(id);
+function installed(id: string) {
+  const row = extensionPackage(id);
+  if (!row) throw new Error('Install this source again to read online chapters.');
+  const entry: Installed = JSON.parse(row.manifest);
+  if (!permitted(entry)) throw new Error('Access to this source is restricted.');
+  return { entry, payload: row.payload };
 }
 
-export async function installPluginBundle(id: string, url: string) {
-  if (!runtime) throw new Error('External sources are unavailable in this build.');
-  return runtime.installPluginBundle(id, url);
+export function coverReference(id: string, url?: string) {
+  return url ? 'extension-cover:' + JSON.stringify([id, url]) : undefined;
 }
 
-export function removePluginBundle(id: string) {
-  runtime?.removePluginBundle(id);
+export async function loadCover(reference: string, signal: AbortSignal) {
+  const [id, url] = JSON.parse(reference.slice('extension-cover:'.length));
+  const { entry } = installed(id);
+  const { status, type, bytes } = await extensionRequest(url, entry.site, signal);
+  if (status !== 200 || !type || !/^image\/(jpeg|png|webp|gif)$/.test(type)) return undefined;
+  return 'data:' + type + ';base64,' + fromByteArray(bytes);
 }
 
-export function defaultPluginFilters(filters?: PluginInstance['filters']) {
-  if (!filters) return {};
-  return Object.fromEntries(
-    Object.entries(filters).map(([key, entry]) => [key, { ...entry }]),
-  );
-}
-
-export function resolvePluginAssetUrl(site: string | undefined, value: string | undefined) {
-  if (!value) return undefined;
-  const trimmed = value.trim();
-  if (!trimmed) return undefined;
-  if (trimmed.startsWith('//')) return `https:${trimmed}`;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (!site) return undefined;
-  try {
-    return new URL(trimmed, site).href;
-  } catch {
-    return undefined;
+export function pluginSource(id: string, signal?: AbortSignal): Source {
+  function source(): Source {
+    const { entry, payload } = installed(id);
+    function book(path: string, title: string, cover?: string): Novel {
+      let image: string | undefined;
+      if (cover) {
+        try { image = coverReference(id, sameOrigin(cover, entry.site)); } catch { /* Use the placeholder. */ }
+      }
+      return {
+        id: 'online:extension:' + id + ':' + encodeURIComponent(path), title, cover: image,
+        source: entry.name, chapters: [], plugin: { id, path, isolated: true },
+      };
+    }
+    if (entry.kind === 'script') {
+      if (!development) throw new Error('JavaScript sources require a development build.');
+      return development.scriptSource(book, (method, args) =>
+        runExtension({ method, args, code: payload, site: entry.site }, signal));
+    }
+    const { books }: Catalog = JSON.parse(payload);
+    return {
+      async search(query) {
+        const term = query.trim().toLowerCase();
+        return books.filter(item => (item.title + ' ' + (item.author ?? '')).toLowerCase().includes(term))
+          .map(item => ({
+            ...book(item.id, item.title, item.cover), author: item.author, summary: item.summary,
+            chapters: item.chapters.map(({ id, title }) => ({ id, title })),
+          }));
+      },
+      async details(novel) { return novel; },
+      async chapter(novel, chapter) {
+        const item = books.find(b => b.id === novel.plugin?.path)?.chapters.find(c => c.id === chapter.id);
+        if (!item) throw new Error('Chapter unavailable in the installed catalog.');
+        return plainChapter(item.text ?? await sourceText(item.url!, entry.url, signal));
+      },
+    };
   }
+  return {
+    async search(query) { return source().search(query); },
+    async details(novel) { return source().details(novel); },
+    async chapter(novel, chapter) { return source().chapter(novel, chapter); },
+  };
 }

@@ -46,3 +46,85 @@ test('transport strips credentials, refuses redirects and enforces limits on str
   redirected = true;
   await assert.rejects(extensionRequest(base, base), /redirects/);
 });
+
+function reader() {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  const storage = load('reader-state', { 'expo-sqlite': { openDatabaseSync: () => ({
+    execSync: sql => db.exec(sql),
+    runSync: (sql, ...args) => db.prepare(sql).run(...args),
+    getFirstSync: (sql, ...args) => db.prepare(sql).get(...args),
+    getAllSync: (sql, ...args) => db.prepare(sql).all(...args),
+    withTransactionSync: fn => fn(),
+  }) } });
+  const responses = new Map();
+  const dependencies = {
+    './extension-executor': {},
+    './extension-policy': policy,
+    './reader-state': storage,
+    './extension-http': { sourceText: async url => {
+      assert(responses.has(url), 'Unexpected network request');
+      return JSON.stringify(responses.get(url));
+    } },
+  };
+  function start() {
+    const manager = load('plugin-repositories', dependencies);
+    const { pluginSource } = load('plugin-runtime', {
+      ...dependencies, './plugin-repositories': manager, 'base64-js': require('base64-js'),
+    });
+    return { manager, pluginSource };
+  }
+  return { start, responses, db };
+}
+
+test('file repository → install → restart → search → offline chapter → block → uninstall', async t => {
+  const { db, start } = reader();
+  t.after(() => db.close());
+  const { manager } = start();
+  const [repo] = manager.importLocalRepository(JSON.stringify({
+    id: 'local', name: 'Test', sources: [{ ...entry, rating: 'general', catalog }],
+  })).repositories;
+  const id = repo.plugins[0].id;
+  await manager.enablePlugin(id, repo.url);
+  manager.removePluginRepository(repo.url);
+  const restarted = start();
+  const source = restarted.pluginSource(id);
+  const [novel] = await source.search('book');
+  assert.equal(novel.title, 'Book');
+  assert.match(await source.chapter(novel, novel.chapters[0]), /&lt;script/);
+  assert.equal(restarted.manager.pluginSettings().enabled[0], id);
+  manager.blockPlugin(id, true);
+  await assert.rejects(source.search(''), /restricted/);
+  manager.blockPlugin(id, false);
+  manager.disablePlugin(id);
+  await assert.rejects(source.search(''), /Install/);
+});
+
+test('updates require approval, fail atomically and cannot enable scripts in release', async t => {
+  const { db, start, responses } = reader();
+  t.after(() => db.close());
+  const { manager, pluginSource } = start();
+  const url = 'https://press.example/repo/catalog.json';
+  responses.set(base, [entry]);
+  responses.set(url, catalog);
+  const [repo] = (await manager.importPluginRepository(base)).repositories;
+  const id = repo.plugins[0].id;
+  await assert.rejects(manager.enablePlugin(id, base), /restricted/);
+  manager.setAdultAccess(true);
+  await manager.enablePlugin(id, base);
+  const [original] = await pluginSource(id).search('');
+  responses.set(base, [{ ...entry, version: '2' }]);
+  responses.set(url, {});
+  await manager.importPluginRepository(base);
+  await assert.rejects(manager.enablePlugin(id, base), /catalog/);
+  assert.equal(manager.pluginSettings().installed[id].version, '1.0');
+  responses.set(url, catalog);
+  await manager.enablePlugin(id, base);
+  assert.equal(manager.pluginSettings().installed[id].version, '2');
+  assert.equal((await pluginSource(id).search(''))[0].id, original.id);
+  responses.set(base, [{ ...entry, lnreaderCatalog: undefined, url: './script.js', site: base }]);
+  await manager.importPluginRepository(base);
+  await assert.rejects(manager.enablePlugin(id, base), /restricted/);
+  manager.setAdultAccess(false);
+  await assert.rejects(pluginSource(id).search(''), /restricted/);
+});

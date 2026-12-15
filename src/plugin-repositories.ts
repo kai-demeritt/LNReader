@@ -1,113 +1,108 @@
-import { externalPlugins, installPluginBundle, removePluginBundle } from './plugin-runtime';
-import { saveSetting, setting } from './reader-state';
-import { fetchPluginManifest, type PluginEntry } from './sources';
+import { sourceText } from './extension-http';
+import { https, parseCatalog, parseIndex, type Entry, type Repository } from './extension-policy';
+import { runExtension } from './extension-executor';
 
+import { extensionManifests, forgetExtension, replaceExtension, saveSetting, setting } from './reader-state';
+
+export const externalPlugins = __DEV__ && process.env.EXPO_PUBLIC_DEV_PLUGINS === '1';
 export type PluginId = string;
-export type RepositoryPlugin = PluginEntry;
-export type PluginRepository = { url: string; plugins: RepositoryPlugin[] };
-export type EnabledPlugin = { id: string; name: string; site: string; version: string; repositoryUrl: string };
+export type RepositoryPlugin = Entry;
+export type PluginRepository = Repository;
+export type Installed = Omit<Entry, 'inline'> & { repositoryUrl: string };
 export type PluginSettings = {
-  repositories: PluginRepository[];
+  repositories: Repository[];
   enabled: string[];
-  installed?: Record<string, EnabledPlugin>;
+  installed: Record<string, Installed>;
+  blocked: string[];
+  adult: boolean;
 };
-
 export const officialPluginRepositoryUrl =
   'https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json';
 
-const fallbackNames: Record<string, string> = {
-  royalroad: 'Royal Road',
-};
+const indexKey = 'extensions:index-v1';
+const blockedKey = 'extensions:blocked-v1';
 
 export function pluginName(id: string, state = pluginSettings()) {
-  const installed = state.installed?.[id]?.name;
-  if (installed) return installed;
-  for (const repository of state.repositories) {
-    const match = repository.plugins.find((plugin) => plugin.id === id);
-    if (match) return match.name;
-  }
-  return fallbackNames[id] ?? id;
+  return state.installed[id]?.name ?? 'Unknown source';
+}
+
+export function permitted(entry: Pick<Entry, 'kind' | 'rating' | 'id'>) {
+  return (entry.kind === 'catalog' || externalPlugins) &&
+    (entry.rating === 'general' || setting('extensions:adult') === '1') &&
+    !(JSON.parse(setting(blockedKey) ?? '[]') as string[]).includes(entry.id);
 }
 
 export function pluginSettings(): PluginSettings {
-  if (!externalPlugins) return { repositories: [], enabled: [] };
-  const value = setting('source:plugin-repositories');
-  if (value) {
-    const parsed = JSON.parse(value) as PluginSettings;
-    return {
-      repositories: (parsed.repositories ?? []).filter(repo => !repo.url.startsWith('bundled:')),
-      enabled: (parsed.enabled ?? []).filter(id => id !== 'lnreader-samples'),
-      installed: parsed.installed ?? {},
-    };
+  const repositories: Repository[] = JSON.parse(setting(indexKey) ?? '[]');
+  const installed: Record<string, Installed> = {};
+  for (const { manifest } of extensionManifests()) {
+    const entry: Installed = JSON.parse(manifest);
+    if (entry.kind === 'catalog' || externalPlugins) installed[entry.id] = entry;
   }
-  return { repositories: [], enabled: [], installed: {} };
+  return {
+    repositories, installed, enabled: Object.values(installed).filter(permitted).map(entry => entry.id),
+    blocked: JSON.parse(setting(blockedKey) ?? '[]'), adult: setting('extensions:adult') === '1',
+  };
 }
 
-function readPluginRepository(url: string, entries: PluginEntry[]): PluginRepository {
-  const plugins = new Map<string, RepositoryPlugin>();
-  for (const entry of entries) {
-    if (plugins.has(entry.id)) continue;
-    plugins.set(entry.id, { ...entry });
-  }
-  return { url, plugins: [...plugins.values()] };
+export function setAdultAccess(value: boolean) {
+  saveSetting('extensions:adult', value ? '1' : '0');
+  return pluginSettings();
+}
+
+export function blockPlugin(id: string, block: boolean) {
+  const ids = new Set(pluginSettings().blocked);
+  if (block) ids.add(id);
+  else ids.delete(id);
+  saveSetting(blockedKey, JSON.stringify([...ids]));
+  return pluginSettings();
+}
+
+function saveRepository(repository: Repository) {
+  const remaining = pluginSettings().repositories.filter(item => item.url !== repository.url);
+  if (remaining.length >= 25) throw new Error('Remove a repository before adding another.');
+  saveSetting(indexKey, JSON.stringify([...remaining, repository]));
+  return pluginSettings();
 }
 
 export async function importPluginRepository(input: string) {
-  if (!externalPlugins) throw new Error('Repository imports are disabled.');
-  const { url, plugins } = await fetchPluginManifest(input);
-  return savePluginRepository(readPluginRepository(url, plugins));
+  const url = https(input);
+  const index = JSON.parse(await sourceText(url, url));
+  return saveRepository(parseIndex(index, url));
 }
 
-function savePluginRepository(repository: PluginRepository) {
-  const state = pluginSettings();
-  const repositories = state.repositories.filter(({ url }) => url !== repository.url);
-  return updatePluginSettings({ ...state, repositories: [...repositories, repository] });
+export function importLocalRepository(text: string) {
+  if (text.length > 2097152) throw new Error('Choose a JSON file under 2 MB.');
+  return saveRepository(parseIndex(JSON.parse(text)));
 }
 
 export function removePluginRepository(url: string) {
-  const state = pluginSettings();
-  return updatePluginSettings({ ...state, repositories: state.repositories.filter((repository) => repository.url !== url) });
+  saveSetting(indexKey, JSON.stringify(pluginSettings().repositories.filter(item => item.url !== url)));
+  return pluginSettings();
 }
 
 export async function enablePlugin(id: string, repositoryUrl: string) {
-  const state = pluginSettings();
-  const repository = state.repositories.find(({ url }) => url === repositoryUrl);
-  const plugin = repository?.plugins.find((entry) => entry.id === id);
-  if (!plugin) throw new Error('Import a repository that provides this source.');
-
-  await installPluginBundle(plugin.id, plugin.url);
-
-  const installed = {
-    ...(state.installed ?? {}),
-    [plugin.id]: {
-      id: plugin.id,
-      name: plugin.name,
-      site: plugin.site,
-      version: plugin.version,
-      repositoryUrl,
-    },
-  };
-  return updatePluginSettings({
-    ...state,
-    enabled: [...new Set([...state.enabled, id])],
-    installed,
-  });
+  const lookup = () => pluginSettings().repositories.find(item => item.url === repositoryUrl)
+    ?.plugins.find(item => item.id === id);
+  const entry = lookup();
+  if (!entry || !permitted(entry)) throw new Error('This extension is unavailable or restricted.');
+  const { inline, ...manifest } = entry;
+  let payload: string;
+  if (entry.kind === 'catalog') {
+    payload = inline ?? JSON.stringify(parseCatalog(JSON.parse(await sourceText(entry.url, repositoryUrl)), entry.url));
+  } else {
+    payload = await sourceText(entry.url, entry.url);
+    await runExtension({ code: payload, site: entry.site, method: 'validate', args: [] });
+  }
+  // Never replace a working installation until the complete update has passed validation.
+  if (JSON.stringify(lookup()) !== JSON.stringify(entry) || !permitted(entry)) {
+    throw new Error('The repository changed. Review the source again.');
+  }
+  replaceExtension(id, JSON.stringify({ ...manifest, repositoryUrl }), payload);
+  return pluginSettings();
 }
 
 export function disablePlugin(id: string) {
-  const state = pluginSettings();
-  if (!externalPlugins) return state;
-  removePluginBundle(id);
-  const installed = { ...(state.installed ?? {}) };
-  delete installed[id];
-  return updatePluginSettings({
-    ...state,
-    enabled: state.enabled.filter((value) => value !== id),
-    installed,
-  });
-}
-
-function updatePluginSettings(state: PluginSettings) {
-  saveSetting('source:plugin-repositories', JSON.stringify(state));
-  return state;
+  forgetExtension(id);
+  return pluginSettings();
 }

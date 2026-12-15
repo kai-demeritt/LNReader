@@ -1,5 +1,7 @@
+import * as DocumentPicker from 'expo-document-picker';
+import { File } from 'expo-file-system';
 import { memo, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Keyboard, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { URL } from 'react-native-url-polyfill';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,17 +12,20 @@ import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import {
-  importPluginRepository, officialPluginRepositoryUrl, pluginName, removePluginRepository,
+  blockPlugin, externalPlugins, importLocalRepository, importPluginRepository, officialPluginRepositoryUrl,
+  removePluginRepository, setAdultAccess,
   type PluginId, type PluginRepository, type PluginSettings, type RepositoryPlugin,
 } from './plugin-repositories';
-import { externalPlugins } from './plugin-runtime';
+
 import { actionText, control, layout } from './ui';
 
 const PluginRow = memo(function PluginRow({
-  plugin, enabled, installedVersion, busy, onEnable, onDisable, onBrowse, styles,
+  plugin, enabled, installedVersion, busy, onEnable, onDisable, onBrowse, onBlock, blocked, styles,
 }: {
   plugin: RepositoryPlugin;
   enabled: boolean;
+  blocked: boolean;
+  onBlock: () => void;
   installedVersion?: string;
   busy: boolean;
   onEnable: () => void;
@@ -28,18 +33,19 @@ const PluginRow = memo(function PluginRow({
   onBrowse: () => void;
   styles: ReturnType<typeof makeStyles>;
 }) {
+  const unsupported = plugin.kind === 'script' && !externalPlugins;
   const hasUpdate = enabled && installedVersion && installedVersion !== plugin.version;
   return (
     <View style={styles.row}>
       <Text style={styles.title}>{plugin.name}</Text>
-      <Text style={styles.secondary}>{[plugin.lang, plugin.site].filter(Boolean).join(' · ')}</Text>
+      <Text style={styles.secondary}>{[plugin.lang, plugin.kind === 'catalog' ? 'Catalog' : 'JavaScript', plugin.rating].join(' · ')}</Text>
       <Text style={styles.secondary}>
         {hasUpdate
           ? `Installed ${installedVersion} · Update ${plugin.version} available`
           : `Version ${plugin.version}`}
       </Text>
       <View style={styles.actions}>
-        {enabled ? <>
+        {blocked ? null : unsupported ? <Text style={styles.secondary}>Requires a development build</Text> : enabled ? <>
           <FeedbackPressable accessibilityRole="button" disabled={busy}
             onPress={hasUpdate ? onEnable : onBrowse}
             style={[styles.button, styles.primary, busy && styles.disabled]}>
@@ -47,14 +53,19 @@ const PluginRow = memo(function PluginRow({
           </FeedbackPressable>
           <FeedbackPressable accessibilityRole="button" disabled={busy}
             onPress={onDisable} style={[styles.button, busy && styles.disabled]}>
-            <Text style={styles.buttonText}>Disable</Text>
+            <Text style={styles.buttonText}>Uninstall</Text>
           </FeedbackPressable>
         </> : (
           <FeedbackPressable accessibilityRole="button" disabled={busy}
             onPress={onEnable} style={[styles.button, styles.primary, busy && styles.disabled]}>
-            <Text style={[styles.buttonText, styles.primaryText]}>Enable</Text>
+            <Text style={[styles.buttonText, styles.primaryText]}>Install</Text>
           </FeedbackPressable>
         )}
+        {enabled && !blocked && !hasUpdate && <FeedbackPressable accessibilityRole="button" disabled={busy}
+          onPress={onEnable} style={styles.button}><Text style={styles.buttonText}>Reinstall</Text></FeedbackPressable>}
+        <FeedbackPressable accessibilityRole="button" disabled={busy} onPress={onBlock} style={styles.button}>
+          <Text style={styles.buttonText}>{blocked ? 'Unblock' : 'Block'}</Text>
+        </FeedbackPressable>
       </View>
     </View>
   );
@@ -79,7 +90,7 @@ function RepositoryModal({
   const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const { top, bottom, left, right } = useSafeAreaInsets();
   const [search, setSearch] = useState('');
-  const [language, setLanguage] = useState('English');
+  const [language, setLanguage] = useState('All');
   const swipe = useModalSwipe('back', () => { if (!busy) close(); }, !busy);
 
   const languages = useMemo(() => {
@@ -95,6 +106,7 @@ function RepositoryModal({
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return repository.plugins.filter((plugin) => {
+      if (!state.adult && plugin.rating !== 'general') return false;
       if (term) {
         const hay = `${plugin.name} ${plugin.id} ${plugin.site}`.toLowerCase();
         if (!hay.includes(term)) return false;
@@ -107,22 +119,22 @@ function RepositoryModal({
       if (aEnabled !== bEnabled) return aEnabled - bEnabled;
       return a.name.localeCompare(b.name);
     });
-  }, [activeLanguage, repository.plugins, search, state.enabled]);
+  }, [activeLanguage, repository.plugins, search, state.enabled, state.adult]);
 
-  const repoTitle = repository.url === officialPluginRepositoryUrl ? 'LNReader repository' : 'Imported repository';
+  const repoTitle = repository.name;
 
   function confirmInstall(plugin: RepositoryPlugin) {
     const install = () => void onRun(async () => {
       await onEnable(plugin.id, repository.url);
       hapticSuccess();
     });
-    const action = state.enabled.includes(plugin.id) ? 'Update' : 'Enable';
-    const origin = new URL(plugin.url).origin;
-    Alert.alert(
-      `${action} source?`,
-      `Code from ${origin} will run inside LNReader without a sandbox. It can access app data and send network requests. Only continue if you trust this publisher.\n\n${plugin.name} · ${plugin.version}`,
-      [{ text: 'Cancel', style: 'cancel' }, { text: action, onPress: install }],
-    );
+    const action = state.installed[plugin.id] ? 'Update' : 'Install';
+    const access = plugin.site.startsWith('file:') ? 'Offline only. No network access.'
+      : plugin.kind === 'catalog'
+        ? `Read catalogs, covers and chapters from ${new URL(plugin.site).origin}. Searches stay on this device.`
+        : `Run experimental JavaScript from ${new URL(plugin.url).origin}. It receives searches and book paths and can request data from ${new URL(plugin.site).origin}. Only install trusted code.`;
+    Alert.alert(`${action} ${plugin.name}?`, `Version ${plugin.version} · ${plugin.rating}\n\n${access}`,
+      [{ text: 'Cancel', style: 'cancel' }, { text: action, onPress: install }]);
   }
 
   function button(label: string, action: () => void | Promise<void>, primary = false) {
@@ -151,20 +163,25 @@ function RepositoryModal({
             <View style={styles.modalHeader}>
               <Text selectable style={styles.secondary}>{repository.url}</Text>
               <View style={styles.actions}>
-                {button('Refresh repository', async () => {
+                {!repository.url.startsWith('file:') && button('Refresh repository', async () => {
                   onChange(await importPluginRepository(repository.url));
                 })}
-                {button('Remove repository', () => {
-                  onChange(removePluginRepository(repository.url));
-                  close();
-                })}
+                {button('Remove repository', () => Alert.alert('Remove repository?',
+                  'Installed extensions and downloaded chapters will remain.', [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Remove', style: 'destructive', onPress: () => {
+                      onChange(removePluginRepository(repository.url));
+                      close();
+                    } },
+                  ]))}
+                {button('Report', () => Linking.openURL('https://github.com/kai-demeritt/LNReader/issues/new'))}
               </View>
               <TextInput accessibilityLabel="Search repository sources" value={search} onChangeText={setSearch}
                 style={styles.input} autoCapitalize="none" autoCorrect={false} editable={!busy}
                 placeholder="Search sources by name or site" placeholderTextColor={colors.muted} />
               <ScrollView horizontal showsHorizontalScrollIndicator={false}
                 style={styles.edgeBleed} contentContainerStyle={styles.filterRowBleed}>
-                {languages.slice(0, 12).map((lang) => {
+                {languages.map((lang) => {
                   const selected = lang === activeLanguage;
                   return (
                     <FeedbackPressable key={lang} accessibilityRole="radio" accessibilityState={{ checked: selected }}
@@ -177,13 +194,17 @@ function RepositoryModal({
               </ScrollView>
               {busy && <ActivityIndicator accessibilityLabel="Updating source" color={colors.accent} />}
               {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-              <Text style={styles.secondary}>{filtered.length} sources</Text>
+              <Text style={styles.secondary}>{filtered.length} of {repository.plugins.length} sources</Text>
+              {!state.adult && repository.plugins.some(p => p.rating !== 'general') &&
+                <Text style={styles.secondary}>Mature and unrated sources are hidden. Content settings are in Extensions.</Text>}
             </View>
           }
           renderItem={({ item: plugin }) => (
             <PluginRow
               plugin={plugin}
-              enabled={state.enabled.includes(plugin.id)}
+              enabled={!!state.installed[plugin.id]}
+              blocked={state.blocked.includes(plugin.id)}
+              onBlock={() => onChange(blockPlugin(plugin.id, !state.blocked.includes(plugin.id)))}
               installedVersion={state.installed?.[plugin.id]?.version}
               busy={busy}
               onEnable={() => confirmInstall(plugin)}
@@ -250,66 +271,87 @@ export function ExtensionsCatalog({
     );
   }
 
-  const available = useMemo(() => {
-    const map = new Map<string, RepositoryPlugin & { repositoryUrl: string }>();
-    for (const repo of state.repositories) {
-      for (const plugin of repo.plugins) {
-        map.set(plugin.id, { ...plugin, repositoryUrl: repo.url });
-      }
+  async function pickFile() {
+    const result = await DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true });
+    if (result.canceled) return;
+    const file = new File(result.assets[0].uri);
+    try {
+      if (file.size > 2097152) throw new Error('Choose a JSON file under 2 MB.');
+      openImported(importLocalRepository(await file.text()));
+    } finally {
+      if (file.exists) file.delete();
     }
-    return map;
-  }, [state.repositories]);
+  }
+
+  function openImported(next: PluginSettings) {
+    onChange(next);
+    setOpenRepoUrl(next.repositories[next.repositories.length - 1].url);
+    hapticSuccess();
+  }
+
+  function uninstall(id: string) {
+    Alert.alert('Uninstall source?', 'Books and downloaded chapters stay in your library.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Uninstall', style: 'destructive', onPress: () => onDisable(id) },
+    ]);
+  }
 
   const hasOfficial = state.repositories.some((repository) => repository.url === officialPluginRepositoryUrl);
   const openRepo = state.repositories.find((repository) => repository.url === openRepoUrl);
 
   return (
     <View style={styles.section}>
-      {state.enabled.length > 0 && <>
-        <Text accessibilityRole="header" style={styles.sectionHeader}>Enabled sources</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}
-          style={styles.edgeBleed} contentContainerStyle={styles.carouselBleed}>
-          {state.enabled.map((id) => {
-            const plugin = available.get(id);
-            const name = plugin?.name ?? pluginName(id, state);
-            return (
-              <View key={id} style={styles.carouselCard}>
-                <Text numberOfLines={1} style={styles.title}>{name}</Text>
-                <Text numberOfLines={1} style={styles.secondary}>{plugin?.lang ?? 'Plugin'}</Text>
-                <View style={styles.actions}>
-                  {button('Browse', () => onBrowse(id), true)}
-                  {button('Disable', () => onDisable(id))}
-                </View>
-              </View>
-            );
-          })}
-        </ScrollView>
+      {Object.keys(state.installed).length > 0 && <>
+        <Text accessibilityRole="header" style={styles.sectionHeader}>Installed</Text>
+        {Object.values(state.installed).map(plugin => {
+          const blocked = state.blocked.includes(plugin.id);
+          const allowed = state.enabled.includes(plugin.id);
+          const available = state.repositories.find(repo => repo.url === plugin.repositoryUrl)
+            ?.plugins.find(item => item.id === plugin.id);
+          return <View key={plugin.id} style={styles.card}>
+            <Text style={styles.title}>{allowed || blocked ? plugin.name : 'Restricted source'}</Text>
+            <Text style={styles.secondary}>
+              {blocked ? 'Blocked' : allowed ? `Version ${plugin.version} · ${plugin.lang}` : 'Age restriction'}
+            </Text>
+            <View style={styles.actions}>
+              {allowed && button('Browse', () => onBrowse(plugin.id), true)}
+              {available && allowed && available.version !== plugin.version &&
+                button('Update available', () => setOpenRepoUrl(plugin.repositoryUrl))}
+              {button(blocked ? 'Unblock' : 'Block', () => onChange(blockPlugin(plugin.id, !blocked)))}
+              {button('Uninstall', () => uninstall(plugin.id))}
+            </View>
+          </View>;
+        })}
       </>}
 
-      {externalPlugins && <>
-        <Text accessibilityRole="header" style={styles.sectionHeader}>Repositories</Text>
-        <Text style={styles.secondary}>Only enable sources you trust. Plugins run code inside the app.</Text>
-        <TextInput accessibilityLabel="LNReader plugin repository URL" value={url} onChangeText={setUrl}
+      <Text accessibilityRole="header" style={styles.sectionHeader}>Repositories</Text>
+      <View style={styles.card}>
+        <Text style={styles.title}>Add a repository</Text>
+        <Text style={styles.secondary}>{externalPlugins
+          ? 'Import a catalog or a trusted JavaScript index. Review access before installing.'
+          : 'Use a publisher’s HTTPS catalog or import an offline JSON file.'}</Text>
+        <TextInput accessibilityLabel="Repository URL" value={url} onChangeText={setUrl}
           style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}
-          placeholder="https://example.org/plugins.min.json" placeholderTextColor={colors.muted} />
+          placeholder="https://example.org/index.json" placeholderTextColor={colors.muted} />
         <View style={styles.actions}>
-          {button('Import repository', async () => {
-            onChange(await importPluginRepository(url));
-            setUrl('');
+          {button('Add URL', async () => {
             Keyboard.dismiss();
+            openImported(await importPluginRepository(url));
+            setUrl('');
           }, true, !url.trim())}
-          {!hasOfficial && button('Import LNReader repository', async () => {
-            onChange(await importPluginRepository(officialPluginRepositoryUrl));
+          {button('Import file', pickFile)}
+          {externalPlugins && !hasOfficial && button('LNReader index', async () => {
+            openImported(await importPluginRepository(officialPluginRepositoryUrl));
           })}
         </View>
+      </View>
         {busy && <ActivityIndicator accessibilityLabel="Updating extensions" color={colors.accent} />}
         {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
 
         {state.repositories.map((repository) => {
-          const repoTitle = repository.url === officialPluginRepositoryUrl
-            ? 'LNReader repository'
-            : 'Imported repository';
-          const preview = repository.plugins.slice(0, 12);
+          const repoTitle = repository.name;
+          const preview = repository.plugins.filter(item =>
+            (state.adult || item.rating === 'general') && !state.blocked.includes(item.id)).slice(0, 12);
           return (
             <View key={repository.url} style={styles.repoSection}>
               <FeedbackPressable accessibilityRole="button" accessibilityLabel={`Open ${repoTitle}`}
@@ -342,8 +384,20 @@ export function ExtensionsCatalog({
             </View>
           );
         })}
-      </>}
-      {!externalPlugins && error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      <View style={styles.row}>
+        <Text style={styles.title}>Content settings</Text>
+        <Text style={styles.secondary}>{state.adult ? 'Mature and unrated sources are visible.' :
+          'Only sources marked for general audiences are visible.'}</Text>
+        <View style={styles.actions}>
+          {button(state.adult ? 'Hide restricted sources' : 'Show restricted sources', () => {
+            if (state.adult) onChange(setAdultAccess(false));
+            else Alert.alert('Are you 18 or older?', 'Mature and unrated sources may contain adult content.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'I am 18 or older', onPress: () => onChange(setAdultAccess(true)) },
+            ]);
+          })}
+        </View>
+      </View>
       <Text accessibilityRole="header" style={[styles.sectionHeader, styles.spacedHeader]}>Built-in sources</Text>
       <View style={styles.row}>
         <Text style={styles.title}>Kavita</Text>
@@ -361,7 +415,7 @@ export function ExtensionsCatalog({
         </View>
       </View>
 
-      {externalPlugins && openRepo && (
+      {openRepo && (
         <RepositoryModal
           repository={openRepo}
           state={state}
@@ -370,7 +424,7 @@ export function ExtensionsCatalog({
           onRun={run}
           onChange={onChange}
           onEnable={onEnable}
-          onDisable={onDisable}
+          onDisable={uninstall}
           onBrowse={onBrowse}
           close={() => setOpenRepoUrl(undefined)}
           reduceMotion={reduceMotion}
@@ -393,7 +447,7 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   edgeBleed: { marginHorizontal: -layout.gutter },
   filterRowBleed: { paddingHorizontal: layout.gutter, gap: 6, paddingVertical: 2 },
   carouselBleed: { paddingHorizontal: layout.gutter, gap: 10, paddingVertical: 2 },
-  carouselCard: { width: 176, padding: 12, borderRadius: 12, backgroundColor: colors.surface,
+  card: { padding: 14, borderRadius: 12, backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, gap: 8 },
   previewCard: { width: 144, padding: 12, borderRadius: 12, backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, gap: 4 },

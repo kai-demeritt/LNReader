@@ -71,7 +71,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
       entries.push({
         id: `${pluginFilterPrefix}${id}`,
         label: pluginName(id, plugins),
-        search: (term) => pluginSource(id).search(term),
+        search: (term, signal) => pluginSource(id, signal).search(term),
       });
     }
     const rank = new Map(order.map((id, index) => [id, index]));
@@ -258,7 +258,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
           )}
           {!orderedSources.length && (
             <Text style={styles.secondary}>
-              No sources enabled. Connect Kavita in Extensions to browse your server.
+              Open Extensions to add a repository or connect Kavita.
             </Text>
           )}
           {!sourceId ? orderedSources.map((source) => {

@@ -8,7 +8,7 @@ module.exports = function load(name, dependencies = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   });
   runInNewContext(outputText, {
-    exports: api, URL, TextDecoder, AbortController, setTimeout, clearTimeout,
+    __DEV__: false, exports: api, URL, TextDecoder, AbortController, setTimeout, clearTimeout,
     require(id) {
       if (id === 'react-native-url-polyfill') return { URL };
       if (!Object.hasOwn(dependencies, id)) throw new Error('Unexpected dependency ' + id);
