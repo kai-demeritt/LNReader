@@ -2,7 +2,7 @@ import { safeChapter } from './chapter-markup';
 import { fromByteArray } from 'base64-js';
 import { runExtension } from './extension-executor';
 import { extensionRequest, sourceText } from './extension-http';
-import { plainChapter, sameOrigin, type Catalog } from './extension-policy';
+import { plainChapter, approvedUrl, type Catalog } from './extension-policy';
 import { allowedContent, permitted, type Installed } from './plugin-repositories';
 import { extensionPackage } from './reader-state';
 import type { Novel, Source } from './sources';
@@ -34,7 +34,7 @@ function coverReference(id: string, url?: string) {
 export async function loadCover(reference: string, signal: AbortSignal) {
   const [id, url] = JSON.parse(reference.slice('extension-cover:'.length));
   const { entry } = installed(id);
-  const { status, type, bytes } = await extensionRequest(url, entry.site, signal);
+  const { status, type, bytes } = await extensionRequest(url, entry.site, signal, undefined, { origins: entry.origins });
   if (status !== 200 || !type || !/^image\/(jpeg|png|webp|gif)$/.test(type)) return undefined;
   return 'data:' + type + ';base64,' + fromByteArray(bytes);
 }
@@ -45,7 +45,7 @@ export function pluginSource(id: string, signal?: AbortSignal): Source {
     function book(path: string, title: string, cover?: string): Novel {
       let image: string | undefined;
       if (cover) {
-        try { image = coverReference(id, sameOrigin(cover, entry.site)); } catch { /* Use the placeholder. */ }
+        try { image = coverReference(id, approvedUrl(cover, entry.site, entry.origins)); } catch { /* Use the placeholder. */ }
       }
       return {
         id: 'online:extension:' + id + ':' + encodeURIComponent(path), title, cover: image,
@@ -55,7 +55,7 @@ export function pluginSource(id: string, signal?: AbortSignal): Source {
     if (entry.kind === 'script') {
       if (!development) throw new Error('JavaScript sources require LNReader Community.');
       return development.scriptSource(book, (method, args) =>
-        runExtension({ id, method, args, code: payload, site: entry.site }, signal));
+        runExtension({ id, method, args, code: payload, site: entry.site, origins: entry.origins, allowPost: entry.allowPost }, signal));
     }
     const { books }: Catalog = JSON.parse(payload);
     return {

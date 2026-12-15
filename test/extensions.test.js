@@ -180,3 +180,33 @@ test('HTTPS XHTML chapters retain text formatting and discard active content', a
   external.format = 'javascript';
   assert.throws(() => parseCatalog(data, base), /format/);
 });
+
+test('the native broker accepts only approved origins, methods and bounded text', async () => {
+  const permissions = { origins: ['https://cdn.example'], post: true };
+  const entry = parseIndex([{ id: 's', name: 'Source', version: '1', url: 's.js', site: base, permissions }], base).plugins[0];
+  const options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"q":"test"}' };
+  const target = 'https://cdn.example/search';
+  let calls = 0;
+  const { extensionRequest } = load('extension-http', {
+    './extension-policy': policy, 'expo/fetch': { fetch: async (url, request) => {
+      calls++;
+      assert.equal(url, target);
+      assert.equal(request.method, 'POST');
+      assert.equal(request.credentials, 'omit');
+      assert.equal(request.body, options.body);
+      assert.equal(request.headers['content-type'], 'application/json');
+      return new Response('ok');
+    } },
+  });
+  const send = (url, grant) => extensionRequest(url, base, undefined, undefined, grant);
+  await send(target, { ...entry, options });
+  await assert.rejects(send(target, { options }), /another host/);
+  await assert.rejects(send(base, { options }), /not approved/);
+  await assert.rejects(send('https://cdn.example.attacker.test/', { ...entry, options }), /another host/);
+  for (const invalid of [
+    { headers: { Cookie: 'test' } }, { headers: { Authorization: 'token' } },
+    { headers: { Accept: 'text/plain\r\nX-Injection: true' } },
+    { ...options, body: 'x'.repeat(32769) }, { method: 'DELETE' }, { method: 'GET', body: 'test' },
+  ]) await assert.rejects(send(target, { ...entry, options: invalid }));
+  assert.equal(calls, 1);
+});

@@ -135,8 +135,11 @@ export function ExtensionExecutor() {
     }
     const request = payload.request;
     try {
-      const result = await extensionRequest(payload.url, job.call.site, job.controller.signal);
-      const value = { status: result.status, text: new TextDecoder().decode(result.bytes) };
+      const result = await extensionRequest(payload.url, job.call.site, job.controller.signal, undefined, {
+        origins: job.call.origins, allowPost: job.call.allowPost,
+        options: 'options' in payload ? payload.options : undefined,
+      });
+      const value = { url: result.url, type: result.type, status: result.status, text: new TextDecoder().decode(result.bytes) };
       inject('respond', job.id, { request, value });
     } catch (error) {
       inject('respond', job.id, { request, error: error instanceof Error ? error.message : 'Source request failed.' });

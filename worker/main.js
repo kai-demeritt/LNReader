@@ -6,19 +6,24 @@ const requests = new Map();
 const emit = self.postMessage.bind(self);
 const serve = self.addEventListener.bind(self);
 function request(path, options) {
-  if (options && (options.method && options.method !== 'GET' || options.headers || options.body)) {
-    return Promise.reject(new Error('Extensions support GET requests without custom headers.'));
-  }
+  const method = String(options?.method ?? 'GET').toUpperCase();
+  const headers = Object.fromEntries(new Headers(options?.headers));
+  const body = options?.body instanceof URLSearchParams ? options.body.toString() : options?.body;
+  if (body != null && typeof body !== 'string') throw new Error('Expected a text request body.');
   if (requests.size >= 8) return Promise.reject(new Error('Too many active requests.'));
   const request = ++sequence;
   return new Promise((resolve, reject) => {
     requests.set(request, { resolve, reject });
-    emit({ type: 'request', request, url: String(path) });
+    emit({ type: 'request', request, url: String(path), options: { method, headers, body: body ?? undefined } });
   });
 }
 async function fetchApi(path, options) {
   const response = await request(path, options);
-  return new Response([204, 205, 304].includes(response.status) ? null : response.text, { status: response.status });
+  const result = new Response([204, 205, 304].includes(response.status) ? null : response.text, {
+    status: response.status, headers: response.type ? { 'Content-Type': response.type } : {},
+  });
+  Object.defineProperty(result, 'url', { value: response.url });
+  return result;
 }
 async function fetchText(...args) {
   const response = await fetchApi(...args);
@@ -59,7 +64,13 @@ serve('message', async ({ data }) => {
     for (const method of ['popularNovels', 'searchNovels', 'parseNovel', 'parseChapter']) {
       if (typeof plugin[method] !== 'function') throw new Error('Missing extension method: ' + method);
     }
-    if (data.method === 'popularNovels') data.args[1].filters = plugin.filters || {};
+    if (data.method === 'popularNovels') {
+      data.args[1].filters = Object.fromEntries(Object.entries(plugin.filters ?? {})
+        .map(([key, { type, value }]) => [key, { type, value }]));
+    }
+    if (data.method === 'parsePage' && typeof plugin.parsePage !== 'function') {
+      throw new Error('Missing extension method: parsePage');
+    }
     const value = data.method === 'validate' ? true : await plugin[data.method](...data.args);
     const saved = changed ? JSON.stringify(Object.fromEntries(values)) : undefined;
     if (saved && saved.length > 32768) throw new Error('Extension storage limit reached.');

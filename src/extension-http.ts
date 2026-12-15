@@ -1,9 +1,11 @@
 import { fetch } from 'expo/fetch';
-import { sameOrigin } from './extension-policy';
+import { approvedUrl, requestOptions } from './extension-policy';
 
 // Repository metadata, chapters and worker calls use the same bounded, credential-free transport.
-export async function extensionRequest(input: string, base: string, signal?: AbortSignal, max = 2 * 1024 * 1024) {
-  const url = sameOrigin(input, base);
+export async function extensionRequest(input: string, base: string, signal?: AbortSignal, max = 2 * 1024 * 1024,
+  grant?: { origins?: string[]; allowPost?: boolean; options?: unknown }) {
+  const url = approvedUrl(input, base, grant?.origins);
+  const options = requestOptions(grant?.options, grant?.allowPost);
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal?.aborted) abort();
@@ -11,7 +13,8 @@ export async function extensionRequest(input: string, base: string, signal?: Abo
   const timer = setTimeout(abort, 20000);
   try {
     const response = await fetch(url, {
-      credentials: 'omit', redirect: 'error', signal: controller.signal, headers: { 'Cache-Control': 'no-store' },
+      credentials: 'omit', redirect: 'error', signal: controller.signal, method: options.method,
+      headers: { ...options.headers, 'Cache-Control': 'no-store' }, body: options.body,
     });
     if (response.redirected || (response.url && response.url !== url)) throw new Error('Source redirects are disabled.');
     if (Number(response.headers.get('content-length')) > max) throw new Error('Source response is too large.');
@@ -31,7 +34,7 @@ export async function extensionRequest(input: string, base: string, signal?: Abo
       bytes.set(part, offset);
       offset += part.byteLength;
     }
-    return { status: response.status, bytes, type: response.headers.get('content-type')?.split(';')[0] };
+    return { url, status: response.status, bytes, type: response.headers.get('content-type')?.split(';')[0] };
   } finally {
     controller.abort();
     signal?.removeEventListener('abort', abort);

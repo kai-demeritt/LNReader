@@ -133,7 +133,7 @@ function RepositoryModal({
     const access = plugin.site.startsWith('file:') ? 'Offline only. No network access.'
       : plugin.kind === 'catalog'
         ? `Read catalogs, covers and chapters from ${new URL(plugin.site).origin}. Searches stay on this device.`
-        : `Run experimental JavaScript from ${new URL(plugin.url).origin}. It receives searches and book paths and can request data from ${new URL(plugin.site).origin}. Only install trusted code.`;
+        : `Run experimental JavaScript from ${new URL(plugin.url).origin}. It receives searches and book paths and can send ${plugin.allowPost ? 'GET and POST' : 'GET'} requests to ${[new URL(plugin.site).origin, ...(plugin.origins ?? [])].join(', ')}. Only install trusted code.`;
     Alert.alert(`${action} ${plugin.name}?`, `Version ${plugin.version} · ${plugin.rating}\n\n${access}`,
       [{ text: 'Cancel', style: 'cancel' }, { text: action, onPress: install }]);
   }
