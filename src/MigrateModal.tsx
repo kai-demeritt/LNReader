@@ -122,8 +122,9 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
   const focusedSource = sources.find((s) => s.id === focusedSourceId);
 
   return (
-    <EdgeModal onRequestClose={() => { if (!busy) close(); }} animationType={reduceMotion ? 'none' : 'fade'}>
-      <View {...swipe} style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}>
+    // Keep the underlying WKWebView attached while a plugin runs inside this dialog.
+    <EdgeModal presentationStyle="overFullScreen" onRequestClose={() => { if (!busy) close(); }} animationType={reduceMotion ? 'none' : 'fade'}>
+      <View accessibilityViewIsModal {...swipe} style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}>
         <ModalHeader
           title={focusedSource ? focusedSource.label : `Migrate ${book.title}`}
           close={() => {
