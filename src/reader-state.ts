@@ -293,6 +293,25 @@ export function savedNovel(id: string): Novel | undefined {
   return saved ? JSON.parse(saved.novel) : undefined;
 }
 
+export function downloadedPluginBooks(query: string) {
+  const term = query.trim().toLowerCase();
+  const books = new Map<string, Novel[]>();
+  const rows = db().getAllSync<{ novel: string }>(`
+    SELECT novel FROM online_books b
+    WHERE EXISTS (SELECT 1 FROM online_chapters c WHERE c.book_id = b.id)
+    ORDER BY added_at DESC, id
+  `);
+  for (const row of rows) {
+    const novel: Novel = JSON.parse(row.novel);
+    if (!novel.plugin?.isolated || ![novel.title, novel.author].some(value => value?.toLowerCase().includes(term))) continue;
+    const id = novel.plugin.id;
+    const matches = books.get(id) ?? [];
+    matches.push(novel);
+    books.set(id, matches);
+  }
+  return books;
+}
+
 export function saveNovel(novel: Novel) {
   db().runSync('INSERT INTO online_books (id, novel, added_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING',
     novel.id, JSON.stringify(novel), Date.now());

@@ -15,6 +15,9 @@ export async function extensionRequest(input: string, base: string, signal?: Abo
     const response = await fetch(url, {
       credentials: 'omit', redirect: 'error', signal: controller.signal, method: options.method,
       headers: { ...options.headers, 'Cache-Control': 'no-store' }, body: options.body,
+    }).catch(error => {
+      if (signal?.aborted) throw error;
+      throw new Error(controller.signal.aborted ? 'The source timed out.' : 'Could not connect to this source.');
     });
     if (response.redirected || (response.url && response.url !== url)) throw new Error('Source redirects are disabled.');
     if (Number(response.headers.get('content-length')) > max) throw new Error('Source response is too large.');

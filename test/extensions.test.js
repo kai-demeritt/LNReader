@@ -340,3 +340,11 @@ test('extra sites must be distinct, exact HTTPS origins within the installation 
   assert.throws(() => policy.approvedUrl('https://other.example/private?secret=1', base),
     error => error.message.endsWith('Blocked https://other.example'));
 });
+
+test('failed connections do not expose platform diagnostics in extension errors', async () => {
+  const { extensionRequest } = load('extension-http', {
+    './extension-policy': policy,
+    'expo/fetch': { fetch: async () => { throw new TypeError('UnknownHostException: private hostname'); } },
+  });
+  await assert.rejects(extensionRequest(base, base), { message: 'Could not connect to this source.' });
+});

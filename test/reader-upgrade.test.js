@@ -92,3 +92,27 @@ test('refreshing a saved plugin list follows chapter IDs and preserves downloads
   assert.equal(JSON.stringify(reader.savedNovel(id)), before);
   db.close();
 });
+
+test('offline browse only returns downloaded, isolated books grouped by source and filtered by title or author', () => {
+  const db = new DatabaseSync(':memory:');
+  const reader = openReader(db);
+  for (const [id, source, title, author] of [
+    ['a', 'one', 'The Time Machine', 'H. G. Wells'],
+    ['b', 'two', 'Time', 'Another author'],
+    ['legacy', 'one', 'Time'],
+    ['empty', 'one', 'Time'],
+    ['server', undefined, 'Time'],
+  ]) {
+    reader.saveNovel({ id, title, author, plugin: source && { id: source, isolated: id !== 'legacy' } });
+    if (id !== 'empty') reader.saveDownloadedChapter(id, '1', 'downloaded');
+  }
+  reader.saveDownloadedChapter('a', '2', 'another');
+  const books = reader.downloadedPluginBooks(' TiME ');
+  assert.deepEqual(Array.from(books.get('one'), book => book.id), ['a']);
+  assert.deepEqual(Array.from(books.get('two'), book => book.id), ['b']);
+  assert.equal(books.size, 2);
+  assert.equal(reader.downloadedPluginBooks('wells').size, 1);
+  reader.removeDownloadedChapters('a');
+  assert.equal(reader.downloadedPluginBooks('wells').size, 0);
+  db.close();
+});

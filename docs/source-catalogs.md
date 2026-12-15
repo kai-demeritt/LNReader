@@ -125,6 +125,12 @@ A disposable Web Worker runs each call in a separate WebView. The host permits u
 
 In Community prerelease 2, a script can expose up to 12 switches through `pluginSettings`. Install or reinstall the source to see the switches under **Browse → Extensions → Installed**. The script reads each selection by key with `storage.get(key)` from `@libs/storage`. Apply the declared default when the key is unset. Reinstalling, updating or removing a plugin clears its preferences. Text and password inputs are unsupported.
 
+### Saved books on main
+
+When a script extension changes its chapter list, reopen the book from **Browse** to refresh it. The reader follows chapter IDs when the order changes. It keeps downloaded chapters available even if the extension hides them. If the source cannot return a list, the saved list remains available. In prerelease 2, a book already in the library can keep an older list after a preference change.
+
+If an extension search fails, Browse shows matching books that have at least one downloaded chapter from that source. Open the source and tap **Retry** after reconnecting. Only downloaded chapters are available offline. These changes are newer than the prerelease 2 APK.
+
 ## Offline compatibility checks
 
 ### Binary chapters

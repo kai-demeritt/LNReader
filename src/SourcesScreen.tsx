@@ -10,9 +10,9 @@ import { configuredKavitaServer, disconnectKavita, kavitaSource } from './kavita
 import { MigrateModal, type SearchableSource } from './MigrateModal';
 import { day, ePaper, night, usePalette } from './palette';
 import { ExtensionsCatalog } from './PluginRepositoriesScreen';
-import { disablePlugin, enablePlugin, pluginName, pluginSettings, type PluginId } from './plugin-repositories';
+import { allowedContent, disablePlugin, enablePlugin, pluginName, pluginSettings, type PluginId } from './plugin-repositories';
 import {
-  kavitaInstalled as readKavitaInstalled, savedNovels, saveSourceOrder, setKavitaInstalled, sourceOrder,
+  downloadedPluginBooks, kavitaInstalled as readKavitaInstalled, savedNovels, saveSourceOrder, setKavitaInstalled, sourceOrder,
 } from './reader-state';
 import { pluginSource, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
@@ -38,6 +38,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   const [sections, setSections] = useState<Record<string, SourceSectionState>>({});
   const [section, setSection] = useState<BrowseTab>('Sources');
   const [query, setQuery] = useState('');
+  const [retry, setRetry] = useState(0);
   const [sourceId, setSourceId] = useState<string>();
   const [libraryNovels, setLibraryNovels] = useState<Novel[]>(() => savedNovels().map(({ novel }) => novel));
   const [migratingBook, setMigratingBook] = useState<Novel>();
@@ -118,6 +119,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     setSections(initial);
 
     const timer = setTimeout(() => {
+      let downloads: ReturnType<typeof downloadedPluginBooks> | undefined;
       for (const source of activeSources) {
         void source.search(query, controller.signal)
           .then((books) => {
@@ -129,11 +131,17 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
           })
           .catch((cause) => {
             if (controller.signal.aborted) return;
+            const id = source.id.slice(pluginFilterPrefix.length);
+            let books: Novel[] = [];
+            if (source.id.startsWith(pluginFilterPrefix) && plugins.enabled.includes(id)) {
+              downloads ??= downloadedPluginBooks(query);
+              books = (downloads.get(id) ?? []).filter(book => allowedContent(id, book.plugin?.rating));
+            }
             setSections((prev) => ({
               ...prev,
               [source.id]: {
                 loading: false,
-                books: [],
+                books,
                 error: cause instanceof Error ? cause.message : 'Could not load source.',
               },
             }));
@@ -147,7 +155,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [active, orderedSources, query, section, sourceId]);
+  }, [active, orderedSources, plugins, query, retry, section, sourceId]);
 
   useEffect(() => {
     if (!active || extension || migratingBook) return;
@@ -307,7 +315,9 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
                 {state.loading && (reduceMotion ? <Text style={styles.secondary}>Searching…</Text>
                   : <ActivityIndicator accessibilityLabel={`Searching ${source.label}`} color={colors.accent}
                     style={styles.carouselSpinner} />)}
-                {state.error && <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text>}
+                {state.error && <Text accessibilityRole="alert" style={styles.secondary}>
+                  {state.error}{state.books.length ? ' Showing books with downloads.' : ''}
+                </Text>}
                 {!state.loading && !state.error && !state.books.length && (
                   <Text style={styles.secondary}>No matches.</Text>
                 )}
@@ -330,6 +340,12 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
           }) : (() => {
             const state = sections[sourceId] ?? { loading: false, books: [] };
             return <>
+              {state.error && !state.nextPage && <View style={styles.carouselSection}>
+                <Text accessibilityRole="alert" style={styles.secondary}>
+                  {state.error}{state.books.length ? ' Showing books with downloads.' : ''}
+                </Text>
+                {button('Retry', () => setRetry(value => value + 1))}
+              </View>}
               {state.books.map((item) => (
                 <FeedbackPressable key={item.id} accessibilityRole="button" accessibilityLabel={`Browse ${item.title}`}
                   onPress={() => onSelect(item)} style={styles.entry}>
@@ -343,7 +359,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
               {!state.loading && state.nextPage && button(state.error ? 'Retry page' : 'Load more', () => void loadMore(sourceId))}
               {state.loading && (reduceMotion ? <Text style={styles.secondary}>Searching sources…</Text>
                 : <ActivityIndicator accessibilityLabel="Searching sources" color={colors.accent} />)}
-              {state.error && <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text>}
+              {state.error && state.nextPage && <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text>}
               {!state.loading && !state.error && !state.books.length && (
                 <Text style={styles.secondary}>No matches.</Text>
               )}
