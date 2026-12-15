@@ -2,6 +2,7 @@ import { memo, type RefObject, useCallback, useEffect, useEffectEvent, useRef, u
 import { ActivityIndicator, Alert, Animated, BackHandler, Easing, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { RemoveBookPrompt } from './RemoveBookPrompt';
 import { BookCover } from './BookCover';
 import { formatBytes, pendingChapters } from './downloads';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
@@ -10,7 +11,7 @@ import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { hapticSelection, hapticSuccess } from './haptics';
 import { Icon } from './Icon';
 import { isLegacyKavitaSeries, kavitaSeriesBooks } from './kavita';
-import { type Book, onlineBook, readingPosition, removeBook } from './library';
+import { type Book, onlineBook, readingPosition } from './library';
 import { ModalHeader } from './ModalHeader';
 import { useModalSwipe, useNavigationBackSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
@@ -143,7 +144,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
   const [notice, setNotice] = useState<string>();
   const [expanded, setExpanded] = useState(false);
   const [manage, setManage] = useState(false);
-  const [manageLibrary, setManageLibrary] = useState(false);
+  const [librarySheet, setLibrarySheet] = useState<'groups' | 'remove'>();
   const [custom, setCustom] = useState(false);
   const [amount, setAmount] = useState('');
   const [memberships, setMemberships] = useState(libraryMemberships);
@@ -163,32 +164,34 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
   const nextUnread = chapters.findIndex(({ id }, index) => index >= savedIndex && chapterStates.get(id) !== true);
   const resumeIndex = reopenedIndex !== -1 ? reopenedIndex : nextUnread !== -1 ? nextUnread : savedIndex;
   const hasUpcoming = novel?.chapters.some(({ id }, index) => index >= resumeIndex && !available.has(id));
-  async function toggleLibraryEntry(libraryId: number) {
+  function bookRemoved() {
+    setLibrarySheet(undefined);
+    if (!book.online) {
+      close();
+      return;
+    }
+    setInLibrary(false);
+    setMemberships(libraryMemberships());
+    setAvailable(downloadedChapterIds(book.id));
+    setChapterStates(chapterReadStates(book.id));
+    setSeries(current => current && { books: current.books });
+    setManage(false);
+    setCustom(false);
+    setAmount('');
+    setError(undefined);
+    setNotice('Removed from library.');
+  }
+
+  function toggleLibraryEntry(libraryId: number) {
     if (libraryId === allBooksLibraryId) {
       if (inLibrary) {
-        await run('Removing book…', async () => {
-          await removeBook(book);
-          if (!book.online) {
-            setManageLibrary(false);
-            close();
-            return;
-          }
-          setInLibrary(false);
-          setMemberships(libraryMemberships());
-          setAvailable(downloadedChapterIds(book.id));
-          setChapterStates(chapterReadStates(book.id));
-          setSeries((current) => current && { books: current.books });
-          setManage(false);
-          setManageLibrary(false);
-          setCustom(false);
-          setAmount('');
-          setNotice('Removed from library.');
-        });
+        setLibrarySheet('remove');
       } else if (novel) {
         try {
           saveNovel(novel);
           hapticSuccess();
           setInLibrary(true);
+          setNotice(undefined);
           setError(undefined);
         } catch {
           setError('Could not add this book to the library.');
@@ -199,11 +202,12 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
 
     hapticSelection();
     const checked = memberships.some(({ libraryId: id, bookId }) => id === libraryId && bookId === book.id);
-    if (!inLibrary && novel) {
-      saveNovel(novel);
-      setInLibrary(true);
-    }
     try {
+      if (!inLibrary && novel) {
+        saveNovel(novel);
+        setInLibrary(true);
+        setNotice(undefined);
+      }
       setBookLibrary(book.id, libraryId, !checked);
       setMemberships(libraryMemberships());
       setError(undefined);
@@ -439,13 +443,13 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
       {resolved && <>
         <View style={styles.actions}>
           {novel && !inLibrary && <Pressable accessibilityRole="button" disabled={!!busy} style={styles.toolbarAction}
-            onPress={() => setManageLibrary(true)}>
+            onPress={() => setLibrarySheet('groups')}>
             <Icon name="add" color={colors.accent} />
             <Text style={styles.buttonText}>Add to library</Text>
           </Pressable>}
           {inLibrary && <Pressable accessibilityRole="button" accessibilityLabel="Manage library membership"
-            accessibilityState={{ expanded: manageLibrary }} disabled={!!busy} style={styles.toolbarAction}
-            onPress={() => setManageLibrary(true)}>
+            accessibilityState={{ expanded: !!librarySheet }} disabled={!!busy} style={styles.toolbarAction}
+            onPress={() => setLibrarySheet('groups')}>
             <Icon name="library" color={colors.accent} />
             <Text style={styles.buttonText}>In library</Text>
           </Pressable>}
@@ -453,6 +457,10 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
             accessibilityState={{ expanded: manage }} disabled={!!busy} style={styles.toolbarAction} onPress={() => setManage(!manage)}>
             <Icon name="download" color={colors.accent} />
             <Text style={styles.buttonText}>Downloads</Text>
+          </Pressable>}
+          {inLibrary && <Pressable accessibilityRole="button" accessibilityLabel="Remove from library"
+            disabled={!!busy} style={styles.toolbarAction} onPress={() => setLibrarySheet('remove')}>
+            <Text style={[styles.buttonText, styles.error]}>Remove</Text>
           </Pressable>}
         </View>
         {shown.summary && <View style={styles.detail}>
@@ -557,14 +565,15 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
             <View style={styles.coverPreview}><BookCover cover={shown.cover} fullscreen /></View>
           </View>
         </EdgeModal>}
-        <EdgeModal visible={active && manageLibrary} transparent animationType={reduceMotion ? 'none' : 'fade'}
-          onRequestClose={() => setManageLibrary(false)}>
+        <EdgeModal visible={active && !!librarySheet} transparent animationType={reduceMotion ? 'none' : 'fade'}
+          onRequestClose={() => setLibrarySheet(undefined)}>
           <View style={styles.menuOverlay}>
-            <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setManageLibrary(false)} />
+            <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setLibrarySheet(undefined)} />
             <View style={styles.menuSheet} accessibilityViewIsModal>
-              <ModalHeader title="Libraries" close={() => setManageLibrary(false)} cancel sheet />
+              <ModalHeader title={librarySheet === 'remove' ? 'Remove book?' : 'Libraries'} close={() => setLibrarySheet(undefined)} cancel sheet />
               <ModalScrollView contentContainerStyle={styles.menuContent}>
-                {groups.map((entry) => {
+                {librarySheet === 'remove' ? <RemoveBookPrompt book={shown} onRemoved={bookRemoved}
+                  cancel={() => setLibrarySheet(undefined)} /> : groups.map((entry) => {
                   const isAll = entry.id === allBooksLibraryId;
                   const checked = isAll
                     ? inLibrary

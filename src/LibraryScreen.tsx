@@ -2,13 +2,14 @@ import { type ComponentRef, type Ref, useEffect, useRef, useState } from 'react'
 import { Animated, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { RemoveBookPrompt } from './RemoveBookPrompt';
 import { BookCover } from './BookCover';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { hapticSelection, hapticSuccess } from './haptics';
 import { type HomeSettings } from './home-settings';
 import { Icon } from './Icon';
 import { isLegacyKavitaSeries } from './kavita';
-import { type Book, allBooks, importBooks, readMetadata, readingPosition, removeBook } from './library';
+import { type Book, allBooks, importBooks, readMetadata, readingPosition } from './library';
 import { FeedbackPressable as Pressable } from './FeedbackPressable';
 import { ModalHeader } from './ModalHeader';
 import { useNavigationFade } from './navigation-motion';
@@ -106,7 +107,7 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
   });
   const [sort, setSort] = useState(() => readSort(selectedGroup));
   const [filter, setFilter] = useState(() => readFilter(selectedGroup));
-  const [menu, setMenu] = useState<'sort' | 'filter' | 'create' | 'manage' | 'rename' | 'delete' | 'book' | 'book-libraries'>();
+  const [menu, setMenu] = useState<'sort' | 'filter' | 'create' | 'manage' | 'rename' | 'delete' | 'book' | 'book-libraries' | 'remove-book'>();
   const [actionBook, setActionBook] = useState<Book>();
   const [managedId, setManagedId] = useState<number>();
   const [name, setName] = useState('');
@@ -202,12 +203,10 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
     setMenu(undefined);
   }
 
-  async function toggleBookLibrary(book: Book, libraryId: number) {
+  function toggleBookLibrary(book: Book, libraryId: number) {
     if (libraryId === allBooksLibraryId) {
       hapticSelection();
-      await removeBook(book);
-      refresh();
-      setMenu(undefined);
+      setMenu('remove-book');
       return;
     }
     hapticSelection();
@@ -427,7 +426,7 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
               title={menu === 'create' ? 'New library' : menu === 'rename' ? 'Rename library' : menu === 'delete' ? 'Delete library?' :
                 menu === 'manage' ? managed?.name ?? 'Manage library' : menu === 'filter' ? 'Filter books' :
                   menu === 'book' ? actionBook?.title ?? 'Book options' :
-                    menu === 'book-libraries' ? 'Libraries' : 'Sort books'} />
+                    menu === 'book-libraries' ? 'Libraries' : menu === 'remove-book' ? 'Remove book?' : 'Sort books'} />
             <ModalScrollView style={styles.menuScroll} contentContainerStyle={styles.menuContent}>
             {editingName && <>
               <TextInput value={name} onChangeText={setName} accessibilityLabel="Library name" placeholder="Library name"
@@ -502,7 +501,12 @@ export function LibraryScreen({ active, onDetails, reduceMotion, preferences, li
                 <Text style={styles.detailValue}>Libraries</Text>
                 <Text importantForAccessibility="no" style={styles.link}>›</Text>
               </Pressable>
+              <Pressable accessibilityRole="button" style={styles.option} onPress={() => setMenu('remove-book')}>
+                <Text style={styles.destructive}>Remove from library</Text>
+              </Pressable>
             </>}
+            {menu === 'remove-book' && actionBook && <RemoveBookPrompt book={actionBook}
+              cancel={() => setMenu(undefined)} onRemoved={() => { refresh(); setMenu(undefined); }} />}
             {menu === 'book-libraries' && actionBook && groups.map((entry) => {
               const isAll = entry.id === allBooksLibraryId;
               const checked = isAll
