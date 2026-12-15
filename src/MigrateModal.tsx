@@ -16,7 +16,8 @@ import { actionText, control, layout } from './ui';
 export type SearchableSource = {
   id: string;
   label: string;
-  search: (query: string, signal: AbortSignal) => Promise<Novel[]>;
+  paged?: boolean;
+  search: (query: string, signal: AbortSignal, page?: number) => Promise<Novel[]>;
 };
 
 type SourceSectionState = { loading: boolean; books: Novel[]; error?: string };

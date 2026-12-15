@@ -14,7 +14,7 @@ export type Novel = {
 };
 export type Repository = { url: string; name: string; novels: Novel[] };
 export type Source = {
-  search(query: string): Promise<Novel[]>;
+  search(query: string, page?: number): Promise<Novel[]>;
   details(novel: Novel): Promise<Novel>;
   chapter(novel: Novel, chapter: Chapter): Promise<string>;
 };

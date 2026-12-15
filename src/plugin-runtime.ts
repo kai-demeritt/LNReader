@@ -77,7 +77,7 @@ export function pluginSource(id: string, signal?: AbortSignal): Source {
     };
   }
   return {
-    async search(query) { return source().search(query); },
+    async search(query, page) { return source().search(query, page); },
     async details(novel) { return source().details(novel); },
     async chapter(novel, chapter) { return source().chapter(novel, chapter); },
   };

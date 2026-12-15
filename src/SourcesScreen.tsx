@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { BookCover } from './BookCover';
@@ -21,7 +21,7 @@ const kavitaFilter = 'kavita';
 const pluginFilterPrefix = 'plugin:';
 const browseTabs = ['Sources', 'Extensions', 'Migrate'] as const;
 type BrowseTab = (typeof browseTabs)[number];
-type SourceSectionState = { loading: boolean; books: Novel[]; error?: string };
+type SourceSectionState = { loading: boolean; books: Novel[]; error?: string; nextPage?: number };
 
 export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   close: () => void; onSelect: (novel: Novel) => void; active: boolean; reduceMotion: boolean;
@@ -34,6 +34,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   const [order, setOrder] = useState(sourceOrder);
   const [reordering, setReordering] = useState(false);
   const [extension, setExtension] = useState<Extension>();
+  const pageRequest = useRef<AbortController | undefined>(undefined);
   const [sections, setSections] = useState<Record<string, SourceSectionState>>({});
   const [section, setSection] = useState<BrowseTab>('Sources');
   const [query, setQuery] = useState('');
@@ -71,7 +72,8 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
       entries.push({
         id: `${pluginFilterPrefix}${id}`,
         label: pluginName(id, plugins),
-        search: (term, signal) => pluginSource(id, signal).search(term),
+        paged: plugins.installed[id]?.kind === 'script',
+        search: (term, signal, page) => pluginSource(id, signal).search(term, page),
       });
     }
     const rank = new Map(order.map((id, index) => [id, index]));
@@ -120,7 +122,10 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
         void source.search(query, controller.signal)
           .then((books) => {
             if (controller.signal.aborted) return;
-            setSections((prev) => ({ ...prev, [source.id]: { loading: false, books } }));
+            const unique = [...new Map(books.map(book => [book.id, book])).values()];
+            setSections((prev) => ({ ...prev, [source.id]: {
+              loading: false, books: unique, nextPage: source.paged && unique.length ? 2 : undefined,
+            } }));
           })
           .catch((cause) => {
             if (controller.signal.aborted) return;
@@ -137,6 +142,8 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     }, 300);
 
     return () => {
+      pageRequest.current?.abort();
+      pageRequest.current = undefined;
       clearTimeout(timer);
       controller.abort();
     };
@@ -150,6 +157,29 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     });
     return () => listener.remove();
   }, [active, close, extension, migratingBook]);
+
+  async function loadMore(id: string) {
+    const source = orderedSources.find(entry => entry.id === id);
+    const state = sections[id];
+    if (!source || !state?.nextPage || state.loading || pageRequest.current) return;
+    const controller = new AbortController();
+    pageRequest.current = controller;
+    setSections(prev => ({ ...prev, [id]: { ...state, loading: true, error: undefined } }));
+    try {
+      const page = await source.search(query, controller.signal, state.nextPage);
+      if (controller.signal.aborted) return;
+      const unique = new Map(state.books.map(book => [book.id, book]));
+      for (const book of page) if (!unique.has(book.id)) unique.set(book.id, book);
+      const nextPage = unique.size > state.books.length ? state.nextPage + 1 : undefined;
+      setSections(prev => ({ ...prev, [id]: { loading: false, books: [...unique.values()], nextPage } }));
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      const error = cause instanceof Error ? cause.message : 'Could not load the next page.';
+      setSections(prev => ({ ...prev, [id]: { ...state, error } }));
+    } finally {
+      if (pageRequest.current === controller) pageRequest.current = undefined;
+    }
+  }
 
   function browsePlugin(id: PluginId) {
     setSection('Sources');
@@ -310,6 +340,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
                   </View>
                 </FeedbackPressable>
               ))}
+              {!state.loading && state.nextPage && button(state.error ? 'Retry page' : 'Load more', () => void loadMore(sourceId))}
               {state.loading && (reduceMotion ? <Text style={styles.secondary}>Searching sources…</Text>
                 : <ActivityIndicator accessibilityLabel="Searching sources" color={colors.accent} />)}
               {state.error && <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text>}

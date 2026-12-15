@@ -52,3 +52,18 @@ test('chapter pages use string page numbers and deduplicate stable paths in orde
   totalPages = 51;
   await assert.rejects(source.details(book), /50/);
 });
+
+test('script browsing forwards page numbers for both popular and search lists', async () => {
+  const runtime = load('development-plugins', { './ExtensionExecutor': {}, './chapter-markup': {} });
+  const calls = [];
+  const source = runtime.scriptSource(() => ({}), async (method, args) => {
+    calls.push([method, ...args]);
+    return [];
+  });
+  await source.search('');
+  await source.search('', 2);
+  await source.search(' Title ', 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['popularNovels', 1, {}], ['popularNovels', 2, {}], ['searchNovels', 'Title', 3],
+  ]);
+});
