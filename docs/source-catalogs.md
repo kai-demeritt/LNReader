@@ -170,6 +170,8 @@ rm -f "$fixture"
 
 The Royal Road test runs the upstream TypeScript source or published CommonJS plugin against synthetic listing, details and chapter pages. It exercises the worker interface and the app adapter. It makes no requests to Royal Road, performs no interactive verification and does not establish access to live chapters.
 
+A separate iPhone simulator check used the published 2.3.5 script unchanged in the Community WebView worker. An isolated test build replaced the network transport with a single-entry test index and fictional HTML pages. The test entry was marked general for the synthetic content. The upstream entry is unrated. The app installed the source with GET access, displayed the book and its two volumes, and downloaded both chapters. After relaunch with all extension requests rejected, both chapters opened in continuous mode. This check did not test the live site, sign-in or a store build.
+
 From the reader checkout, download the [pinned plugin source](https://github.com/LNReader/lnreader-plugins/blob/b0684125d1df3d3f3f89df09a504edf674a8c5c2/plugins/english/royalroad.ts) from GitHub and run the check with Node.js 24.
 
 ```sh
