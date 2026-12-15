@@ -99,6 +99,14 @@ The **LNReader index** button imports the [upstream index](https://github.com/LN
 
 The adapter accepts a CommonJS export or default export with `popularNovels(page, options)`, `searchNovels(term, page)`, `parseNovel(path)` and `parseChapter(path)`. Return lists of `{ name, path, cover? }`, details with a `chapters` array of `{ name, path }`, and chapter HTML respectively. The reader rebuilds chapter markup from an allowlist. Select a JavaScript source and tap **Load more** to request the next page of popular books or search results. Paging stops when a page adds no new book IDs. For paged chapter lists, return an integer `totalPages` and implement `parsePage(path, pageString)` returning `{ chapters }`. The reader uses the first page from `parseNovel` when present, requesting up to 50 pages and accepting up to 5,000 unique chapters. Plugins that encode their own protobuf messages can use the gRPC-Web transport described below. The reader does not supply a protobuf schema or a fetchProto helper.
 
+### Browse filters on main
+
+In Community, install a compatible JavaScript plugin or reinstall it to read its filter definitions. Reinstalling resets its settings and custom permissions. In **Browse → Sources**, select that source with the search field empty. Open **Filters**, change the options and tap **Apply filters**. For groups that support exclusions, tap once to include, twice to exclude and again to clear. **Reset** restores defaults in the form. Apply to refresh the list.
+
+Filters apply to the selected source’s popular list and subsequent pages. They stay out of All sources, Migrate and text searches. The reader keeps the latest selection in memory. An extension can send applied values to its approved sites. Avoid sensitive information.
+
+The worker passes each declared filter as `{ type, value }` in `popularNovels(page, options)` under `options.filters`. Supported controls include Text, Switch, Picker, Checkbox and XCheckbox with string options. The app accepts up to 24 controls and 256 options total, with up to 128 per group. Unsupported definitions keep the plugin’s default value. Try version 1.2.0 of English Classics JS. Prerelease 2 uses defaults.
+
 ### Reviewing a rendered page
 
 Community prerelease 2 adds support for `@libs/fetch.fetchViaWebview(url)`. Each task can ask for one page on an approved origin. The reader prompts before opening the page and again before sharing a filtered copy. The page can load third-party resources. Only open public pages you trust and have permission to use.

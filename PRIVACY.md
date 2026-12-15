@@ -14,7 +14,7 @@ When you add or refresh an HTTPS repository, its server receives your IP address
 
 ## Community and opt-in development builds
 
-JavaScript extensions can receive search terms, book and chapter paths, and their own stored preferences. Installing one downloads code from the publisher. The extension can send data to sites disclosed at installation, including sites you add manually and via POST when approved. Reinstalling or updating clears manually added sites. Those sites can see your IP address and requests. Only install trusted extensions. Updating or uninstalling clears the extension’s preferences. Standard builds exclude the JavaScript runner.
+JavaScript extensions can receive search terms, applied browse filters, book and chapter paths, and their own stored preferences. Installing one downloads code from the publisher. The extension can send data to sites disclosed at installation, including sites you add manually and via POST when approved. Reinstalling or updating clears manually added sites. Those sites can see your IP address and requests. Only install trusted extensions. Updating or uninstalling clears the extension’s preferences. Standard builds exclude the JavaScript runner.
 
 ## Optional page review
 

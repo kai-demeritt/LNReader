@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import type { BrowseFilter, FilterSelection } from './browse-filters';
+import { BrowseFilters } from './BrowseFilters';
 import { BookCover } from './BookCover';
 import { ExtensionSettings, type Extension } from './ExtensionSettings';
 import { FeedbackPressable } from './FeedbackPressable';
@@ -40,6 +42,11 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
   const [query, setQuery] = useState('');
   const [retry, setRetry] = useState(0);
   const [sourceId, setSourceId] = useState<string>();
+  const [editingFilters, setEditingFilters] = useState(false);
+  const [selection, setSelection] = useState<{ filters: BrowseFilter[]; values: FilterSelection }>();
+  const definitions = sourceId?.startsWith(pluginFilterPrefix)
+    ? plugins.installed[sourceId.slice(pluginFilterPrefix.length)]?.filters : undefined;
+  const filters = !query.trim() && definitions && selection?.filters === definitions ? selection.values : undefined;
   const [libraryNovels, setLibraryNovels] = useState<Novel[]>(() => savedNovels().map(({ novel }) => novel));
   const [migratingBook, setMigratingBook] = useState<Novel>();
 
@@ -74,7 +81,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
         id: `${pluginFilterPrefix}${id}`,
         label: pluginName(id, plugins),
         paged: plugins.installed[id]?.kind === 'script',
-        search: (term, signal, page) => pluginSource(id, signal).search(term, page),
+        search: (term, signal, ...options) => pluginSource(id, signal).search(term, ...options),
       });
     }
     const rank = new Map(order.map((id, index) => [id, index]));
@@ -121,7 +128,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     const timer = setTimeout(() => {
       let downloads: ReturnType<typeof downloadedPluginBooks> | undefined;
       for (const source of activeSources) {
-        void source.search(query, controller.signal)
+        void source.search(query, controller.signal, 1, filters)
           .then((books) => {
             if (controller.signal.aborted) return;
             const unique = [...new Map(books.map(book => [book.id, book])).values()];
@@ -155,7 +162,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [active, orderedSources, plugins, query, retry, section, sourceId]);
+  }, [active, orderedSources, plugins, query, retry, section, sourceId, filters]);
 
   useEffect(() => {
     if (!active || extension || migratingBook) return;
@@ -174,7 +181,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     pageRequest.current = controller;
     setSections(prev => ({ ...prev, [id]: { ...state, loading: true, error: undefined } }));
     try {
-      const page = await source.search(query, controller.signal, state.nextPage);
+      const page = await source.search(query, controller.signal, state.nextPage, filters);
       if (controller.signal.aborted) return;
       const unique = new Map(state.books.map(book => [book.id, book]));
       for (const book of page) if (!unique.has(book.id)) unique.set(book.id, book);
@@ -273,6 +280,8 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
             {orderedSources.map((source) => sourceFilter(source.label, source.id))}
           </ScrollView>
           <View style={styles.actions}>
+            {!!definitions?.length && !query.trim() && button(filters && Object.keys(filters).length
+              ? 'Filters (' + Object.keys(filters).length + ')' : 'Filters', () => setEditingFilters(true))}
             {button('Manage extensions', () => setSection('Extensions'))}
             {orderedSources.length > 1 && button(reordering ? 'Done reordering' : 'Source order', () => setReordering((v) => !v))}
           </View>
@@ -412,6 +421,15 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
         />
       )}
 
+      {editingFilters && definitions && sourceId && (
+        <BrowseFilters source={pluginName(sourceId.slice(pluginFilterPrefix.length), plugins)}
+          filters={definitions} selection={filters} reduceMotion={reduceMotion}
+          close={() => setEditingFilters(false)}
+          apply={values => {
+            setSelection({ filters: definitions, values });
+            setEditingFilters(false);
+          }} />
+      )}
       {migratingBook && (
         <MigrateModal
           book={migratingBook}
