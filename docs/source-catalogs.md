@@ -9,6 +9,8 @@ LNReader uses a repository to list installable sources. Installing a source adds
 | Compatible LNReader JavaScript bundles | No | Experimental |
 | Paperback manga extensions | No | No |
 
+Use the [extension kit](../extension-kit/README.md) to generate, validate and bundle your own sources.
+
 ## Install and manage sources
 
 1. Open **Browse → Extensions**. Paste an HTTPS repository address and choose **Add URL**, or choose **Import file** for a local JSON repository.

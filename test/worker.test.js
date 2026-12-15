@@ -183,3 +183,43 @@ test('plugin volume labels preserve chapter IDs and omit transport page numbers'
   assert.deepEqual(Array.from(chapters, item => item.id), ['0', '1', '2', '3', '4']);
   assert.deepEqual(Array.from(chapters, item => item.volume), ['Winter', undefined, undefined, undefined, 'Spring']);
 });
+
+test('the generated TypeScript starter works through the Community worker and reader', async t => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const kit = require('../scripts/extension.cjs');
+  const parent = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'lnreader-kit-'));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const root = path.join(parent, 'press');
+  const url = 'https://press.example/books/index.json';
+  kit.initialize(root);
+  kit.add(root, 'books', 'catalog');
+  kit.add(root, 'stories', 'script');
+  assert.throws(() => kit.build(root), /HTTPS/);
+  kit.build(root, url);
+  const read = file => fs.readFileSync(path.join(root, 'dist', file), 'utf8');
+  const { plugins } = load('extension-policy').parseIndex(JSON.parse(read('index.json')), url);
+  assert.equal(plugins[0].url, 'https://press.example/books/books.catalog.json');
+  assert.equal(plugins[1].url, 'https://press.example/books/stories.js');
+  const code = read('stories.js');
+  const call = async (method, args) => {
+    const result = await execute(code, method, args);
+    assert.equal(result.type, 'result', result.error);
+    return result.value;
+  };
+  await call('validate', []);
+  const runtime = load('development-plugins', {
+    './ExtensionExecutor': {}, './chapter-markup': load('chapter-markup', { htmlparser2: require('htmlparser2') }),
+  });
+  const source = runtime.scriptSource((path, title) => ({ title, plugin: { path } }), call);
+  const [listing] = await source.search('');
+  assert.equal(listing.title, 'My first book');
+  assert.equal((await source.search('first'))[0].plugin.path, listing.plugin.path);
+  assert.equal((await source.search('', 2)).length, 0);
+  const book = await source.details(listing);
+  assert.match(await source.chapter(book, book.chapters[0]), /your own writing/);
+
+  fs.writeFileSync(path.join(root, 'sources/stories/index.ts'), 'export default { list() {} };');
+  assert.throws(() => kit.build(root, url), /Plugin/);
+  assert.equal(read('stories.js'), code);
+});

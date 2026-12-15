@@ -53,7 +53,7 @@ Community prerelease 2 adds [site and POST permissions](docs/source-catalogs.md#
 
 **For offline access**, add an online book to your library and download chapters from Book Details. Manage saved chapters under **More → Downloads**. Adding a book alone leaves its chapters online.
 
-There is no built-in Royal Road reader. Importing a plugin index lists sources and does not guarantee that a particular site will work. See the [source guide](docs/source-catalogs.md) for supported formats, permissions and examples.
+**Build your own source** with the [extension kit](extension-kit/README.md). Start with an offline JSON catalog or write a TypeScript plugin for Community. The CLI builds a repository from independent source folders and checks it before publication.
 
 ## Run locally
 

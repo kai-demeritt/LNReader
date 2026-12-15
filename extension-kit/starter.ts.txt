@@ -1,0 +1,18 @@
+import { defineSource } from '../../sdk';
+
+const book = { path: 'first-book', name: 'My first book' };
+const chapter = { path: 'first-book/one', name: 'The beginning' };
+
+export default defineSource({
+  list({ query, page }) {
+    return page === 1 && book.name.toLowerCase().includes(query.toLowerCase()) ? [book] : [];
+  },
+  details(path) {
+    if (path !== book.path) throw new Error('Unknown book');
+    return { ...book, author: 'Your name', chapters: [chapter] };
+  },
+  chapter(path) {
+    if (path !== chapter.path) throw new Error('Unknown chapter');
+    return '<p>Replace this paragraph with your own writing.</p>';
+  },
+});

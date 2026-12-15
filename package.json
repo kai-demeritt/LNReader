@@ -8,7 +8,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "test": "node --test",
+    "extension": "node scripts/extension.cjs"
   },
   "dependencies": {
     "@config-plugins/react-native-pdf": "^14.0.2",

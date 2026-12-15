@@ -428,3 +428,35 @@ test('catalog sources retain named volumes across installation and restart', asy
   data.books[0].chapters[0].volume = 'bad\u202e';
   assert.throws(() => parseIndex(data), /volume name/);
 });
+
+test('a generated multi-source file installs offline and a bad rebuild preserves the last index', async t => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const kit = require('../scripts/extension.cjs');
+  const parent = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'lnreader-kit-'));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const root = path.join(parent, 'press');
+  kit.initialize(root);
+  kit.add(root, 'stories', 'catalog');
+  kit.add(root, 'novels', 'catalog');
+  assert.throws(() => kit.add(root, 'stories', 'script'), /EEXIST/);
+  assert.throws(() => kit.add(root, '../escape', 'catalog'), /lowercase/);
+  assert.deepEqual(kit.build(root), ['index.json']);
+  const index = () => fs.readFileSync(path.join(root, 'dist', 'index.json'), 'utf8');
+  const previous = index();
+  const { db, start } = reader();
+  t.after(() => db.close());
+  const { manager } = start();
+  const [repo] = manager.importLocalRepository(previous).repositories;
+  assert.equal(repo.plugins.length, 2);
+  for (const { id } of repo.plugins) {
+    await manager.enablePlugin(id, repo.url);
+    const source = start().pluginSource(id);
+    const [book] = await source.search('first');
+    assert.match(await source.chapter(book, book.chapters[0]), /your own writing/);
+  }
+  const file = path.join(root, 'sources', 'stories', 'catalog.json');
+  fs.writeFileSync(file, JSON.stringify({ ...catalog, books: [...catalog.books, ...catalog.books] }));
+  assert.throws(() => kit.build(root), /Duplicate/);
+  assert.equal(index(), previous);
+});
