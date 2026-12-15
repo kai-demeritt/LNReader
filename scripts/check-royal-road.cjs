@@ -1,0 +1,60 @@
+// Optional offline compatibility check. Never load arbitrary code in a Node VM.
+// Only the reviewed upstream revision is accepted. All responses are synthetic.
+const { readFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
+const assert = require('node:assert/strict');
+const { runInNewContext } = require('node:vm');
+const { transformSync } = require('esbuild');
+const load = require('../test-support/ts-module');
+const source = readFileSync(process.argv[2]);
+assert.equal(createHash('sha256').update(source).digest('hex'),
+  '19a26aaf3aa4509ace685687e07d3a7913721edd7496317d907e30e195fc7d4a', 'Unexpected upstream revision');
+require('./build-worker.cjs');
+const worker = require('../src/worker.generated.js');
+const { code } = transformSync(source.toString(), { loader: 'ts', format: 'cjs' });
+const { scriptSource } = load('development-plugins', {
+  './ExtensionExecutor': {}, './chapter-markup': load('chapter-markup', { htmlparser2: require('htmlparser2') }),
+});
+const fixtures = {
+  popularNovels: '<div class="fiction-list-item"><figure><a href="/fiction/42/test"><img src="/cover.png" alt="Test"></a></figure></div>',
+  parseNovel: '<h1>Test</h1><a href="/profile/1">Author</a><script>window.chapters = [{"title":"First","url":"/fiction/42/test/chapter/7/first"}];</script>',
+  parseChapter: '<div class="chapter-content"><p>Fixture text.</p></div>',
+};
+fixtures.searchNovels = fixtures.popularNovels;
+
+async function call(method, args) {
+  let receive, result, requests = 0;
+  const self = {
+    addEventListener(_, handler) { receive = handler; },
+    postMessage(message) {
+      if (message.type !== 'request') {
+        result = message;
+        return;
+      }
+      assert.equal(++requests, 1);
+      assert.equal(new URL(message.url).origin, 'https://www.royalroad.com');
+      assert.equal(message.options.method, 'GET');
+      const value = { text: fixtures[method], url: message.url, status: 200 };
+      void receive({ data: { type: 'response', request: message.request, value } });
+    },
+  };
+  runInNewContext(worker, { self, URL, URLSearchParams, Headers, Response, TextDecoder, TextEncoder, AbortController });
+  await receive({ data: { type: 'run', code, method, args } });
+  assert.equal(result.type, 'result', result.error);
+  return result.value;
+}
+
+async function check() {
+  await call('validate', []);
+  const adapter = scriptSource((path, title) => ({ plugin: { path }, title }), call);
+  const [popular] = await adapter.search('');
+  const [match] = await adapter.search('test');
+  assert.equal(popular.plugin.path, 'fiction/42');
+  assert.equal(match.plugin.path, popular.plugin.path);
+  const book = await adapter.details(match);
+  assert.equal(book.author, 'Author');
+  assert.equal(book.chapters[0].title, 'First');
+  assert.match(await adapter.chapter(book, book.chapters[0]), /<p>Fixture text\.<\/p>/);
+  console.log('Royal Road fixture passed: validation, browse, search, details and chapter.');
+}
+check().catch(error => { console.error(error.message); process.exitCode = 1; });

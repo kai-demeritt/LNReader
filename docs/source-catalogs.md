@@ -102,3 +102,16 @@ The adapter accepts a CommonJS export or default export with `popularNovels(page
 Scripts receive GET access to the exact HTTPS site by default. An index entry can request more access with `"permissions": { "origins": ["https://cdn.example.org"], "post": true }`. Review all sites and methods in the install prompt. Updates need approval. At most three additional HTTPS origins are allowed. Requests can set Accept, Accept-Language, Content-Type and X-Requested-With. POST accepts JSON, plain text and URL-encoded strings of up to 32,768 characters. The host refuses redirects, cookies and authorization headers.
 
 A disposable Web Worker runs each call in a separate WebView. The host permits up to 12 credential-free HTTPS requests per call to approved sites, with a 20-second deadline. Use `@libs/fetch` for requests and `@libs/storage` for per-installation JSON preferences (32,768 characters, cleared on update or uninstall). See [worker packages](../worker/packages.ts) for available helpers. The runtime is experimental and unaudited. Only install trusted code. An index listing does not establish permission to access a site or redistribute content.
+
+## Offline compatibility check
+
+The Royal Road test runs the upstream TypeScript plugin against synthetic listing, details and chapter pages. It exercises the worker interface and the app adapter. It makes no requests to Royal Road, performs no interactive verification and does not establish access to live chapters.
+
+From the reader checkout, download the [pinned plugin source](https://github.com/LNReader/lnreader-plugins/blob/b0684125d1df3d3f3f89df09a504edf674a8c5c2/plugins/english/royalroad.ts) from GitHub and run the check with Node.js 24.
+
+```sh
+curl -fL https://raw.githubusercontent.com/LNReader/lnreader-plugins/b0684125d1df3d3f3f89df09a504edf674a8c5c2/plugins/english/royalroad.ts -o /tmp/lnreader-royalroad.ts
+node scripts/check-royal-road.cjs /tmp/lnreader-royalroad.ts
+```
+
+The test rejects other revisions by SHA-256. Review changes before updating the pin. The Node VM is a test harness and must never run arbitrary user plugins. [Royal Road’s terms](https://www.royalroad.com/tos) restrict automated access without permission.
