@@ -10,6 +10,7 @@
   <a href="https://github.com/kai-demeritt/LNReader/actions/workflows/checks.yml"><img alt="Build and test status" src="https://github.com/kai-demeritt/LNReader/actions/workflows/checks.yml/badge.svg"></a>
 </p>
 <p align="center">
+  <a href="https://github.com/kai-demeritt/LNReader/releases/tag/v0.2.0-community.1">Android prerelease</a> ·
   <a href="#run-locally">Run locally</a> ·
   <a href="#online-sources">Online sources</a> ·
   <a href="#how-it-works">How it works</a> ·
@@ -23,6 +24,12 @@
   &nbsp;
   <img src="docs/screenshots/extensions.png" width="29%" alt="Android extension manager with options to add a repository, import a file or install Kavita">
 </p>
+
+## Get the app
+
+**Android** · [Download Community 0.2.0 prerelease 1](https://github.com/kai-demeritt/LNReader/releases/tag/v0.2.0-community.1). This signed APK is experimental. Verify its checksum before sideloading and install only trusted extensions. Community has its own library and can coexist with the standard build.
+
+**iOS** · [Build with Xcode](#run-locally) on macOS. Installing on a physical iPhone requires signing. There is no App Store or Play Store release.
 
 ## Reading offline
 
