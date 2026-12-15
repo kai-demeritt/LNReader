@@ -418,8 +418,9 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
           sources={orderedSources}
           reduceMotion={reduceMotion}
           close={() => setMigratingBook(undefined)}
-          onMigrated={() => {
+          onMigrated={(novel) => {
             setMigratingBook(undefined);
+            onSelect(novel);
             setLibraryNovels(savedNovels().map(({ novel }) => novel));
           }}
         />

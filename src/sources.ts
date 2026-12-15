@@ -145,7 +145,7 @@ export function resolveNovel(novel: Novel) {
 
 export async function fetchNovelChapter(novel: Novel, chapter: Chapter, signal?: AbortSignal) {
   if (novel.plugin) return pluginSource(novel.plugin.id, signal).chapter(novel, chapter);
-  if (novel.royalRoad) throw new Error('Connect a Royal Road chapter catalog to read in LNReader.');
+  if (novel.royalRoad) throw new Error('This feed lists releases only. Install an authorized source for this book in Browse → Extensions, then switch editions in Browse → Migrate.');
   if (novel.kavita) return readKavitaChapter(novel, chapter, signal);
   if (novel.epub) return (await openArchive(novel.epub, signal)).chapterBody(Number(chapter.id));
   if (!chapter.url) throw new Error('Missing chapter address.');

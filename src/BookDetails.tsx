@@ -471,7 +471,7 @@ function BookDetailsContent({ active, book, group, fromBrowse, close, onRequestC
             <Text style={styles.buttonText}>{expanded ? 'Show less' : 'Read full summary'}</Text>
           </Pressable>
         </View>}
-        {feedOnly ? <Text style={styles.secondary}>This RSS feed lists recent releases. Connect a chapter catalog in Browse → Extensions → Royal Road to read in LNReader.</Text>
+        {feedOnly ? <Text style={styles.secondary}>This feed lists releases only. Install an authorized source for this book in Browse → Extensions, then switch editions in Browse → Migrate.</Text>
           : <View style={styles.detail}>
           <Text style={styles.label}>Offline storage</Text>
           <Text style={styles.secondary}>{offline

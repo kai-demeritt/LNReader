@@ -131,6 +131,14 @@ When a script extension changes its chapter list, reopen the book from **Browse*
 
 If an extension search fails, Browse shows matching books that have at least one downloaded chapter from that source. Open the source and tap **Retry** after reconnecting. Only downloaded chapters are available offline. These changes are newer than the prerelease 2 APK.
 
+### Switching editions on main
+
+In **Browse → Migrate**, choosing a saved online book sends its title to enabled sources. Select a result and check the edition before confirming. The preview shows where you’ll resume and warns about lost chapter marks or downloads. **Choose another** leaves the saved book untouched.
+
+Migration keeps library memberships, history and book settings. It matches unique chapter titles first. For equal-length editions it can also match remaining chapters by position. Older release feeds only match by title because they can start partway through a book. You cannot replace an edition already in your library.
+
+**Confirm migration** deletes the old edition’s downloaded chapters. Download chapters again from the new source for offline reading. This fix is newer than Android prerelease 2.
+
 ## Offline compatibility checks
 
 ### Binary chapters

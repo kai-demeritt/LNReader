@@ -9,7 +9,7 @@ import { hapticImpact, hapticSelection, hapticSuccess } from './haptics';
 import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
-import { migrateNovel } from './reader-state';
+import { migrateNovel, planMigration } from './reader-state';
 import { resolveNovel, type Novel } from './sources';
 import { actionText, control, layout } from './ui';
 
@@ -36,15 +36,20 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
   const [sections, setSections] = useState<Record<string, SourceSectionState>>({});
   const [focusedSourceId, setFocusedSourceId] = useState<string>();
   const [migrating, setMigrating] = useState(false);
-  const [selected, setSelected] = useState<Novel>();
+  const [selection, setSelection] = useState<{ book: Novel; plan: ReturnType<typeof planMigration> }>();
+  const selected = selection?.book;
+  const plan = selection?.plan;
   const [error, setError] = useState<string>();
 
   const busy = migrating;
-  const swipe = useModalSwipe('back', () => {
+  function back() {
     if (busy) return;
-    if (focusedSourceId) setFocusedSourceId(undefined);
+    setError(undefined);
+    if (selection) setSelection(undefined);
+    else if (focusedSourceId) setFocusedSourceId(undefined);
     else close();
-  }, !busy);
+  }
+  const swipe = useModalSwipe('back', back, !busy);
 
   useEffect(() => {
     const term = query.trim();
@@ -97,8 +102,7 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
     setError(undefined);
     try {
       const resolved = await resolveNovel(candidate);
-      if (!resolved.chapters.length) throw new Error('Target source returned no chapters for this book.');
-      setSelected(resolved);
+      setSelection({ book: resolved, plan: planMigration(book.id, resolved) });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load target book details.');
     } finally {
@@ -123,22 +127,18 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
 
   return (
     // Keep the underlying WKWebView attached while a plugin runs inside this dialog.
-    <EdgeModal presentationStyle="overFullScreen" onRequestClose={() => { if (!busy) close(); }} animationType={reduceMotion ? 'none' : 'fade'}>
+    <EdgeModal presentationStyle="overFullScreen" onRequestClose={back} animationType={reduceMotion ? 'none' : 'fade'}>
       <View accessibilityViewIsModal {...swipe} style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}>
         <ModalHeader
           title={focusedSource ? focusedSource.label : `Migrate ${book.title}`}
-          close={() => {
-            if (busy) return;
-            if (focusedSourceId) setFocusedSourceId(undefined);
-            else close();
-          }}
+          close={back}
           disabled={busy}
         />
         <ModalScrollView contentContainerStyle={styles.content}>
           <Text style={styles.secondary}>
-            Current source: {book.source} · {book.chapters.length} chapters
+            From {book.source} · {book.chapters.length} chapters
           </Text>
-          {selected ? (
+          {selected && plan ? (
             <View style={styles.confirmCard}>
               <View style={styles.row}>
                 <View style={styles.thumb}><BookCover cover={selected.cover} /></View>
@@ -149,14 +149,24 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
                 </View>
               </View>
               <Text style={styles.secondary}>
-                Migrating transfers your reading progress and library shelf to {selected.source} and replaces the old source entry.
+                Replace this edition in all your libraries. Keep your settings, history and matching chapter marks.
               </Text>
+              {plan.progress && <Text style={styles.title}>Resume at chapter {plan.progress.position} of {plan.progress.total}</Text>}
+              {plan.positional && <Text style={styles.secondary}>Some chapters matched by order only. Check that both editions use the same order.</Text>}
+              {plan.missingPosition && <Text style={styles.error}>Your current chapter has no match. You’ll lose your reading position.</Text>}
+              {plan.unmatched > 0 && <Text style={styles.error}>
+                {plan.unmatched} unmatched chapter {plan.unmatched === 1 ? 'mark' : 'marks'} will be lost.
+              </Text>}
+              {plan.downloads > 0 && <Text style={styles.error}>
+                This deletes {plan.downloads} downloaded {plan.downloads === 1 ? 'chapter' : 'chapters'}. Download again from the new source to read offline.
+              </Text>}
+              {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
               <View style={styles.actions}>
                 <FeedbackPressable accessibilityRole="button" disabled={busy} onPress={confirmMigration}
                   style={[styles.button, styles.primary, busy && styles.disabled]}>
                   <Text style={[styles.buttonText, styles.primaryText]}>Confirm migration</Text>
                 </FeedbackPressable>
-                <FeedbackPressable accessibilityRole="button" disabled={busy} onPress={() => setSelected(undefined)}
+                <FeedbackPressable accessibilityRole="button" disabled={busy} onPress={back}
                   style={[styles.button, busy && styles.disabled]}>
                   <Text style={styles.buttonText}>Choose another</Text>
                 </FeedbackPressable>
