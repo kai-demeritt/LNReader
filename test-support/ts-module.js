@@ -1,0 +1,19 @@
+const { readFileSync } = require('node:fs');
+const { runInNewContext } = require('node:vm');
+const ts = require('typescript');
+
+module.exports = function load(name, dependencies = {}) {
+  const api = {};
+  const { outputText } = ts.transpileModule(readFileSync('src/' + name + '.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  runInNewContext(outputText, {
+    exports: api, URL, TextDecoder, AbortController, setTimeout, clearTimeout,
+    require(id) {
+      if (id === 'react-native-url-polyfill') return { URL };
+      if (!Object.hasOwn(dependencies, id)) throw new Error('Unexpected dependency ' + id);
+      return dependencies[id];
+    },
+  });
+  return api;
+};
