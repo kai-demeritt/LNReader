@@ -97,7 +97,7 @@ Use a disposable simulator with no sensitive data. Set `EXPO_PUBLIC_DEV_PLUGINS=
 
 The **LNReader index** button imports the [upstream index](https://github.com/LNReader/lnreader-plugins). You can also enter your own HTTPS array of entries with `id`, `name`, `lang`, `version`, `site` and `url`. The script URL and fixed site must use HTTPS. Entries without a rating are hidden by default. A valid `lnreaderCatalog` takes precedence over a script.
 
-The adapter accepts a CommonJS export or default export with `popularNovels(page, options)`, `searchNovels(term, page)`, `parseNovel(path)` and `parseChapter(path)`. Return lists of `{ name, path, cover? }`, details with a `chapters` array of `{ name, path }`, and chapter HTML respectively. The reader rebuilds chapter markup from an allowlist. Select a JavaScript source and tap **Load more** to request the next page of popular books or search results. Paging stops when a page adds no new book IDs. For paged chapter lists, return an integer `totalPages` and implement `parsePage(path, pageString)` returning `{ chapters }`. The reader uses the first page from `parseNovel` when present, requesting up to 50 pages and accepting up to 5,000 unique chapters. Protobuf remains unsupported.
+The adapter accepts a CommonJS export or default export with `popularNovels(page, options)`, `searchNovels(term, page)`, `parseNovel(path)` and `parseChapter(path)`. Return lists of `{ name, path, cover? }`, details with a `chapters` array of `{ name, path }`, and chapter HTML respectively. The reader rebuilds chapter markup from an allowlist. Select a JavaScript source and tap **Load more** to request the next page of popular books or search results. Paging stops when a page adds no new book IDs. For paged chapter lists, return an integer `totalPages` and implement `parsePage(path, pageString)` returning `{ chapters }`. The reader uses the first page from `parseNovel` when present, requesting up to 50 pages and accepting up to 5,000 unique chapters. Plugins that encode their own protobuf messages can use the gRPC-Web transport described below. The reader does not supply a protobuf schema or a fetchProto helper.
 
 ### Reviewing a rendered page
 
@@ -107,13 +107,28 @@ Tap **Review page** to inspect the text. **Show filtered HTML** displays the exa
 
 Scripts receive GET access to the exact HTTPS site by default. An index entry can request more access with `"permissions": { "origins": ["https://cdn.example.org"], "post": true }`. On current `main`, when a plugin has no POST declaration, choose **GET only** or explicitly **Allow POST** at install time. Reinstall to change this choice. Community prerelease 1 only allows POST declared by publishers. Review all sites and methods in the install prompt. Updates need approval. At most three additional HTTPS origins are allowed. Requests can set Accept, Accept-Language, Content-Type and X-Requested-With. POST accepts JSON, plain text and URL-encoded strings of up to 32,768 characters. Current `main` also accepts text-only multipart forms with up to 64 fields within the same size limit. The host refuses file uploads, redirects, cookies and authorization headers.
 
+For gRPC-Web, Community builds from current source accept a typed array or ArrayBuffer as the POST body with `Content-Type: application/grpc-web+proto`. Send one uncompressed message with a five-byte header, up to 32,768 bytes including the header. Read the response with `response.arrayBuffer()`. The extension must handle the message and trailer frames. The publisher must declare any separate API origin in the index. Approving POST alone never grants another origin. This transport is newer than the first Community APK.
+
 A disposable Web Worker runs each call in a separate WebView. The host permits up to 12 credential-free HTTPS requests per call to approved sites, with a 20-second deadline. Use `@libs/fetch` for requests and `@libs/storage` for per-installation JSON preferences (32,768 characters, cleared on update or uninstall). See [worker packages](../worker/packages.ts) for available helpers. The runtime is experimental and unaudited. Only install trusted code. An index listing does not establish permission to access a site or redistribute content.
 
 ### Source preferences on main
 
 On current `main`, a script can expose up to 12 switches through `pluginSettings`. Install or reinstall the source to see the switches under **Browse → Extensions → Installed**. The script reads each selection by key with `storage.get(key)` from `@libs/storage`. Apply the declared default when the key is unset. Reinstalling, updating or removing a plugin clears its preferences. Text and password inputs are unsupported.
 
-## Offline compatibility check
+## Offline compatibility checks
+
+### Binary chapters
+
+The following check uses a pinned WuxiaWorld plugin and a synthetic chapter response. It verifies the request permissions and multilingual text decoding without contacting the publisher. Passing the check does not establish live access or grant permission to use a service.
+
+```sh
+fixture=$(mktemp)
+curl -fL https://raw.githubusercontent.com/LNReader/lnreader-plugins/b0684125d1df3d3f3f89df09a504edf674a8c5c2/plugins/english/wuxiaworld.ts -o "$fixture" &&
+  node scripts/check-grpc.cjs "$fixture"
+rm -f "$fixture"
+```
+
+### Royal Road
 
 The Royal Road test runs the upstream TypeScript source or published CommonJS plugin against synthetic listing, details and chapter pages. It exercises the worker interface and the app adapter. It makes no requests to Royal Road, performs no interactive verification and does not establish access to live chapters.
 
