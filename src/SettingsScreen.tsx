@@ -11,6 +11,7 @@ import { type Format } from './library';
 import { ModalHeader } from './ModalHeader';
 import { useNavigationFade, useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
+import privacy from './privacy.json';
 import { type ReadingSettings, textSize } from './reading-settings';
 import { actionText, control, layout } from './ui';
 
@@ -96,6 +97,7 @@ const sections = [
   { title: 'Appearance', subtitle: 'App style, night mode, e-paper, and motion' },
   { title: 'Library', subtitle: 'Cover grid and reading progress' },
   { title: 'Reader', subtitle: 'Default page layout, gestures, and typography' },
+  { title: 'Privacy policy', subtitle: 'Device storage, network access, and deleting data' },
 ] as const;
 
 function SwitchRow({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
@@ -181,7 +183,12 @@ export function SettingsScreen({ settings, change, preferences, changePreference
       </> : section === 'Reader' ? <>
         <Text style={styles.scope}>Defaults for books you open for the first time</Text>
         <ReaderOptions settings={settings} change={change} />
-      </> : sections.map(({ title, subtitle }) => (
+      </> : section === 'Privacy policy' ? Object.entries(privacy).map(([heading, text]) => (
+        <View key={heading} style={styles.group}>
+          <Text accessibilityRole="header" style={styles.label}>{heading}</Text>
+          <Text selectable style={styles.policy}>{text}</Text>
+        </View>
+      )) : sections.map(({ title, subtitle }) => (
         <Pressable key={title} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={subtitle}
           style={styles.category} onPress={() => setSection(title)}>
           <View style={styles.categoryCopy}>
@@ -228,6 +235,7 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   categoryCopy: { flex: 1, gap: 4 },
   subtitle: { color: colors.muted, fontSize: 14 },
+  policy: { color: colors.ink, fontSize: 16, lineHeight: 24 },
   chevron: { width: 8, height: 8, marginRight: 5, borderTopWidth: 2, borderRightWidth: 2,
     borderColor: colors.muted, transform: [{ rotate: '45deg' }] },
   group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingVertical: 14, gap: 10 },

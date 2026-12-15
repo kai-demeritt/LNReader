@@ -69,6 +69,7 @@ export function ExtensionSettings({ server, reduceMotion, close, onKavitaConnect
         <ModalHeader title="Kavita" close={goBack} disabled={!!busy} />
         <ModalScrollView contentContainerStyle={styles.content}>
           <Text style={styles.statusText}>{server ? 'Connected to ' + server : 'Connect to your Kavita library.'}</Text>
+          <Text style={styles.statusText}>Only connect a server you trust. It receives your Auth Key, searches and book requests. Disconnect to remove the saved key.</Text>
           <View style={styles.field}>
             <Text style={styles.label}>Server address</Text>
             <TextInput accessibilityLabel="Kavita server address" value={address} onChangeText={setDraftAddress}

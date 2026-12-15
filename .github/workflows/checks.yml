@@ -30,6 +30,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: node scripts/privacy.mjs --check
       - run: npx expo install --check
       - name: Bundle iOS and Android
         env:
