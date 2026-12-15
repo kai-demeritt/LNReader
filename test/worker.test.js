@@ -5,7 +5,7 @@ const load = require('../test-support/ts-module');
 require('../scripts/build-worker.cjs');
 const worker = require('../src/worker.generated.js');
 
-async function execute(code, method) {
+async function execute(code, method, args = []) {
   const messages = [];
   let receive;
   const self = {
@@ -13,7 +13,7 @@ async function execute(code, method) {
     addEventListener(event, callback) { receive = callback; },
   };
   runInNewContext(worker, { self, URL, URLSearchParams, Headers, FormData, TextDecoder, TextEncoder, Response, AbortController });
-  await receive({ data: { type: 'run', code, method, args: [] } });
+  await receive({ data: { type: 'run', code, method, args } });
   return messages[0];
 }
 
@@ -140,4 +140,35 @@ test('binary requests respect typed array offsets and preserve non-UTF8 response
   await receive({ data: { type: 'response', request: 1, value } });
   await running;
   assert.deepEqual([...messages[1].value], bytes);
+});
+
+test('browse filters keep supported values, declared keys and untouched defaults across pages', async () => {
+  const { browseFilters } = load('browse-filters');
+  const code = `module.exports = {
+    filters: {
+      sort: {type:'Picker', label:'Sort', value:'new', options:[{label:'New',value:'new'},{label:'Old',value:'old'}]},
+      tags: {type:'XCheckbox', label:'Tags', value:{include:[],exclude:[]}, options:[{label:'Drama',value:'drama'}]},
+      author: {type:'Text', label:'Author', value:''},
+      hidden: {type:'Other', label:'Internal', value:123},
+    },
+    popularNovels(page, {filters}) {return {page,filters}},searchNovels(){},parseNovel(){},parseChapter(){}
+  }`;
+  const { filters } = (await execute(code, 'validate')).value;
+  assert.deepEqual(Array.from(browseFilters(filters), item => item.key), ['sort','tags','author']);
+  const selection = {sort:'old', tags:{include:[],exclude:['drama']}, extra:true};
+  const page = (await execute(code,'popularNovels',[2,{filters:selection}])).value;
+  assert.equal(page.page, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(page.filters)), {
+    sort:{type:'Picker',value:'old'}, tags:{type:'XCheckbox',value:selection.tags},
+    author:{type:'Text',value:''}, hidden:{type:'Other',value:123},
+  });
+  assert.equal((await execute(code,'popularNovels',[1,{}])).value.filters.sort.value,'new');
+});
+
+test('invalid plugin controls and ambiguous defaults are skipped', () => {
+  const { browseFilters } = load('browse-filters');
+  const item = {key:'sort', label:'Order', type:'Picker', value:'a', options:[{label:'A',value:'a'}]};
+  assert.equal(browseFilters([{...item,key:'constructor'}, {...item,label:'\u202eOrder'}, {...item,value:'b'},
+    {...item,options:Array(129).fill(item.options[0])}, {...item,options:[...item.options,...item.options]},
+    {...item,type:'XCheckbox',value:{include:['a'],exclude:['a']}}]).length,0);
 });

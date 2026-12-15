@@ -37,6 +37,13 @@ async function call(method, args) {
       assert.equal(++requests, 1);
       assert.equal(new URL(message.url).origin, 'https://www.royalroad.com');
       assert.equal(message.options.method, 'GET');
+      if (method === 'popularNovels' && args[0] === 2) {
+        const params = new URL(message.url).searchParams;
+        assert.equal(params.get('page'), '2');
+        assert.equal(params.get('orderBy'), 'rating');
+        assert.equal(params.get('tagsAdd'), 'action');
+        assert.equal(params.get('tagsRemove'), 'adventure');
+      }
       const value = { text: fixtures[method], url: message.url, status: 200 };
       void receive({ data: { type: 'response', request: message.request, value } });
     },
@@ -48,9 +55,13 @@ async function call(method, args) {
 }
 
 async function check() {
-  await call('validate', []);
+  const metadata = await call('validate', []);
+  const filters = load('browse-filters').browseFilters(metadata.filters);
+  assert.ok(filters.some(item => item.key === 'orderBy' && item.type === 'Picker'));
+  assert.ok(filters.some(item => item.key === 'genres' && item.type === 'XCheckbox'));
   const adapter = scriptSource((path, title) => ({ plugin: { path }, title }), call);
   const [popular] = await adapter.search('');
+  await adapter.search('', 2, { orderBy: 'rating', genres: { include: ['action'], exclude: ['adventure'] } });
   const [match] = await adapter.search('test');
   assert.equal(popular.plugin.path, 'fiction/42');
   assert.equal(match.plugin.path, popular.plugin.path);
@@ -58,6 +69,6 @@ async function check() {
   assert.equal(book.author, 'Author');
   assert.equal(book.chapters[0].title, 'First');
   assert.match(await adapter.chapter(book, book.chapters[0]), /<p>Fixture text\.<\/p>/);
-  console.log('Royal Road fixture passed: validation, browse, search, details and chapter.');
+  console.log('Royal Road fixture passed: validation, filtered browse, search, details and chapter.');
 }
 check().catch(error => { console.error(error.message); process.exitCode = 1; });

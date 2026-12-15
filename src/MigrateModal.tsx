@@ -1,3 +1,4 @@
+import type { FilterSelection } from './browse-filters';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,7 +18,7 @@ export type SearchableSource = {
   id: string;
   label: string;
   paged?: boolean;
-  search: (query: string, signal: AbortSignal, page?: number) => Promise<Novel[]>;
+  search: (query: string, signal: AbortSignal, page?: number, filters?: FilterSelection) => Promise<Novel[]>;
 };
 
 type SourceSectionState = { loading: boolean; books: Novel[]; error?: string };

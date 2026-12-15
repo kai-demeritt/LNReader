@@ -1,3 +1,4 @@
+import { browseFilters, type BrowseFilter } from './browse-filters';
 import { sourceText } from './extension-http';
 import { https, installationOrigins, parseCatalog, parseIndex, type Entry, type Repository } from './extension-policy';
 import { runExtension } from './extension-executor';
@@ -9,7 +10,7 @@ export type PluginId = string;
 export type RepositoryPlugin = Entry;
 export type PluginRepository = Repository;
 type PluginSwitch = { key: string; label: string; initial: boolean };
-export type Installed = Omit<Entry, 'inline'> & { repositoryUrl: string; switches?: PluginSwitch[] };
+export type Installed = Omit<Entry, 'inline'> & { repositoryUrl: string; switches?: PluginSwitch[]; filters?: BrowseFilter[] };
 
 function pluginSwitches(value: unknown) {
   const switches = new Map<string, PluginSwitch>();
@@ -140,19 +141,24 @@ export async function enablePlugin(id: string, repositoryUrl: string, post = fal
   const { inline, ...manifest } = entry;
   if (origins.length) manifest.origins = origins;
   let switches: PluginSwitch[] | undefined;
+  let filters: BrowseFilter[] | undefined;
   let payload: string;
   if (entry.kind === 'catalog') {
     payload = inline ?? JSON.stringify(parseCatalog(JSON.parse(await sourceText(entry.url, repositoryUrl)), entry.url));
   } else {
     payload = await sourceText(entry.url, entry.url);
-    switches = pluginSwitches(await runExtension({ code: payload, site: entry.site, method: 'validate', args: [] }));
+    const metadata = await runExtension({ code: payload, site: entry.site, method: 'validate', args: [] });
+    if (metadata && typeof metadata === 'object') {
+      switches = pluginSwitches('switches' in metadata ? metadata.switches : undefined);
+      filters = browseFilters('filters' in metadata ? metadata.filters : undefined);
+    }
   }
   // Never replace a working installation until the complete update has passed validation.
   if (JSON.stringify(lookup()) !== JSON.stringify(entry) || !permitted(entry)) {
     throw new Error('The repository changed. Review the source again.');
   }
   if (entry.kind === 'script') manifest.allowPost = post;
-  replaceExtension(id, JSON.stringify({ ...manifest, repositoryUrl, switches }), payload);
+  replaceExtension(id, JSON.stringify({ ...manifest, repositoryUrl, switches, filters }), payload);
   return pluginSettings();
 }
 

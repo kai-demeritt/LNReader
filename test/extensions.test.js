@@ -265,10 +265,10 @@ test('only reviewed switch keys can change a script’s local preferences', asyn
   t.after(() => db.close());
   const manager = load('plugin-repositories', {
     './extension-policy': policy,
-    './extension-executor': { runExtension: async () => [
+    './extension-executor': { runExtension: async () => ({ switches: [
       { key: 'showNotes', label: 'Include notes', initial: true },
       { key: 'bad', label: 'Invisible\u202e' }, { key: '__proto__', label: 'Invalid key' },
-    ] },
+    ] }) },
     './extension-http': { sourceText: async url => url === base ? JSON.stringify([
       { id: 'notes', name: 'Notes', version: '1', site: base, url: 'script.js', rating: 'general' },
     ]) : 'fixture' },

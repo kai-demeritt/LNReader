@@ -10,6 +10,7 @@ module.exports = function load(name, dependencies = {}, env = {}) {
   runInNewContext(outputText, {
     __DEV__: false, process: { env }, exports: api, URL, FormData, TextDecoder, AbortController, setTimeout, clearTimeout,
     require(id) {
+      if (id === './browse-filters') return load('browse-filters');
       if (id === 'react-native-url-polyfill') return { URL };
       if (!Object.hasOwn(dependencies, id)) throw new Error('Unexpected dependency ' + id);
       return dependencies[id];

@@ -92,17 +92,25 @@ serve('message', async ({ data }) => {
       if (typeof plugin[method] !== 'function') throw new Error('Missing extension method: ' + method);
     }
     if (data.method === 'popularNovels') {
+      const overrides = data.args[1].filters ?? {};
       data.args[1].filters = Object.fromEntries(Object.entries(plugin.filters ?? {})
-        .map(([key, { type, value }]) => [key, { type, value }]));
+        .map(([key, { type, value }]) => [key, { type, value: Object.hasOwn(overrides, key) ? overrides[key] : value }]));
     }
     if (data.method === 'parsePage' && typeof plugin.parsePage !== 'function') {
       throw new Error('Missing extension method: parsePage');
     }
     const value = data.method === 'validate'
-      ? Object.entries(plugin.pluginSettings ?? {})
-        .filter(([, setting]) => setting?.type === 'Switch')
-        .slice(0, 12)
-        .map(([key, setting]) => ({ key, label: setting.label, initial: setting.value === true }))
+      ? {
+        filters: Object.entries(plugin.filters ?? {}).slice(0, 24).map(([key, filter]) => ({
+          key, type: filter?.type, label: filter?.label, value: filter?.value,
+          options: Array.isArray(filter?.options) && filter.options.length <= 128
+            ? filter.options.map(option => ({ label: option?.label, value: option?.value })) : undefined,
+        })),
+        switches: Object.entries(plugin.pluginSettings ?? {})
+          .filter(([, setting]) => setting?.type === 'Switch')
+          .slice(0, 12)
+          .map(([key, setting]) => ({ key, label: setting.label, initial: setting.value === true })),
+      }
       : await plugin[data.method](...data.args);
     const saved = changed ? JSON.stringify(Object.fromEntries(values)) : undefined;
     if (saved && saved.length > 32768) throw new Error('Extension storage limit reached.');

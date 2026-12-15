@@ -18,9 +18,9 @@ export function scriptSource(
   call: (method: ExtensionCall['method'], args: ExtensionCall['args']) => Promise<unknown>,
 ): Source {
   return {
-    async search(query, page = 1) {
+    async search(query, page = 1, filters) {
       const search = query.trim();
-      const items = await call(search ? 'searchNovels' : 'popularNovels', search ? [search, page] : [page, {}]);
+      const items = await call(search ? 'searchNovels' : 'popularNovels', search ? [search, page] : [page, filters ? { filters } : {}]);
       if (!Array.isArray(items)) throw new Error('The extension did not return a book list.');
       return items.slice(0, 200).flatMap((item): Novel[] => {
         const entry = entryObject(item);

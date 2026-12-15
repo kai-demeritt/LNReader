@@ -1,3 +1,4 @@
+import type { FilterSelection } from './browse-filters';
 import { strFromU8 } from 'fflate';
 import { URL } from 'react-native-url-polyfill';
 import { maxEpubBytes, openEpub } from './epub';
@@ -14,7 +15,7 @@ export type Novel = {
 };
 export type Repository = { url: string; name: string; novels: Novel[] };
 export type Source = {
-  search(query: string, page?: number): Promise<Novel[]>;
+  search(query: string, page?: number, filters?: FilterSelection): Promise<Novel[]>;
   details(novel: Novel): Promise<Novel>;
   chapter(novel: Novel, chapter: Chapter): Promise<string>;
 };
