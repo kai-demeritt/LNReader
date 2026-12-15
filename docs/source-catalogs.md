@@ -101,29 +101,29 @@ The adapter accepts a CommonJS export or default export with `popularNovels(page
 
 ### Reviewing a rendered page
 
-Community builds from current source support `@libs/fetch.fetchViaWebview(url)`. This feature is newer than the v0.2.0-community.1 APK. Each task can ask for one page on an approved origin. The reader prompts before opening the page and again before sharing a filtered copy. The page can load third-party resources. Only open public pages you trust and have permission to use.
+Community prerelease 2 adds support for `@libs/fetch.fetchViaWebview(url)`. Each task can ask for one page on an approved origin. The reader prompts before opening the page and again before sharing a filtered copy. The page can load third-party resources. Only open public pages you trust and have permission to use.
 
 Tap **Review page** to inspect the text. **Show filtered HTML** displays the exact markup the extension will receive. **Share with extension** returns `{ ok: true, html }`. Cancelling returns `{ ok: false, html: '' }`. Expired tasks and changes to the installed extension can abort the request. Some sites block page review. If a page does not respond, cancel the request. The reader ignores script-supplied selectors and timing options. It does not automate site checks or pass browser cookies to the extension.
 
 ### Reviewing network access
 
-In Community builds from current source, **Review access** shows the script publisher and allowed sites before you install, reinstall or update. GET is the default, including when the publisher requests POST. Turn on **Allow POST** only if needed. It lets the extension submit data to every listed site.
+In Community prerelease 2, **Review access** shows the script publisher and allowed sites before you install, reinstall or update. GET is the default, including when the publisher requests POST. Turn on **Allow POST** only if needed. It lets the extension submit data to every listed site.
 
 An index entry can request other sites and POST with `"permissions": { "origins": ["https://cdn.example.org"], "post": true }`. If an older index omits an API or image site, verify its address independently before adding it. Enter the full HTTPS origin under **Additional site**, tap **Add**, then review the list before installing. Use the exact site, such as `https://api.example.org`, without paths or wildcards. The limit of three extra sites includes those in the index. An error reporting a blocked site does not establish that the site is trustworthy.
 
-Check active grants under **Browse → Extensions → Installed**. Reinstall to change them. Every update or reinstall resets POST and manually added sites. These controls are newer than Community prerelease 1, which uses publisher-declared permissions.
+Check active grants under **Browse → Extensions → Installed**. Reinstall to change them. Updating or reinstalling an extension resets POST and manually added sites. These controls are newer than Community prerelease 1, which uses publisher-declared permissions.
 
 ### Request formats
 
-Requests can set Accept, Accept-Language, Content-Type and X-Requested-With. POST accepts JSON, plain text and URL-encoded strings of up to 32,768 characters. Current `main` also accepts text-only multipart forms with up to 64 fields within the same size limit. The host refuses file uploads, redirects, cookies and authorization headers.
+Requests can set Accept, Accept-Language, Content-Type and X-Requested-With. POST accepts JSON, plain text and URL-encoded strings of up to 32,768 characters. Community prerelease 2 also accepts text-only multipart forms with up to 64 fields within the same size limit. The host refuses file uploads, redirects, cookies and authorization headers.
 
-For gRPC-Web, Community builds from current source accept a typed array or ArrayBuffer as the POST body with `Content-Type: application/grpc-web+proto`. Send one uncompressed message with a five-byte header, up to 32,768 bytes including the header. Read the response with `response.arrayBuffer()`. The extension must handle the message and trailer frames. A separate API origin must appear in the approved sites list. Approving POST alone never grants another origin. This transport is newer than the first Community APK.
+For gRPC-Web, Community prerelease 2 accepts a typed array or ArrayBuffer as the POST body with `Content-Type: application/grpc-web+proto`. Send one uncompressed message with a five-byte header, up to 32,768 bytes including the header. Read the response with `response.arrayBuffer()`. The extension must handle the message and trailer frames. A separate API origin must appear in the approved sites list. Approving POST alone never grants another origin.
 
 A disposable Web Worker runs each call in a separate WebView. The host permits up to 12 credential-free HTTPS requests per call to approved sites, with a 20-second deadline. Use `@libs/fetch` for requests and `@libs/storage` for per-installation JSON preferences (32,768 characters, cleared on update or uninstall). See [worker packages](../worker/packages.ts) for available helpers. The runtime is experimental and unaudited. Only install trusted code. An index listing does not establish permission to access a site or redistribute content.
 
-### Source preferences on main
+### Source preferences
 
-On current `main`, a script can expose up to 12 switches through `pluginSettings`. Install or reinstall the source to see the switches under **Browse → Extensions → Installed**. The script reads each selection by key with `storage.get(key)` from `@libs/storage`. Apply the declared default when the key is unset. Reinstalling, updating or removing a plugin clears its preferences. Text and password inputs are unsupported.
+In Community prerelease 2, a script can expose up to 12 switches through `pluginSettings`. Install or reinstall the source to see the switches under **Browse → Extensions → Installed**. The script reads each selection by key with `storage.get(key)` from `@libs/storage`. Apply the declared default when the key is unset. Reinstalling, updating or removing a plugin clears its preferences. Text and password inputs are unsupported.
 
 ## Offline compatibility checks
 

@@ -20,8 +20,8 @@ test('store and community have separate app identifiers and release policies', (
     assert.equal(externalPlugins, community);
     if (community) {
       assert.equal(native.version, '0.2.0');
-      assert.equal(native.android.versionCode, 2);
-      assert.equal(native.ios.buildNumber, '2');
+      assert.equal(native.android.versionCode, 3);
+      assert.equal(native.ios.buildNumber, String(native.android.versionCode));
     }
     assert.equal(native.android.package, config.android.package + (community ? '.community' : ''));
     assert.equal(native.ios.bundleIdentifier, config.ios.bundleIdentifier + (community ? '.community' : ''));

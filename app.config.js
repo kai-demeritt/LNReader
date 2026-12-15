@@ -7,7 +7,7 @@ module.exports = ({ config }) => {
     ...config,
     name: 'LNReader Community',
     version: '0.2.0',
-    ios: { ...config.ios, buildNumber: '2', bundleIdentifier: config.ios.bundleIdentifier + '.community' },
-    android: { ...config.android, versionCode: 2, package: config.android.package + '.community' },
+    ios: { ...config.ios, buildNumber: '3', bundleIdentifier: config.ios.bundleIdentifier + '.community' },
+    android: { ...config.android, versionCode: 3, package: config.android.package + '.community' },
   };
 };
