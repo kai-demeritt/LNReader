@@ -42,7 +42,7 @@ export function ExtensionBrowser({ url, publisher, name, finish }: Props) {
   }
   useEffect(() => {
     if (!reading) return;
-    const timer = setTimeout(() => fail('Could not read this page.'), 5000);
+    const timer = setTimeout(() => fail('This page did not respond. It may block review. Retry or cancel.'), 5000);
     return () => clearTimeout(timer);
   }, [reading]);
 
@@ -58,7 +58,7 @@ export function ExtensionBrowser({ url, publisher, name, finish }: Props) {
       setCopy(browserCopy(data.html, url));
       setStage('review');
     } catch (cause) {
-      fail(cause instanceof Error ? cause.message : 'Could not read this page.');
+      fail(cause instanceof Error ? cause.message : 'This page did not respond. It may block review. Retry or cancel.');
     }
   }
 
