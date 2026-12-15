@@ -111,7 +111,6 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     }
     setSections(initial);
 
-    const hasRemote = activeSources.some((entry) => entry.id !== `${pluginFilterPrefix}lnreader-samples`);
     const timer = setTimeout(() => {
       for (const source of activeSources) {
         void source.search(query, controller.signal)
@@ -131,7 +130,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
             }));
           });
       }
-    }, hasRemote ? 300 : 0);
+    }, 300);
 
     return () => {
       clearTimeout(timer);
@@ -259,7 +258,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
           )}
           {!orderedSources.length && (
             <Text style={styles.secondary}>
-              No sources enabled. Enable the sample or connect Kavita in Extensions.
+              No sources enabled. Connect Kavita in Extensions to browse your server.
             </Text>
           )}
           {!sourceId ? orderedSources.map((source) => {

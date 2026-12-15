@@ -2,10 +2,6 @@
 
 Open **Browse → Extensions** to enable a source. Return to **Sources** and tap a book to see its details, open a chapter or add it to a library.
 
-## Try it offline
-
-Choose **Enable sample**, then **Browse** under LNReader Samples. Open *The Lantern at Low Tide* and tap **Start Reading**. Both chapters are bundled with the app. No server, account or repository is needed.
-
 ## Connect Kavita
 
 1. Under **Kavita**, tap **Install** to activate the built-in client. Enter the HTTPS base URL of your server and an Auth Key from [Kavita’s third-party client settings](https://wiki.kavitareader.com/guides/user-settings/3rdpartyclients/).
@@ -25,4 +21,4 @@ For local plugin development, set `EXPO_PUBLIC_DEV_PLUGINS=1` in `.env.local` an
 
 The runtime implements a subset of the [upstream plugin API](https://github.com/LNReader/lnreader-plugins). Interactive web verification and protobuf requests are unsupported. Repository entries do not establish permission to access or redistribute works. Use content and services you are authorized to access.
 
-Release builds omit the external JavaScript executor, even when the development switch is set. They include the sample and the built-in Kavita integration.
+Release builds omit the external JavaScript executor, even when the development switch is set. They include the built-in Kavita integration.

@@ -33,7 +33,6 @@ function db() {
       FOREIGN KEY (library_id) REFERENCES libraries(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS book_activity (id TEXT PRIMARY KEY, opened_at INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS hidden_samples (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS online_books (
       id TEXT PRIMARY KEY, novel TEXT NOT NULL, added_at INTEGER NOT NULL
     );
@@ -83,6 +82,16 @@ function db() {
       PRAGMA user_version = 4;
       COMMIT;
     `);
+  }
+  if (version < 5) {
+    // Retire only the bundled story. Imported copies have distinct file-based IDs.
+    const id = 'online:lnreader-samples:lantern-at-low-tide';
+    connection.withTransactionSync(() => {
+      connection.execSync('DROP TABLE IF EXISTS hidden_samples');
+      deleteBookRecords(connection, id);
+      connection.runSync("DELETE FROM settings WHERE key = 'source:bundled-sample'");
+      connection.execSync('PRAGMA user_version = 5');
+    });
   }
   database = connection;
   return connection;
@@ -220,22 +229,21 @@ export function setBookLibrary(id: string, libraryId: number, included: boolean)
   }
 }
 
-export function hiddenSampleIds() {
-  return new Set(db().getAllSync<{ id: string }>('SELECT id FROM hidden_samples').map(({ id }) => id));
+function deleteBookRecords(connection: SQLiteDatabase, id: string) {
+  connection.runSync('DELETE FROM online_books WHERE id = ?', id);
+  connection.runSync('DELETE FROM library_books WHERE book_id = ?', id);
+  connection.runSync('DELETE FROM metadata WHERE id = ?', id);
+  connection.runSync('DELETE FROM progress WHERE id = ?', id);
+  connection.runSync('DELETE FROM chapter_read_states WHERE book_id = ?', id);
+  connection.runSync('DELETE FROM book_activity WHERE id = ?', id);
+  connection.runSync("DELETE FROM settings WHERE key = ? OR (key = 'last-open-book' AND value = ?)",
+    `book-settings:${id}`, id);
 }
 
 export function removeBookData(id: string, deleteFile?: () => void) {
   const connection = db();
   connection.withTransactionSync(() => {
-    const online = connection.runSync('DELETE FROM online_books WHERE id = ?', id).changes;
-    if (!deleteFile && !online) connection.runSync('INSERT OR IGNORE INTO hidden_samples (id) VALUES (?)', id);
-    connection.runSync('DELETE FROM library_books WHERE book_id = ?', id);
-    connection.runSync('DELETE FROM metadata WHERE id = ?', id);
-    connection.runSync('DELETE FROM progress WHERE id = ?', id);
-    connection.runSync('DELETE FROM chapter_read_states WHERE book_id = ?', id);
-    connection.runSync('DELETE FROM book_activity WHERE id = ?', id);
-    connection.runSync("DELETE FROM settings WHERE key = ? OR (key = 'last-open-book' AND value = ?)",
-      `book-settings:${id}`, id);
+    deleteBookRecords(connection, id);
     deleteFile?.();
   });
 }

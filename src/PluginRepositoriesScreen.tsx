@@ -10,7 +10,7 @@ import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import {
-  bundledSampleRepositoryUrl, importPluginRepository, officialPluginRepositoryUrl, pluginName, removePluginRepository,
+  importPluginRepository, officialPluginRepositoryUrl, pluginName, removePluginRepository,
   type PluginId, type PluginRepository, type PluginSettings, type RepositoryPlugin,
 } from './plugin-repositories';
 import { externalPlugins } from './plugin-runtime';
@@ -116,7 +116,6 @@ function RepositoryModal({
       await onEnable(plugin.id, repository.url);
       hapticSuccess();
     });
-    if (repository.url === bundledSampleRepositoryUrl) return install();
     const action = state.enabled.includes(plugin.id) ? 'Update' : 'Enable';
     const origin = new URL(plugin.url).origin;
     Alert.alert(
@@ -266,13 +265,6 @@ export function ExtensionsCatalog({
 
   return (
     <View style={styles.section}>
-      {!state.enabled.includes('lnreader-samples') && <View style={styles.row}>
-        <Text style={styles.title}>LNReader Samples</Text>
-        <Text style={styles.secondary}>Try The Lantern at Low Tide offline. Two chapters are included.</Text>
-        <View style={styles.actions}>
-          {button('Enable sample', () => onEnable('lnreader-samples', bundledSampleRepositoryUrl), true)}
-        </View>
-      </View>}
       {state.enabled.length > 0 && <>
         <Text accessibilityRole="header" style={styles.sectionHeader}>Enabled sources</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}
@@ -313,7 +305,7 @@ export function ExtensionsCatalog({
         {busy && <ActivityIndicator accessibilityLabel="Updating extensions" color={colors.accent} />}
         {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
 
-        {state.repositories.filter((repo) => repo.url !== bundledSampleRepositoryUrl).map((repository) => {
+        {state.repositories.map((repository) => {
           const repoTitle = repository.url === officialPluginRepositoryUrl
             ? 'LNReader repository'
             : 'Imported repository';
@@ -352,7 +344,7 @@ export function ExtensionsCatalog({
         })}
       </>}
       {!externalPlugins && error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      <Text accessibilityRole="header" style={[styles.sectionHeader, styles.spacedHeader]}>Kavita</Text>
+      <Text accessibilityRole="header" style={[styles.sectionHeader, styles.spacedHeader]}>Built-in sources</Text>
       <View style={styles.row}>
         <Text style={styles.title}>Kavita</Text>
         <Text style={styles.secondary}>

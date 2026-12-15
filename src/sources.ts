@@ -3,7 +3,7 @@ import { URL } from 'react-native-url-polyfill';
 import { maxEpubBytes, openEpub } from './epub';
 import { readKavitaChapter, resolveKavitaNovel } from './kavita';
 import {
-  defaultPluginFilters, loadInstalledPlugin, type PluginInstance, resolvePluginAssetUrl,
+  defaultPluginFilters, loadInstalledPlugin, resolvePluginAssetUrl,
 } from './plugin-runtime';
 
 export type Chapter = { id: string; title: string; url?: string; kavitaFile?: { id: number; index?: number } };
@@ -171,19 +171,10 @@ export function catalogSource(repository: Repository): Source {
   };
 }
 
-// These modules ship with the app. Repository entries can also load dynamically from downloaded bundles.
-const bundledReadingPlugins: Record<string, PluginInstance> = {
-  'lnreader-samples': require('./bundled-plugins/lnreader-samples.js').default as PluginInstance,
-};
-
-function resolvePluginInstance(id: string): PluginInstance {
-  return bundledReadingPlugins[id] ?? loadInstalledPlugin(id);
-}
-
 export function pluginSource(id: string): Source {
   return {
     async search(query) {
-      const plugin = resolvePluginInstance(id);
+      const plugin = loadInstalledPlugin(id);
       const search = query.trim();
       const items = search
         ? await plugin.searchNovels(search, 1)
@@ -199,7 +190,7 @@ export function pluginSource(id: string): Source {
     },
     async details(novel) {
       if (!novel.plugin) throw new Error('Missing plugin book path.');
-      const plugin = resolvePluginInstance(id);
+      const plugin = loadInstalledPlugin(id);
       const parsed = await plugin.parseNovel(novel.plugin.path);
       let chapterItems = parsed.chapters ?? [];
       if (!chapterItems.length && plugin.parsePage && parsed.totalPages && parsed.totalPages > 0) {
@@ -215,7 +206,7 @@ export function pluginSource(id: string): Source {
       };
     },
     async chapter(_, chapter) {
-      const plugin = resolvePluginInstance(id);
+      const plugin = loadInstalledPlugin(id);
       const body = await plugin.parseChapter(chapter.id);
       if (!body.trim()) throw new Error('The source returned an empty chapter.');
       return body;

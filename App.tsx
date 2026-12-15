@@ -283,7 +283,7 @@ function onlineLocation(novel: Novel): Location {
 
 async function readOnlineChapter(novel: Novel, chapter: Chapter, signal: AbortSignal) {
   // Older development builds stored third-party HTML in the local chapter cache.
-  if (!externalPlugins && novel.plugin && novel.plugin.id !== 'lnreader-samples') {
+  if (!externalPlugins && novel.plugin) {
     throw new Error('This book requires a development source.');
   }
   return downloadedChapter(novel.id, chapter.id) ?? fetchNovelChapter(novel, chapter, signal);

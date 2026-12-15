@@ -23,6 +23,6 @@ node scripts/check-release.mjs
 npm audit --audit-level=high
 ```
 
-For reading changes, try both layouts, light and dark themes, a cold launch and an offline resume. The [sample files](assets/samples/README.md) are suitable for testing. For storage changes, test an upgrade with saved progress before testing a new install.
+For reading changes, try both layouts, light and dark themes, a cold launch and an offline resume. Use your own DRM-free files for testing. For storage changes, test an upgrade with saved progress before testing a new install.
 
 Edit `src/privacy.json` and run `node scripts/privacy.mjs` when data handling changes. Keep signing files, service keys, private hostnames and personal reading material out of commits, logs and screenshots. Report sensitive problems through [the security policy](SECURITY.md).
