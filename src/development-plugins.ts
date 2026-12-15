@@ -34,12 +34,21 @@ export function scriptSource(
       if (!novel.plugin) throw new Error('Missing extension book path.');
       const details = entryObject(await call('parseNovel', [novel.plugin.path]));
       const chapters = new Map<string, string>();
-      if (Array.isArray(details.chapters)) {
-        for (const chapter of details.chapters.slice(0, 5000)) {
+      const pages = details.totalPages ?? 1;
+      if (typeof pages !== 'number' || !Number.isInteger(pages) || pages < 1 || pages > 50) {
+        throw new Error('Expected between 1 and 50 chapter pages.');
+      }
+      const firstPage = Array.isArray(details.chapters) && details.chapters.length > 0;
+      for (let page = 1; page <= pages; page++) {
+        const data = page === 1 && (firstPage || details.totalPages == null)
+          ? details : entryObject(await call('parsePage', [novel.plugin.path, String(page)]));
+        if (!Array.isArray(data.chapters)) throw new Error('Missing chapter list for page ' + page);
+        for (const chapter of data.chapters) {
           const item = entryObject(chapter);
           const path = entryText(item.path);
           const title = entryText(item.name, 350);
           if (path && title) chapters.set(path, title);
+          if (chapters.size > 5000) throw new Error('This source exceeds the 5,000 chapter limit.');
         }
       }
       return { ...novel, cover: book(novel.plugin.path, novel.title, entryText(details.cover)).cover ?? novel.cover, title: entryText(details.name, 350) ?? novel.title,

@@ -2,7 +2,9 @@ export type ExtensionCall = {
   id?: string;
   code: string;
   site: string;
-  method: 'validate' | 'popularNovels' | 'searchNovels' | 'parseNovel' | 'parseChapter';
+  origins?: string[];
+  allowPost?: boolean;
+  method: 'validate' | 'popularNovels' | 'searchNovels' | 'parseNovel' | 'parsePage' | 'parseChapter';
   args: (string | number | object)[];
 };
 

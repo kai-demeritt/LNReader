@@ -33,3 +33,22 @@ test('script chapters are rebuilt with no executable markup, attributes or exter
     '<p class="a">hello &amp; <b>world</b></p><script>text</script><img src="https://invalid.example/">');
   assert.equal(await source.chapter({}, {}), '<p>hello &amp; <b>world</b></p>');
 });
+
+test('chapter pages use string page numbers and deduplicate stable paths in order', async () => {
+  const runtime = load('development-plugins', { './ExtensionExecutor': {}, './chapter-markup': {} });
+  const pages = [];
+  const chapter = n => ({ name: 'Part ' + n, path: 'p' + n });
+  let totalPages = 3;
+  const source = runtime.scriptSource(() => ({}), async (method, args) => {
+    if (method === 'parseNovel') return { totalPages, chapters: [chapter(1)] };
+    assert.equal(method, 'parsePage');
+    pages.push(args[1]);
+    return { chapters: [chapter(Number(args[1]) - 1), chapter(args[1])] };
+  });
+  const book = { plugin: { path: 'work' } };
+  const result = await source.details(book);
+  assert.deepEqual(pages, ['2', '3']);
+  assert.deepEqual(Array.from(result.chapters, chapter => chapter.id), ['p1', 'p2', 'p3']);
+  totalPages = 51;
+  await assert.rejects(source.details(book), /50/);
+});
