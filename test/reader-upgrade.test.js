@@ -9,7 +9,10 @@ const ts = require('typescript');
 function openReader(db) {
   const connection = {
     execSync: sql => db.exec(sql),
-    runSync: (sql, ...values) => db.prepare(sql).run(...values),
+    runSync(sql, ...values) {
+      const { changes, lastInsertRowid } = db.prepare(sql).run(...values);
+      return { changes, lastInsertRowId: lastInsertRowid };
+    },
     getFirstSync: (sql, ...values) => db.prepare(sql).get(...values),
     getAllSync: (sql, ...values) => db.prepare(sql).all(...values),
     withTransactionSync(fn) {
@@ -114,5 +117,77 @@ test('offline browse only returns downloaded, isolated books grouped by source a
   assert.equal(reader.downloadedPluginBooks('wells').size, 1);
   reader.removeDownloadedChapters('a');
   assert.equal(reader.downloadedPluginBooks('wells').size, 0);
+  db.close();
+});
+
+test('source migration transfers noncontiguous read and unread marks, settings, history and library membership', () => {
+  const db = new DatabaseSync(':memory:');
+  const reader = openReader(db);
+  const saved = { id: 'old', chapters: ['A', 'B', 'C'].map(title => ({ id: title, title })) };
+  const target = { id: 'new', chapters: ['Intro', 'b', 'C', 'A'].map(title => ({ id: 'new-' + title, title })) };
+  reader.saveNovel(saved);
+  const library = reader.createLibrary('Favourites');
+  reader.setBookLibrary(saved.id, library.id, true);
+  reader.setChaptersRead(saved.id, ['A', 'C'], true);
+  reader.setChaptersRead(saved.id, ['B'], false);
+  reader.saveDownloadedChapter(saved.id, 'A', 'local only');
+  reader.saveProgress(saved.id, { position: 3, total: 3, fraction: 0.45 });
+  reader.saveSetting('book-settings:old', 'preferences');
+  reader.saveSetting('last-open-book', 'old');
+  reader.recordBookOpened(saved.id, saved);
+  const plan = reader.planMigration(saved.id, target);
+  assert.equal(plan.downloads, 1);
+  assert.equal(plan.unmatched, 0);
+  assert.equal(plan.progress.total, 4);
+  assert.equal(reader.downloadedChapter(saved.id, 'A'), 'local only');
+  reader.migrateNovel(saved.id, target);
+  assert.equal(reader.savedNovel('old'), undefined);
+  assert.equal(reader.downloadedChapter(saved.id, 'A'), undefined);
+  assert.equal(reader.downloadedChapter(target.id, 'new-A'), undefined);
+  assert.deepEqual({ ...reader.progressFor(target.id) }, { position: 3, total: 4, fraction: 0.45 });
+  assert.deepEqual(Object.fromEntries(reader.chapterReadStates(target.id)), {
+    'new-A': true, 'new-b': false, 'new-C': true,
+  });
+  assert.equal(reader.setting('book-settings:new'), 'preferences');
+  assert.equal(reader.setting('last-open-book'), 'new');
+  assert.equal(reader.readingHistory()[0].novel.id, 'new');
+  assert.equal(reader.libraryMemberships()[0].bookId, 'new');
+  assert.equal(reader.libraryMemberships()[0].libraryId, library.id);
+  db.close();
+});
+
+test('a partial feed cannot shift read marks to unrelated chapters by position', () => {
+  const db = new DatabaseSync(':memory:');
+  const reader = openReader(db);
+  const source = { id: 'feed', royalRoad: { fictionId: '1' },
+    chapters: [{ id: '9', title: 'Nine' }, { id: '10', title: 'Ten' }] };
+  const target = { id: 'edition', chapters: [{ id: 'a', title: 'Ten' }, { id: 'b', title: 'Other' }] };
+  reader.saveNovel(source);
+  reader.setChaptersRead(source.id, ['9'], true);
+  reader.saveProgress(source.id, { position: 2, total: 2, fraction: 0.2 });
+  const plan = reader.planMigration(source.id, target);
+  assert.equal(plan.unmatched, 1);
+  assert.equal(plan.positional, false);
+  reader.migrateNovel(source.id, target);
+  assert.equal(reader.progressFor(target.id).position, 1);
+  assert.equal(reader.chapterReadStates(target.id).size, 0);
+  db.close();
+});
+
+test('migration refuses collisions and rolls back all changes if removal fails', () => {
+  const db = new DatabaseSync(':memory:');
+  const reader = openReader(db);
+  const original = { id: 'original', chapters: [{ id: '1', title: 'Story' }] };
+  reader.saveNovel(original);
+  reader.saveNovel({ ...original, id: 'existing' });
+  reader.saveDownloadedChapter(original.id, '1', 'original text');
+  for (const id of ['original', 'existing']) {
+    assert.throws(() => reader.migrateNovel(original.id, { ...original, id }), /already/);
+  }
+  db.exec("CREATE TRIGGER fail BEFORE DELETE ON online_books BEGIN SELECT RAISE(ABORT, 'write failed'); END");
+  assert.throws(() => reader.migrateNovel(original.id, { ...original, id: 'replacement' }), /write failed/);
+  assert.equal(reader.savedNovel('replacement'), undefined);
+  assert.equal(reader.downloadedChapter(original.id, '1'), 'original text');
+  assert.equal(reader.savedNovel('existing').id, 'existing');
   db.close();
 });

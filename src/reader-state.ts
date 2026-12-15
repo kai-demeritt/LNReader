@@ -462,49 +462,82 @@ export function setKavitaInstalled(installed: boolean) {
   saveSetting('extension:kavita:installed', installed ? 'true' : 'false');
 }
 
-export function migrateNovel(fromId: string, toNovel: Novel) {
-  const oldProgress = progressFor(fromId);
-  const oldRead = chapterReadStates(fromId);
-  const oldMemberships = libraryMemberships()
-    .filter(({ bookId }) => bookId === fromId)
-    .map(({ libraryId }) => libraryId);
-  const oldSettings = setting(`book-settings:${fromId}`);
-  const total = toNovel.chapters.length;
-  const readCount = oldRead.size > 0 ? oldRead.size : Math.max(0, (oldProgress?.position ?? 1) - 1);
+export function planMigration(fromId: string, target: Novel) {
+  const source = savedNovel(fromId);
+  if (!source) throw new Error('This book is no longer in your library.');
+  if (fromId === target.id || savedNovel(target.id)) throw new Error('This edition is already in your library.');
+  if (!target.chapters.length || target.royalRoad) throw new Error('Choose an edition with readable chapters.');
+  if (new Set(target.chapters.map(chapter => chapter.id)).size !== target.chapters.length) {
+    throw new Error('The new source returned duplicate chapter IDs.');
+  }
 
-  db().withTransactionSync(() => {
-    db().runSync(
-      'INSERT INTO online_books (id, novel, added_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET novel = excluded.novel',
-      toNovel.id, JSON.stringify(toNovel), Date.now(),
-    );
-    for (const libraryId of oldMemberships) {
-      if (libraryId !== allBooksLibraryId) {
-        db().runSync('INSERT OR IGNORE INTO library_books (library_id, book_id) VALUES (?, ?)', libraryId, toNovel.id);
+  // IDs are scoped to each provider. Match unique titles before considering positions.
+  function titles(book: Novel) {
+    const map = new Map<string, number>();
+    book.chapters.forEach(({ title }, index) => {
+      const key = title.trim().replace(/\s+/g, ' ').toLowerCase();
+      if (key) map.set(key, map.has(key) ? -1 : index);
+    });
+    return map;
+  }
+  const oldTitles = titles(source);
+  const newTitles = titles(target);
+  const matches = new Map<number, number>();
+  for (const [title, index] of oldTitles) {
+    const next = newTitles.get(title);
+    if (index >= 0 && next !== undefined && next >= 0) matches.set(index, next);
+  }
+  const used = new Set(matches.values());
+  // A legacy RSS listing only contains recent releases. Its first item may be chapter 200.
+  let positional = false;
+  if (!source.royalRoad && source.chapters.length === target.chapters.length) {
+    source.chapters.forEach((_, index) => {
+      if (!matches.has(index) && !used.has(index)) {
+        matches.set(index, index);
+        positional = true;
       }
+    });
+  }
+
+  const oldStates = chapterReadStates(fromId);
+  const states = new Map<string, boolean>();
+  for (const [index, next] of matches) {
+    const read = oldStates.get(source.chapters[index].id);
+    if (read !== undefined) states.set(target.chapters[next].id, read);
+  }
+  const old = progressFor(fromId);
+  const current = old && matches.get(old.position - 1);
+  const progress = old && current !== undefined
+    ? { ...old, position: current + 1, total: target.chapters.length } : undefined;
+  return {
+    progress, states, positional, unmatched: oldStates.size - states.size,
+    missingPosition: !!old && !progress, downloads: downloadStorage(fromId).count,
+  };
+}
+
+export function migrateNovel(fromId: string, toNovel: Novel) {
+  const connection = db();
+  connection.withTransactionSync(() => {
+    const { states, progress } = planMigration(fromId, toNovel);
+    const json = JSON.stringify(toNovel);
+    connection.runSync(`INSERT INTO online_books (id, novel, added_at)
+      SELECT ?, ?, added_at FROM online_books WHERE id = ?`, toNovel.id, json, fromId);
+    connection.runSync(`INSERT OR IGNORE INTO library_books (library_id, book_id)
+      SELECT library_id, ? FROM library_books WHERE book_id = ?`, toNovel.id, fromId);
+    for (const [id, read] of states) {
+      connection.runSync('INSERT OR REPLACE INTO chapter_read_states (book_id, chapter_id, is_read) VALUES (?, ?, ?)',
+        toNovel.id, id, Number(read));
     }
-    if (total > 0) {
-      const clampedRead = Math.min(total, readCount);
-      if (clampedRead > 0) {
-        const readIds = toNovel.chapters.slice(0, clampedRead).map(({ id }) => id);
-        for (const chapterId of readIds) {
-          db().runSync('INSERT OR IGNORE INTO chapter_reads (book_id, chapter_id) VALUES (?, ?)', toNovel.id, chapterId);
-        }
-      }
-      const nextPosition = Math.min(total, Math.max(1, oldProgress?.position ?? (clampedRead + 1)));
-      const fraction = oldProgress && nextPosition === oldProgress.position ? oldProgress.fraction : 0;
-      db().runSync(
-        `INSERT INTO progress (id, position, total, fraction) VALUES (?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET position = excluded.position, total = excluded.total, fraction = excluded.fraction`,
-        toNovel.id, nextPosition, total, fraction,
-      );
-    }
-    if (oldSettings) {
-      db().runSync(
-        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-        `book-settings:${toNovel.id}`, oldSettings,
-      );
-    }
-    removeBookData(fromId);
+    if (progress) saveProgress(toNovel.id, progress);
+    const settings = setting(`book-settings:${fromId}`);
+    if (settings !== undefined) saveSetting(`book-settings:${toNovel.id}`, settings);
+    if (setting('last-open-book') === fromId) saveSetting('last-open-book', toNovel.id);
+    connection.runSync(`INSERT INTO book_activity (id, opened_at, novel)
+      SELECT ?, opened_at, ? FROM book_activity WHERE id = ?
+      ON CONFLICT(id) DO UPDATE SET opened_at = MAX(opened_at, excluded.opened_at), novel = excluded.novel`,
+      toNovel.id, json, fromId);
+    // Delete old downloads only after every write succeeds, in this same transaction.
+    deleteBookRecords(connection, fromId);
   });
 }
 
