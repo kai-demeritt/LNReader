@@ -44,3 +44,12 @@ jobs:
           npx expo export --clear --platform all --source-maps --output-dir dist-community
           node scripts/check-release.mjs dist-community community
       - run: npm audit --audit-level=high
+      - name: Check native development and release network settings
+        env:
+          EXPO_PUBLIC_KAVITA_HTTP_HOST: dev.example.test
+        run: |
+          for edition in store community; do
+            export EXPO_PUBLIC_LNREADER_EDITION="$edition"
+            npx expo prebuild --no-install
+            node scripts/check-native-network.cjs
+          done

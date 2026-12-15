@@ -1,4 +1,5 @@
-const { AndroidConfig, withAndroidManifest, withDangerousMod, withInfoPlist } = require('expo/config-plugins');
+const { AndroidConfig, withAndroidManifest, withDangerousMod, withFinalizedMod, withInfoPlist, withXcodeProject } = require('expo/config-plugins');
+const plist = require('@expo/plist').default;
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
@@ -17,14 +18,32 @@ function androidConfig(hosts) {
 
 module.exports = function withKavitaNetwork(config) {
   config = withInfoPlist(config, (config) => {
-    if (host) {
-      const transport = config.modResults.NSAppTransportSecurity ??= {};
-      const domains = transport.NSExceptionDomains ??= {};
-      domains[host] = { NSExceptionAllowsInsecureHTTPLoads: true };
-    }
+    config.modResults.NSAppTransportSecurity = { NSAllowsArbitraryLoads: false };
     config.modResults.NSLocalNetworkUsageDescription = 'LNReader connects to library servers you add, including servers on your local network.';
     return config;
   });
+  // Keep the default plist safe for archives, including custom release configurations.
+  config = withXcodeProject(config, config => {
+    const name = config.modRequest.projectName;
+    const configurations = config.modResults.pbxXCBuildConfigurationSection();
+    for (const { name: variant, buildSettings } of Object.values(configurations)) {
+      if (variant === 'Debug' && buildSettings?.INFOPLIST_FILE?.replaceAll('"', '') === name + '/Info.plist') {
+        buildSettings.INFOPLIST_FILE = name + '/Info-Debug.plist';
+      }
+    }
+    return config;
+  });
+  config = withFinalizedMod(config, ['ios', async config => {
+    const directory = path.join(config.modRequest.platformProjectRoot, config.modRequest.projectName);
+    const debug = plist.parse(await fs.readFile(path.join(directory, 'Info.plist'), 'utf8'));
+    debug.NSAppTransportSecurity = {
+      NSAllowsArbitraryLoads: false,
+      NSAllowsLocalNetworking: true,
+      ...(host && { NSExceptionDomains: { [host]: { NSExceptionAllowsInsecureHTTPLoads: true } } }),
+    };
+    await fs.writeFile(path.join(directory, 'Info-Debug.plist'), plist.build(debug));
+    return config;
+  }]);
   config = withAndroidManifest(config, (config) => {
     AndroidConfig.Manifest.getMainApplicationOrThrow(config.modResults).$['android:networkSecurityConfig'] = '@xml/lnreader_network_security';
     return config;
