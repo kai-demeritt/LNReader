@@ -5,7 +5,8 @@ import { ActivityIndicator, Alert, FlatList, Keyboard, Linking, ScrollView, Styl
 import { URL } from 'react-native-url-polyfill';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EdgeModal } from './EdgeModal';
+import { EdgeModal, ModalScrollView } from './EdgeModal';
+import { installationOrigins } from './extension-policy';
 import { FeedbackPressable } from './FeedbackPressable';
 import { hapticImpact, hapticSelection, hapticSuccess } from './haptics';
 import { ModalHeader } from './ModalHeader';
@@ -14,7 +15,7 @@ import { day, ePaper, night, usePalette } from './palette';
 import {
   blockPlugin, changePluginSwitch, classicsRepositoryUrl, externalPlugins, importLocalRepository, importPluginRepository, officialPluginRepositoryUrl,
   removePluginRepository, setAdultAccess, switchValue,
-  type PluginId, type PluginRepository, type PluginSettings, type RepositoryPlugin,
+  type InstallReview, type PluginId, type PluginRepository, type PluginSettings, type RepositoryPlugin,
 } from './plugin-repositories';
 
 import { actionText, control, layout } from './ui';
@@ -71,6 +72,96 @@ const PluginRow = memo(function PluginRow({
   );
 });
 
+function ScriptReview({ plugin, action, busy, error, reduceMotion, close, approve }: {
+  plugin: RepositoryPlugin;
+  action: string;
+  busy: boolean;
+  error?: string;
+  reduceMotion: boolean;
+  close: () => void;
+  approve: (post: boolean, additional: string[]) => void;
+}) {
+  const colors = usePalette();
+  const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
+  const { top, left, right } = useSafeAreaInsets();
+  const [post, setPost] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  const [additional, setAdditional] = useState<string[]>([]);
+  const [draft, setDraft] = useState('');
+  const [problem, setProblem] = useState('');
+  const sites = [...new Set([new URL(plugin.site).origin, ...(plugin.origins ?? [])])];
+  const swipe = useModalSwipe('back', close, !busy);
+
+  function add() {
+    try {
+      const approved = installationOrigins(plugin, [...additional, draft]);
+      setAdditional(approved.slice(plugin.origins?.length ?? 0));
+      setDraft('');
+      setProblem('');
+      Keyboard.dismiss();
+      hapticSelection();
+    } catch {
+      setProblem('Enter a new HTTPS site without a path, credentials or wildcard.');
+    }
+  }
+
+  const disabled = busy || !!draft.trim();
+  return <EdgeModal presentationStyle="overFullScreen" animationType={reduceMotion ? 'none' : 'fade'}
+    onRequestClose={() => { if (!busy) close(); }}>
+    <View accessibilityViewIsModal {...swipe} style={[styles.modalScreen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}>
+      <ModalHeader title="Review access" sheet cancel disabled={busy} close={close} />
+      <ModalScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.modalContent, styles.review]}>
+        <View style={styles.card}>
+          <Text style={styles.sectionHeader}>{plugin.name}</Text>
+          <Text style={styles.secondary}>JavaScript · Version {plugin.version} · {plugin.rating}</Text>
+          <Text selectable style={styles.secondary}>Published at {new URL(plugin.url).origin}</Text>
+        </View>
+        <Text style={styles.secondary}>Only install code you trust. This extension can send your searches and book paths to the sites below.</Text>
+        <View style={styles.row}>
+          <Text style={styles.title}>Allowed sites</Text>
+          {sites.map(site => <Text key={site} selectable style={styles.site}>{site}</Text>)}
+          {additional.map(site => <View key={site} style={styles.preference}>
+            <Text selectable style={[styles.site, styles.copy]}>{site}</Text>
+            <FeedbackPressable accessibilityRole="button" accessibilityLabel={'Remove ' + site} disabled={busy}
+              style={styles.button} onPress={() => { setAdditional(additional.filter(item => item !== site)); setProblem(''); }}>
+              <Text style={styles.buttonText}>Remove</Text>
+            </FeedbackPressable>
+          </View>)}
+        </View>
+        <View style={styles.row}>
+          <View style={styles.preference}>
+            <Text style={[styles.title, styles.copy]}>Allow POST</Text>
+            <Switch accessibilityLabel="Allow POST" value={post} disabled={busy} onValueChange={setPost} />
+          </View>
+          <Text style={styles.secondary}>{plugin.allowPost ? 'The publisher requests POST. ' : ''}{post
+            ? 'The extension can send GET requests and submit data to every listed site.'
+            : 'GET only. Some searches and chapter requests may require POST.'}</Text>
+        </View>
+        {(plugin.origins?.length ?? 0) + additional.length < 3 && <View style={styles.row}>
+          <Text style={styles.title}>Additional site · Optional</Text>
+          <Text style={styles.secondary}>Only add an API or image site you verified independently. Updates and reinstalls clear added sites.</Text>
+          <View style={styles.preference}>
+            <TextInput accessibilityLabel="Additional HTTPS site" value={draft} editable={!busy} autoCorrect={false}
+              autoCapitalize="none" keyboardType="url" returnKeyType="done" maxLength={300}
+              placeholder="https://api.example.org" placeholderTextColor={colors.muted}
+              style={[styles.input, styles.copy]} onChangeText={text => { setDraft(text); setProblem(''); }}
+              onSubmitEditing={add} />
+            <FeedbackPressable accessibilityRole="button" disabled={busy || !draft.trim()} onPress={add}
+              style={[styles.button, !draft.trim() && styles.disabled]}><Text style={styles.buttonText}>Add</Text></FeedbackPressable>
+          </View>
+          {problem ? <Text accessibilityRole="alert" style={styles.error}>{problem}</Text> : null}
+        </View>}
+        {attempted && error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        <FeedbackPressable accessibilityRole="button" disabled={disabled}
+          onPress={() => { setAttempted(true); approve(post, additional); }} style={[styles.button, styles.primary, disabled && styles.disabled]}>
+          {busy ? <ActivityIndicator color={colors.paper} /> :
+            <Text style={[styles.buttonText, styles.primaryText]}>{action} with {post ? 'GET and POST' : 'GET only'}</Text>}
+        </FeedbackPressable>
+      </ModalScrollView>
+    </View>
+  </EdgeModal>;
+}
+
 function RepositoryModal({
   repository, state, busy, error, onRun, onChange, onEnable, onDisable, onBrowse, close, reduceMotion,
 }: {
@@ -80,7 +171,7 @@ function RepositoryModal({
   error?: string;
   onRun: (work: () => void | Promise<void>) => Promise<void>;
   onChange: (state: PluginSettings) => void;
-  onEnable: (id: PluginId, repositoryUrl: string, post: boolean) => Promise<void>;
+  onEnable: (id: PluginId, repositoryUrl: string, post: boolean, review: InstallReview) => Promise<void>;
   onDisable: (id: PluginId) => void;
   onBrowse: (id: PluginId) => void;
   close: () => void;
@@ -89,9 +180,10 @@ function RepositoryModal({
   const colors = usePalette();
   const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const { top, bottom, left, right } = useSafeAreaInsets();
+  const [review, setReview] = useState<{ plugin: RepositoryPlugin; action: string }>();
   const [search, setSearch] = useState('');
   const [language, setLanguage] = useState('All');
-  const swipe = useModalSwipe('back', () => { if (!busy) close(); }, !busy);
+  const swipe = useModalSwipe('back', close, !busy && !review);
 
   const languages = useMemo(() => {
     const counts = new Map<string, number>();
@@ -124,23 +216,27 @@ function RepositoryModal({
   const repoTitle = repository.name;
 
   function confirmInstall(plugin: RepositoryPlugin) {
-    const install = (post: boolean) => void onRun(async () => {
-      await onEnable(plugin.id, repository.url, post);
-      hapticSuccess();
-    });
     const previous = state.installed[plugin.id];
     const action = previous ? previous.version === plugin.version ? 'Reinstall' : 'Update' : 'Install';
+    if (plugin.kind === 'script') {
+      Keyboard.dismiss();
+      setReview({ plugin, action });
+      return;
+    }
     const access = plugin.site.startsWith('file:') ? 'Offline only. No network access.'
-      : plugin.kind === 'catalog'
-        ? `Read catalogs, covers and chapters from ${new URL(plugin.site).origin}. Searches stay on this device.`
-        : `Run experimental JavaScript from ${new URL(plugin.url).origin}. It receives searches and book paths and can send ${plugin.allowPost ? 'GET and POST' : 'GET'} requests to ${[new URL(plugin.site).origin, ...(plugin.origins ?? [])].join(', ')}. Only install trusted code.`;
-    const optionalPost = plugin.kind === 'script' && !plugin.allowPost;
-    const note = optionalPost ? '\n\nSome sources also need POST to submit searches or forms. Choose GET only unless needed.' : '';
-    Alert.alert(`${action} ${plugin.name}?`, `Version ${plugin.version} · ${plugin.rating}\n\n${access}${note}`, [
+      : `Read catalogs, covers and chapters from ${new URL(plugin.site).origin}. Searches stay on this device.`;
+    Alert.alert(`${action} ${plugin.name}?`, `Version ${plugin.version} · ${plugin.rating}\n\n${access}`, [
       { text: 'Cancel', style: 'cancel' },
-      ...(optionalPost ? [{ text: 'Allow POST', onPress: () => install(true) }] : []),
-      { text: optionalPost ? 'GET only' : action, onPress: () => install(!!plugin.allowPost) },
+      { text: action, onPress: () => install(plugin, false, []) },
     ]);
+  }
+
+  function install(entry: RepositoryPlugin, post: boolean, additional: string[]) {
+    void onRun(async () => {
+      await onEnable(entry.id, repository.url, post, { entry, additional });
+      setReview(undefined);
+      hapticSuccess();
+    });
   }
 
   function button(label: string, action: () => void | Promise<void>, primary = false) {
@@ -227,6 +323,9 @@ function RepositoryModal({
             />
           )}
         />
+        {review && <ScriptReview plugin={review.plugin} action={review.action} busy={busy} error={error}
+          reduceMotion={reduceMotion} close={() => setReview(undefined)}
+          approve={(post, sites) => install(review.plugin, post, sites)} />}
       </View>
     </EdgeModal>
   );
@@ -238,7 +337,7 @@ export function ExtensionsCatalog({
 }: {
   state: PluginSettings;
   onChange: (state: PluginSettings) => void;
-  onEnable: (id: PluginId, repositoryUrl: string, post: boolean) => Promise<void>;
+  onEnable: (id: PluginId, repositoryUrl: string, post: boolean, review: InstallReview) => Promise<void>;
   onDisable: (id: PluginId) => void;
   onBrowse: (id: PluginId) => void;
   kavitaInstalled: boolean;
@@ -324,6 +423,9 @@ export function ExtensionsCatalog({
             <Text style={styles.secondary}>
               {blocked ? 'Blocked' : allowed ? `Version ${plugin.version} · ${plugin.lang}` : 'Age restriction'}
             </Text>
+            {allowed && plugin.kind === 'script' && <Text selectable style={styles.secondary}>
+              {plugin.allowPost ? 'GET and POST' : 'GET only'} · {[new URL(plugin.site).origin, ...(plugin.origins ?? [])].join(', ')}
+            </Text>}
             {allowed && plugin.switches?.map(option => (
               <View key={option.key} style={styles.preference}>
                 <Text style={[styles.secondary, styles.copy]}>{option.label}</Text>
@@ -466,6 +568,8 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   section: { gap: 12 },
   modalScreen: { flex: 1, backgroundColor: colors.paper },
   modalContent: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center', paddingHorizontal: layout.gutter, gap: 12 },
+  review: { paddingTop: 12, gap: 18 },
+  site: { fontSize: 15, lineHeight: 21, color: colors.ink },
   modalHeader: { gap: 10, paddingTop: 8, paddingBottom: 4 },
   sectionHeader: { color: colors.ink, fontSize: 18, fontWeight: '700' },
   spacedHeader: { marginTop: 8 },
