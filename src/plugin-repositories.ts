@@ -1,7 +1,6 @@
 import { sourceText } from './extension-http';
 import { https, parseCatalog, parseIndex, type Entry, type Repository } from './extension-policy';
 import { runExtension } from './extension-executor';
-
 import { extensionManifests, forgetExtension, replaceExtension, saveSetting, setting } from './reader-state';
 
 export const externalPlugins = __DEV__ && process.env.EXPO_PUBLIC_DEV_PLUGINS === '1';
@@ -26,22 +25,28 @@ export function pluginName(id: string, state = pluginSettings()) {
   return state.installed[id]?.name ?? 'Unknown source';
 }
 
+export function allowedContent(id: string, rating?: Entry['rating']) {
+  return (rating === 'general' || setting('extensions:adult') === '1') &&
+    !(JSON.parse(setting(blockedKey) ?? '[]') as string[]).includes(id);
+}
+
 export function permitted(entry: Pick<Entry, 'kind' | 'rating' | 'id'>) {
-  return (entry.kind === 'catalog' || externalPlugins) &&
-    (entry.rating === 'general' || setting('extensions:adult') === '1') &&
-    !(JSON.parse(setting(blockedKey) ?? '[]') as string[]).includes(entry.id);
+  return (entry.kind === 'catalog' || externalPlugins) && allowedContent(entry.id, entry.rating);
 }
 
 export function pluginSettings(): PluginSettings {
   const repositories: Repository[] = JSON.parse(setting(indexKey) ?? '[]');
   const installed: Record<string, Installed> = {};
+  const adult = setting('extensions:adult') === '1';
+  const blocked: string[] = JSON.parse(setting(blockedKey) ?? '[]');
   for (const { manifest } of extensionManifests()) {
     const entry: Installed = JSON.parse(manifest);
     if (entry.kind === 'catalog' || externalPlugins) installed[entry.id] = entry;
   }
   return {
-    repositories, installed, enabled: Object.values(installed).filter(permitted).map(entry => entry.id),
-    blocked: JSON.parse(setting(blockedKey) ?? '[]'), adult: setting('extensions:adult') === '1',
+    repositories, installed, blocked, adult,
+    enabled: Object.values(installed).filter(entry =>
+      (adult || entry.rating === 'general') && !blocked.includes(entry.id)).map(entry => entry.id),
   };
 }
 

@@ -14,7 +14,7 @@ import { type HomeSettings, homeSettings, saveHomeSetting } from './src/home-set
 import { Icon } from './src/Icon';
 import { type Book, allBooks } from './src/library';
 import { errorMessage as message } from './src/LibraryScreen';
-import { ExtensionHost } from './src/plugin-runtime';
+import { checkReadingAccess, ExtensionHost } from './src/plugin-runtime';
 import { downloadedChapter, progressFor, recordBookOpened, saveProgress, saveSetting, setChaptersRead, setting } from './src/reader-state';
 import { type ReadingSettings, readingSettings, readingSettingsFor, saveBookSettings, saveReadingSetting } from './src/reading-settings';
 import { SettingsScreen } from './src/SettingsScreen';
@@ -282,10 +282,8 @@ function onlineLocation(novel: Novel): Location {
 }
 
 async function readOnlineChapter(novel: Novel, chapter: Chapter, signal: AbortSignal) {
-  // Older development builds stored third-party HTML in the local chapter cache.
-  if (novel.plugin && !novel.plugin.isolated) {
-    throw new Error('Reinstall this older source and use Browse → Migrate to reconnect the book.');
-  }
+  // Also enforce content restrictions when reading a previously downloaded chapter.
+  checkReadingAccess(novel.plugin);
   return downloadedChapter(novel.id, chapter.id) ?? fetchNovelChapter(novel, chapter, signal);
 }
 

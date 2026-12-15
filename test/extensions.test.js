@@ -69,10 +69,10 @@ function reader() {
   };
   function start() {
     const manager = load('plugin-repositories', dependencies);
-    const { pluginSource } = load('plugin-runtime', {
+    const { pluginSource, checkReadingAccess } = load('plugin-runtime', {
       ...dependencies, './plugin-repositories': manager, 'base64-js': require('base64-js'),
     });
-    return { manager, pluginSource };
+    return { manager, pluginSource, checkReadingAccess };
   }
   return { start, responses, db, storage };
 }
@@ -93,10 +93,13 @@ test('file repository → install → restart → search → offline chapter →
   assert.equal(novel.title, 'Book');
   assert.match(await source.chapter(novel, novel.chapters[0]), /&lt;script/);
   assert.equal(restarted.manager.pluginSettings().enabled[0], id);
+  restarted.checkReadingAccess(novel.plugin);
   manager.blockPlugin(id, true);
+  assert.throws(() => restarted.checkReadingAccess(novel.plugin), /restricted/);
   await assert.rejects(source.search(''), /restricted/);
   manager.blockPlugin(id, false);
   manager.disablePlugin(id);
+  restarted.checkReadingAccess(novel.plugin);
   await assert.rejects(source.search(''), /Install/);
 });
 

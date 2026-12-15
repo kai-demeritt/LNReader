@@ -2,7 +2,7 @@ import { fromByteArray } from 'base64-js';
 import { runExtension } from './extension-executor';
 import { extensionRequest, sourceText } from './extension-http';
 import { plainChapter, sameOrigin, type Catalog } from './extension-policy';
-import { permitted, type Installed } from './plugin-repositories';
+import { allowedContent, permitted, type Installed } from './plugin-repositories';
 import { extensionPackage } from './reader-state';
 import type { Novel, Source } from './sources';
 
@@ -19,7 +19,13 @@ function installed(id: string) {
   return { entry, payload: row.payload };
 }
 
-export function coverReference(id: string, url?: string) {
+export function checkReadingAccess(plugin: Novel['plugin']) {
+  if (!plugin) return;
+  if (!plugin.isolated) throw new Error('Reinstall this older source and use Browse → Migrate to reconnect the book.');
+  if (!allowedContent(plugin.id, plugin.rating)) throw new Error('Access to this source is restricted in Extensions.');
+}
+
+function coverReference(id: string, url?: string) {
   return url ? 'extension-cover:' + JSON.stringify([id, url]) : undefined;
 }
 
@@ -41,7 +47,7 @@ export function pluginSource(id: string, signal?: AbortSignal): Source {
       }
       return {
         id: 'online:extension:' + id + ':' + encodeURIComponent(path), title, cover: image,
-        source: entry.name, chapters: [], plugin: { id, path, isolated: true },
+        source: entry.name, chapters: [], plugin: { id, path, isolated: true, rating: entry.rating },
       };
     }
     if (entry.kind === 'script') {

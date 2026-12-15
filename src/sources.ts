@@ -10,7 +10,7 @@ export type Novel = {
   id: string; title: string; author?: string; cover?: string; summary?: string;
   source: string; epub?: string; kavita?: { server: string; seriesId: number; bookId?: number }; chapters: Chapter[];
   royalRoad?: { fictionId: string; url: string };
-  plugin?: { id: string; path: string; isolated?: true };
+  plugin?: { id: string; path: string; isolated?: true; rating?: 'general' | 'unrated' | 'mature' };
 };
 export type Repository = { url: string; name: string; novels: Novel[] };
 export type Source = {
