@@ -25,3 +25,4 @@ credentials.json
 google-services.json
 GoogleService-Info.plist
 /coverage/
+/src/worker.generated.js
