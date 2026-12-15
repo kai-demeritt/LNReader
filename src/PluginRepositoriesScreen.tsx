@@ -45,7 +45,7 @@ const PluginRow = memo(function PluginRow({
           : `Version ${plugin.version}`}
       </Text>
       <View style={styles.actions}>
-        {blocked ? null : unsupported ? <Text style={styles.secondary}>Requires a development build</Text> : enabled ? <>
+        {blocked ? null : unsupported ? <Text style={styles.secondary}>Requires LNReader Community</Text> : enabled ? <>
           <FeedbackPressable accessibilityRole="button" disabled={busy}
             onPress={hasUpdate ? onEnable : onBrowse}
             style={[styles.button, styles.primary, busy && styles.disabled]}>
@@ -332,7 +332,7 @@ export function ExtensionsCatalog({
       <View style={styles.card}>
         <Text style={styles.title}>Add a repository</Text>
         <Text style={styles.secondary}>{externalPlugins
-          ? 'Import a catalog or a trusted JavaScript index. Review access before installing.'
+          ? 'Experimental extensions enabled. Only install code from publishers you trust.'
           : 'Use a publisher’s HTTPS catalog or import an offline JSON file.'}</Text>
         <TextInput accessibilityLabel="Repository URL" value={url} onChangeText={setUrl}
           style={styles.input} keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!busy}

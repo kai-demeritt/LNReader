@@ -40,13 +40,15 @@ Open **Browse → Extensions** to add a source. A fresh install starts without a
 | --- | --- |
 | [Kavita](docs/source-catalogs.md#connect-kavita) | Connect your HTTPS server with an Auth Key. Search EPUB series, open a volume and read chapters in the app. |
 | [Publisher catalogs](docs/source-catalogs.md#publish-a-catalog) | Add a compatible HTTPS repository or import a JSON file. Review permissions, install a source and browse its books. |
-| [JavaScript plugins](docs/source-catalogs.md#development-only-javascript) | Experimental in opt-in development builds. Only a subset of LNReader plugin APIs works. Standard builds exclude the script runner. |
+| [JavaScript plugins](docs/source-catalogs.md#community-edition) | Experimental in LNReader Community and opt-in development builds. Only a subset of LNReader plugin APIs works. Standard builds exclude the script runner. |
 
 **For offline access**, add an online book to your library and download chapters from Book Details. Manage saved chapters under **More → Downloads**. Adding a book alone leaves its chapters online.
 
 There is no built-in Royal Road reader. Importing a plugin index lists sources and does not guarantee that a particular site will work. See the [source guide](docs/source-catalogs.md) for supported formats, permissions and examples.
 
 ## Run locally
+
+The default build uses data-only extensions. [Build Community](docs/source-catalogs.md#community-edition) to test third-party JavaScript in a separate app.
 
 Build from `main` for current features. [v0.1.0-local](https://github.com/kai-demeritt/LNReader/releases/tag/v0.1.0-local) preserves the earlier offline reader.
 

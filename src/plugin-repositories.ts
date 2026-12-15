@@ -3,7 +3,8 @@ import { https, parseCatalog, parseIndex, type Entry, type Repository } from './
 import { runExtension } from './extension-executor';
 import { extensionManifests, forgetExtension, replaceExtension, saveSetting, setting } from './reader-state';
 
-export const externalPlugins = __DEV__ && process.env.EXPO_PUBLIC_DEV_PLUGINS === '1';
+export const externalPlugins = process.env.EXPO_PUBLIC_LNREADER_EDITION === 'community' ||
+  (__DEV__ && process.env.EXPO_PUBLIC_DEV_PLUGINS === '1');
 export type PluginId = string;
 export type RepositoryPlugin = Entry;
 export type PluginRepository = Repository;

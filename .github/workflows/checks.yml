@@ -37,4 +37,10 @@ jobs:
           EXPO_PUBLIC_DEV_PLUGINS: '1' # Even an accidental opt-in must fail closed.
         run: npx expo export --platform all --source-maps
       - run: node scripts/check-release.mjs
+      - name: Verify Community includes the worker on both platforms
+        env:
+          EXPO_PUBLIC_LNREADER_EDITION: community
+        run: |
+          npx expo export --clear --platform all --source-maps --output-dir dist-community
+          node scripts/check-release.mjs dist-community community
       - run: npm audit --audit-level=high

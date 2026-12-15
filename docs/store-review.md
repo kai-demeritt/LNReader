@@ -1,5 +1,7 @@
 # Preparing a store release
 
+Use a clean checkout with `EXPO_NO_DOTENV=1` and `EXPO_PUBLIC_LNREADER_EDITION=store`. Never upload Community artifacts. Check the application identifier and confirm it has no `.community` suffix.
+
 A source repository, a simulator build and an approved store listing are separate milestones. Use this checklist for each release candidate.
 
 ## Build and verification

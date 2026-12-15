@@ -6,9 +6,10 @@ import { allowedContent, permitted, type Installed } from './plugin-repositories
 import { extensionPackage } from './reader-state';
 import type { Novel, Source } from './sources';
 
-// Keep the entire worker and all JavaScript adapters out of production bundles.
+// Keep the entire worker and all JavaScript adapters out of store bundles.
 const development: typeof import('./development-plugins') | undefined =
-  __DEV__ && process.env.EXPO_PUBLIC_DEV_PLUGINS === '1' ? require('./development-plugins') : undefined;
+  process.env.EXPO_PUBLIC_LNREADER_EDITION === 'community' ||
+  (__DEV__ && process.env.EXPO_PUBLIC_DEV_PLUGINS === '1') ? require('./development-plugins') : undefined;
 export const ExtensionHost = development?.ExtensionExecutor;
 
 function installed(id: string) {
@@ -51,7 +52,7 @@ export function pluginSource(id: string, signal?: AbortSignal): Source {
       };
     }
     if (entry.kind === 'script') {
-      if (!development) throw new Error('JavaScript sources require a development build.');
+      if (!development) throw new Error('JavaScript sources require LNReader Community.');
       return development.scriptSource(book, (method, args) =>
         runExtension({ id, method, args, code: payload, site: entry.site }, signal));
     }

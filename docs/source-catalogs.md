@@ -2,7 +2,7 @@
 
 LNReader uses a repository to list installable sources. Installing a source adds it to **Browse**. Books open in the app’s reader and can be saved for offline use. No repository is preinstalled.
 
-| Source | Standard iOS and Android builds | Opt-in development builds |
+| Source | Standard iOS and Android builds | Community and opt-in development builds |
 | --- | --- | --- |
 | Built-in Kavita client | Yes | Yes |
 | HTTPS publisher catalogs and offline JSON files | Yes | Yes |
@@ -74,7 +74,24 @@ Under **Browse → Extensions → Kavita**, tap **Install** to activate the buil
 
 Browse your EPUB series and open a volume to see its chapters. Reading progress stays on this device. Disconnect in the Kavita settings to remove the saved credential. Revoke a key in Kavita itself.
 
-## Development-only JavaScript
+## Community edition
+
+Community is an experimental sideload build with its own app identifier and library. Use a separate clean checkout for each edition. Never submit Community to a store. Only use sources you trust and have permission to access.
+
+After installing the [native build tools](../README.md#run-locally), run these commands from a fresh Community checkout.
+
+```sh
+npm ci
+export EXPO_NO_DOTENV=1
+export EXPO_PUBLIC_LNREADER_EDITION=community
+npx expo run:android --variant release
+# Or on macOS with Xcode
+npx expo run:ios --configuration Release
+```
+
+Keep the edition set for every build in this checkout. These commands create local test builds. Installing on a physical iPhone requires Apple signing. For the standard build, leave the edition unset and generate fresh native projects.
+
+### Development and plugin APIs
 
 Use a disposable simulator with no sensitive data. Set `EXPO_PUBLIC_DEV_PLUGINS=1` in `.env.local` and restart Metro. After native configuration changes, regenerate native projects in a clean checkout. For Android over USB, use `adb reverse tcp:8081 tcp:8081` and `npx expo start --dev-client --localhost`. For a private HTTP Kavita server, the optional `EXPO_PUBLIC_KAVITA_HTTP_HOST` takes one hostname. Avoid HTTP on untrusted networks.
 
