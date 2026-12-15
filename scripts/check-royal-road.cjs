@@ -41,7 +41,7 @@ async function call(method, args) {
       void receive({ data: { type: 'response', request: message.request, value } });
     },
   };
-  runInNewContext(worker, { self, URL, URLSearchParams, Headers, Response, TextDecoder, TextEncoder, AbortController });
+  runInNewContext(worker, { self, URL, URLSearchParams, FormData, Headers, Response, TextDecoder, TextEncoder, AbortController });
   await receive({ data: { type: 'run', code, method, args } });
   assert.equal(result.type, 'result', result.error);
   return result.value;

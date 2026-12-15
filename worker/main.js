@@ -8,13 +8,23 @@ const serve = self.addEventListener.bind(self);
 function request(path, options) {
   const method = String(options?.method ?? 'GET').toUpperCase();
   const headers = Object.fromEntries(new Headers(options?.headers));
-  const body = options?.body instanceof URLSearchParams ? options.body.toString() : options?.body;
+  let body = options?.body;
+  let form;
+  if (body instanceof URLSearchParams) {
+    headers['content-type'] ??= 'application/x-www-form-urlencoded;charset=UTF-8';
+    body = body.toString();
+  } else if (body instanceof FormData) {
+    form = [...body.entries()];
+    if (form.some(([, value]) => typeof value !== 'string')) throw new Error('File uploads are not supported.');
+    delete headers['content-type']; // The host supplies the multipart boundary.
+    body = undefined;
+  }
   if (body != null && typeof body !== 'string') throw new Error('Expected a text request body.');
   if (requests.size >= 8) return Promise.reject(new Error('Too many active requests.'));
   const request = ++sequence;
   return new Promise((resolve, reject) => {
     requests.set(request, { resolve, reject });
-    emit({ type: 'request', request, url: String(path), options: { method, headers, body: body ?? undefined } });
+    emit({ type: 'request', request, url: String(path), options: { method, headers, body: body ?? undefined, form } });
   });
 }
 async function fetchApi(path, options) {

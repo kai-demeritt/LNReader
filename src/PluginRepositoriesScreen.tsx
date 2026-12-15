@@ -80,7 +80,7 @@ function RepositoryModal({
   error?: string;
   onRun: (work: () => void | Promise<void>) => Promise<void>;
   onChange: (state: PluginSettings) => void;
-  onEnable: (id: PluginId, repositoryUrl: string) => Promise<void>;
+  onEnable: (id: PluginId, repositoryUrl: string, post: boolean) => Promise<void>;
   onDisable: (id: PluginId) => void;
   onBrowse: (id: PluginId) => void;
   close: () => void;
@@ -124,8 +124,8 @@ function RepositoryModal({
   const repoTitle = repository.name;
 
   function confirmInstall(plugin: RepositoryPlugin) {
-    const install = () => void onRun(async () => {
-      await onEnable(plugin.id, repository.url);
+    const install = (post: boolean) => void onRun(async () => {
+      await onEnable(plugin.id, repository.url, post);
       hapticSuccess();
     });
     const previous = state.installed[plugin.id];
@@ -134,8 +134,13 @@ function RepositoryModal({
       : plugin.kind === 'catalog'
         ? `Read catalogs, covers and chapters from ${new URL(plugin.site).origin}. Searches stay on this device.`
         : `Run experimental JavaScript from ${new URL(plugin.url).origin}. It receives searches and book paths and can send ${plugin.allowPost ? 'GET and POST' : 'GET'} requests to ${[new URL(plugin.site).origin, ...(plugin.origins ?? [])].join(', ')}. Only install trusted code.`;
-    Alert.alert(`${action} ${plugin.name}?`, `Version ${plugin.version} · ${plugin.rating}\n\n${access}`,
-      [{ text: 'Cancel', style: 'cancel' }, { text: action, onPress: install }]);
+    const optionalPost = plugin.kind === 'script' && !plugin.allowPost;
+    const note = optionalPost ? '\n\nSome sources also need POST to submit searches or forms. Choose GET only unless needed.' : '';
+    Alert.alert(`${action} ${plugin.name}?`, `Version ${plugin.version} · ${plugin.rating}\n\n${access}${note}`, [
+      { text: 'Cancel', style: 'cancel' },
+      ...(optionalPost ? [{ text: 'Allow POST', onPress: () => install(true) }] : []),
+      { text: optionalPost ? 'GET only' : action, onPress: () => install(!!plugin.allowPost) },
+    ]);
   }
 
   function button(label: string, action: () => void | Promise<void>, primary = false) {
@@ -233,7 +238,7 @@ export function ExtensionsCatalog({
 }: {
   state: PluginSettings;
   onChange: (state: PluginSettings) => void;
-  onEnable: (id: PluginId, repositoryUrl: string) => Promise<void>;
+  onEnable: (id: PluginId, repositoryUrl: string, post: boolean) => Promise<void>;
   onDisable: (id: PluginId) => void;
   onBrowse: (id: PluginId) => void;
   kavitaInstalled: boolean;

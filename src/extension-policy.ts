@@ -180,5 +180,19 @@ export function requestOptions(input: unknown, allowPost = false) {
   if (body !== undefined && (method !== 'POST' || typeof body !== 'string' || body.length > 32768)) {
     throw new Error('Invalid or oversized extension request body.');
   }
-  return { method, headers, body };
+  if (data.form === undefined) return { method, headers, body };
+  if (method !== 'POST' || body !== undefined || headers['content-type'] ||
+      !Array.isArray(data.form) || data.form.length > 64) throw new Error('Invalid extension form.');
+  const form = new FormData();
+  let size = 0;
+  for (const pair of data.form) {
+    if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string' ||
+        !/^[a-zA-Z0-9_.[\]-]{1,100}$/.test(pair[0]) || typeof pair[1] !== 'string') {
+      throw new Error('Expected a text-only form.');
+    }
+    size += pair[0].length + pair[1].length;
+    if (size > 32768) throw new Error('Extension form too large.');
+    form.append(pair[0], pair[1]);
+  }
+  return { method, headers, body: form };
 }

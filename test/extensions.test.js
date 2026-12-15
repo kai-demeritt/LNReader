@@ -210,3 +210,42 @@ test('the native broker accepts only approved origins, methods and bounded text'
   ]) await assert.rejects(send(target, { ...entry, options: invalid }));
   assert.equal(calls, 1);
 });
+
+test('multipart grants allow duplicate text fields but reject file objects and header injection', () => {
+  const options = { method: 'POST', form: [['tags[]', 'one'], ['tags[]', 'two']] };
+  const request = policy.requestOptions(options, true);
+  assert.deepEqual(request.body.getAll('tags[]'), ['one', 'two']);
+  assert.throws(() => policy.requestOptions(options), /method/);
+  for (const form of [
+    [['file', { uri: 'file:///local' }]], [['abc"\r\nInjected', 'x']], [['a', 'x'.repeat(32768)]],
+    Array(65).fill(['tag', 'x']),
+  ]) assert.throws(() => policy.requestOptions({ method: 'POST', form }, true));
+  assert.throws(() => policy.requestOptions({ ...options, body: 'x' }, true));
+  assert.throws(() => policy.requestOptions({ ...options, method: 'GET' }, true));
+});
+
+test('Community POST consent belongs to one installation and resets on reinstall', async () => {
+  const settings = new Map();
+  const packages = new Map();
+  const manager = load('plugin-repositories', {
+    './extension-policy': policy,
+    './extension-executor': { runExtension: async () => true },
+    './extension-http': { sourceText: async url => url === base ? JSON.stringify([
+      { id: 'a', name: 'A', version: '1', site: base, url: 'a.js', rating: 'general' },
+      { id: 'b', name: 'B', version: '1', site: base, url: 'b.js', rating: 'general' },
+    ]) : 'fixture' },
+    './reader-state': {
+      setting: key => settings.get(key),
+      saveSetting: (key, value) => settings.set(key, value),
+      extensionManifests: () => Array.from(packages.values()),
+      replaceExtension: (key, manifest) => packages.set(key, { manifest }),
+    },
+  }, { EXPO_PUBLIC_LNREADER_EDITION: 'community' });
+  const [repo] = (await manager.importPluginRepository(base)).repositories;
+  const [a, b] = repo.plugins;
+  await manager.enablePlugin(a.id, base, true);
+  const both = await manager.enablePlugin(b.id, base);
+  assert.equal(both.installed[a.id].allowPost, true);
+  assert.equal(both.installed[b.id].allowPost, false);
+  assert.equal((await manager.enablePlugin(a.id, base, false)).installed[a.id].allowPost, false);
+});

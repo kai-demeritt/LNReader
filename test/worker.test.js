@@ -12,7 +12,7 @@ async function execute(code, method) {
     postMessage(message) { messages.push(message); },
     addEventListener(event, callback) { receive = callback; },
   };
-  runInNewContext(worker, { self, URL, TextDecoder, TextEncoder, Response, AbortController });
+  runInNewContext(worker, { self, URL, URLSearchParams, Headers, FormData, TextDecoder, TextEncoder, Response, AbortController });
   await receive({ data: { type: 'run', code, method, args: [] } });
   return messages[0];
 }
@@ -66,4 +66,30 @@ test('script browsing forwards page numbers for both popular and search lists', 
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
     ['popularNovels', 1, {}], ['popularNovels', 2, {}], ['searchNovels', 'Title', 3],
   ]);
+});
+
+test('Community worker sends form fields without a caller-controlled multipart boundary', async () => {
+  let receive, request, result;
+  const self = {
+    addEventListener(_, handler) { receive = handler; },
+    postMessage(message) {
+      if (message.type !== 'request') { result = message; return; }
+      request = message;
+      void receive({ data: { type: 'response', request: message.request, value: { status: 200, text: 'ok' } } });
+    },
+  };
+  runInNewContext(worker, { self, URL, URLSearchParams, Headers, FormData, Response, TextDecoder, TextEncoder, AbortController });
+  const code = `module.exports = {popularNovels(){},searchNovels(){},parseNovel(){},
+    async parseChapter() {
+      const form = new FormData();
+      form.append('work', '42');
+      const result = await fetch('/book', { method:'post', body:form,
+        headers:{ 'Content-Type':'multipart/form-data', Accept:'text/html' }});
+      return result.text();
+    }}`;
+  await receive({ data: { type: 'run', code, method: 'parseChapter', args: [] } });
+  assert.equal(result.value, 'ok');
+  assert.deepEqual(JSON.parse(JSON.stringify(request.options)), {
+    method: 'POST', headers: { accept: 'text/html' }, form: [['work', '42']],
+  });
 });

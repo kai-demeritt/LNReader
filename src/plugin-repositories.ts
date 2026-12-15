@@ -89,7 +89,7 @@ export function removePluginRepository(url: string) {
   return pluginSettings();
 }
 
-export async function enablePlugin(id: string, repositoryUrl: string) {
+export async function enablePlugin(id: string, repositoryUrl: string, post = false) {
   const lookup = () => pluginSettings().repositories.find(item => item.url === repositoryUrl)
     ?.plugins.find(item => item.id === id);
   const entry = lookup();
@@ -106,6 +106,7 @@ export async function enablePlugin(id: string, repositoryUrl: string) {
   if (JSON.stringify(lookup()) !== JSON.stringify(entry) || !permitted(entry)) {
     throw new Error('The repository changed. Review the source again.');
   }
+  if (entry.kind === 'script') manifest.allowPost = post;
   replaceExtension(id, JSON.stringify({ ...manifest, repositoryUrl }), payload);
   return pluginSettings();
 }

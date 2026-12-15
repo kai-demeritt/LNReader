@@ -226,7 +226,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
           <ExtensionsCatalog
             state={plugins}
             onChange={setPlugins}
-            onEnable={async (id, repositoryUrl) => setPlugins(await enablePlugin(id, repositoryUrl))}
+            onEnable={async (id, repositoryUrl, post) => setPlugins(await enablePlugin(id, repositoryUrl, post))}
             onDisable={(id) => {
               setPlugins(disablePlugin(id));
               if (sourceId === `${pluginFilterPrefix}${id}`) setSourceId(undefined);
