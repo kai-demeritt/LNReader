@@ -105,13 +105,15 @@ A disposable Web Worker runs each call in a separate WebView. The host permits u
 
 ## Offline compatibility check
 
-The Royal Road test runs the upstream TypeScript plugin against synthetic listing, details and chapter pages. It exercises the worker interface and the app adapter. It makes no requests to Royal Road, performs no interactive verification and does not establish access to live chapters.
+The Royal Road test runs the upstream TypeScript source or published CommonJS plugin against synthetic listing, details and chapter pages. It exercises the worker interface and the app adapter. It makes no requests to Royal Road, performs no interactive verification and does not establish access to live chapters.
 
 From the reader checkout, download the [pinned plugin source](https://github.com/LNReader/lnreader-plugins/blob/b0684125d1df3d3f3f89df09a504edf674a8c5c2/plugins/english/royalroad.ts) from GitHub and run the check with Node.js 24.
 
 ```sh
 curl -fL https://raw.githubusercontent.com/LNReader/lnreader-plugins/b0684125d1df3d3f3f89df09a504edf674a8c5c2/plugins/english/royalroad.ts -o /tmp/lnreader-royalroad.ts
 node scripts/check-royal-road.cjs /tmp/lnreader-royalroad.ts
+curl -fL https://raw.githubusercontent.com/LNReader/lnreader-plugins/1d6413e32c377ffed1a24701ea681b9a4eacddf3/.js/src/plugins/english/royalroad.js -o /tmp/lnreader-royalroad.js
+node scripts/check-royal-road.cjs /tmp/lnreader-royalroad.js
 ```
 
 The test rejects other revisions by SHA-256. Review changes before updating the pin. The Node VM is a test harness and must never run arbitrary user plugins. [Royal Road’s terms](https://www.royalroad.com/tos) restrict automated access without permission.

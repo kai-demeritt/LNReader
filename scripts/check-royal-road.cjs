@@ -7,11 +7,14 @@ const { runInNewContext } = require('node:vm');
 const { transformSync } = require('esbuild');
 const load = require('../test-support/ts-module');
 const source = readFileSync(process.argv[2]);
-assert.equal(createHash('sha256').update(source).digest('hex'),
-  '19a26aaf3aa4509ace685687e07d3a7913721edd7496317d907e30e195fc7d4a', 'Unexpected upstream revision');
+const hash = createHash('sha256').update(source).digest('hex');
+const typescript = '19a26aaf3aa4509ace685687e07d3a7913721edd7496317d907e30e195fc7d4a';
+const published = '2cfd37d857de9a0e9c70779734e43a3dc2b11c0ea5e49da044dd08b84a516107';
+assert([typescript, published].includes(hash), 'Unexpected upstream revision');
 require('./build-worker.cjs');
 const worker = require('../src/worker.generated.js');
-const { code } = transformSync(source.toString(), { loader: 'ts', format: 'cjs' });
+const code = hash === published ? source.toString()
+  : transformSync(source.toString(), { loader: 'ts', format: 'cjs' }).code;
 const { scriptSource } = load('development-plugins', {
   './ExtensionExecutor': {}, './chapter-markup': load('chapter-markup', { htmlparser2: require('htmlparser2') }),
 });
