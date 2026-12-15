@@ -25,7 +25,18 @@ async function fetchText(...args) {
   if (!response.ok) throw new Error('Source returned HTTP ' + response.status + '.');
   return response.text();
 }
+// Each invocation receives only the current installation's small JSON namespace.
+const values = new Map();
+let changed = false;
+const storage = {
+  get: key => values.get(String(key)),
+  set(key, value) { changed = true; values.set(String(key), value); },
+  delete(key) { changed = true; values.delete(String(key)); },
+  clearAll() { changed = true; values.clear(); },
+  getAllKeys: () => [...values.keys()],
+};
 const requireExtensionModule = (name) => {
+  if (name === '@libs/storage') return { storage, localStorage: storage };
   if (name === '@libs/fetch') return { fetchText, fetchApi };
   if (name === '@libs/isAbsoluteUrl') return { isUrlAbsolute: (value) => /^https?:\/\//i.test(value) };
   if (Object.hasOwn(sharedPackages, name)) return sharedPackages[name];
@@ -39,6 +50,9 @@ serve('message', async ({ data }) => {
     return;
   }
   try {
+    if (data.storage) {
+      for (const [key, value] of Object.entries(JSON.parse(data.storage))) values.set(key, value);
+    }
     const module = { exports: {} };
     new Function('require', 'module', 'exports', 'fetch', data.code)(requireExtensionModule, module, module.exports, fetchApi);
     const plugin = module.exports.default || module.exports;
@@ -47,7 +61,9 @@ serve('message', async ({ data }) => {
     }
     if (data.method === 'popularNovels') data.args[1].filters = plugin.filters || {};
     const value = data.method === 'validate' ? true : await plugin[data.method](...data.args);
-    emit({ type: 'result', value });
+    const saved = changed ? JSON.stringify(Object.fromEntries(values)) : undefined;
+    if (saved && saved.length > 32768) throw new Error('Extension storage limit reached.');
+    emit({ type: 'result', value, storage: saved });
   } catch (error) {
     emit({ type: 'error', error: String(error && error.message || error) });
   }

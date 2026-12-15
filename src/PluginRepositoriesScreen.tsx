@@ -128,7 +128,8 @@ function RepositoryModal({
       await onEnable(plugin.id, repository.url);
       hapticSuccess();
     });
-    const action = state.installed[plugin.id] ? 'Update' : 'Install';
+    const previous = state.installed[plugin.id];
+    const action = previous ? previous.version === plugin.version ? 'Reinstall' : 'Update' : 'Install';
     const access = plugin.site.startsWith('file:') ? 'Offline only. No network access.'
       : plugin.kind === 'catalog'
         ? `Read catalogs, covers and chapters from ${new URL(plugin.site).origin}. Searches stay on this device.`
@@ -161,7 +162,10 @@ function RepositoryModal({
           removeClippedSubviews
           ListHeaderComponent={
             <View style={styles.modalHeader}>
-              <Text selectable style={styles.secondary}>{repository.url}</Text>
+              <Text selectable style={styles.secondary}>{repository.url.startsWith('file:') ? 'Offline repository' : repository.url}</Text>
+              {repository.skipped > 0 && <Text style={styles.secondary}>
+                Skipped {repository.skipped} sources without a fixed HTTPS address.
+              </Text>}
               <View style={styles.actions}>
                 {!repository.url.startsWith('file:') && button('Refresh repository', async () => {
                   onChange(await importPluginRepository(repository.url));
@@ -309,7 +313,7 @@ export function ExtensionsCatalog({
           const available = state.repositories.find(repo => repo.url === plugin.repositoryUrl)
             ?.plugins.find(item => item.id === plugin.id);
           return <View key={plugin.id} style={styles.card}>
-            <Text style={styles.title}>{allowed || blocked ? plugin.name : 'Restricted source'}</Text>
+            <Text style={styles.title}>{allowed ? plugin.name : 'Restricted source'}</Text>
             <Text style={styles.secondary}>
               {blocked ? 'Blocked' : allowed ? `Version ${plugin.version} · ${plugin.lang}` : 'Age restriction'}
             </Text>
@@ -345,45 +349,45 @@ export function ExtensionsCatalog({
           })}
         </View>
       </View>
-        {busy && <ActivityIndicator accessibilityLabel="Updating extensions" color={colors.accent} />}
-        {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      {busy && <ActivityIndicator accessibilityLabel="Updating extensions" color={colors.accent} />}
+      {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
 
-        {state.repositories.map((repository) => {
-          const repoTitle = repository.name;
-          const preview = repository.plugins.filter(item =>
-            (state.adult || item.rating === 'general') && !state.blocked.includes(item.id)).slice(0, 12);
-          return (
-            <View key={repository.url} style={styles.repoSection}>
-              <FeedbackPressable accessibilityRole="button" accessibilityLabel={`Open ${repoTitle}`}
-                hitSlop={8}
-                onPress={() => { hapticImpact('light'); setOpenRepoUrl(repository.url); }} style={styles.repoHeader}>
-                <View style={styles.copy}>
-                  <Text style={styles.title}>{repoTitle}</Text>
-                  <Text style={styles.secondary}>{repository.plugins.length} sources available</Text>
-                </View>
-                <View style={styles.chevron} />
-              </FeedbackPressable>
-              {preview.length > 0 && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}
-                  style={styles.edgeBleed} contentContainerStyle={styles.carouselBleed}>
-                  {preview.map((plugin) => {
-                    const enabled = state.enabled.includes(plugin.id);
-                    return (
-                      <FeedbackPressable key={plugin.id} accessibilityRole="button"
-                        onPress={() => { hapticImpact('light'); setOpenRepoUrl(repository.url); }} style={styles.previewCard}>
-                        <Text numberOfLines={1} style={styles.title}>{plugin.name}</Text>
-                        <Text numberOfLines={1} style={styles.secondary}>{plugin.lang}</Text>
-                        <Text style={[styles.badge, enabled && styles.badgeActive]}>
-                          {enabled ? 'Enabled' : `v${plugin.version}`}
-                        </Text>
-                      </FeedbackPressable>
-                    );
-                  })}
-                </ScrollView>
-              )}
-            </View>
-          );
-        })}
+      {state.repositories.map((repository) => {
+        const repoTitle = repository.name;
+        const preview = repository.plugins.filter(item =>
+          (state.adult || item.rating === 'general') && !state.blocked.includes(item.id)).slice(0, 12);
+        return (
+          <View key={repository.url} style={styles.repoSection}>
+            <FeedbackPressable accessibilityRole="button" accessibilityLabel={`Open ${repoTitle}`}
+              hitSlop={8}
+              onPress={() => { hapticImpact('light'); setOpenRepoUrl(repository.url); }} style={styles.repoHeader}>
+              <View style={styles.copy}>
+                <Text style={styles.title}>{repoTitle}</Text>
+                <Text style={styles.secondary}>{repository.plugins.length} {repository.plugins.length === 1 ? 'source' : 'sources'}</Text>
+              </View>
+              <View style={styles.chevron} />
+            </FeedbackPressable>
+            {preview.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                style={styles.edgeBleed} contentContainerStyle={styles.carouselBleed}>
+                {preview.map((plugin) => {
+                  const enabled = state.enabled.includes(plugin.id);
+                  return (
+                    <FeedbackPressable key={plugin.id} accessibilityRole="button"
+                      onPress={() => { hapticImpact('light'); setOpenRepoUrl(repository.url); }} style={styles.previewCard}>
+                      <Text numberOfLines={1} style={styles.title}>{plugin.name}</Text>
+                      <Text numberOfLines={1} style={styles.secondary}>{plugin.lang}</Text>
+                      <Text style={[styles.badge, enabled && styles.badgeActive]}>
+                        {enabled ? 'Enabled' : `v${plugin.version}`}
+                      </Text>
+                    </FeedbackPressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+        );
+      })}
       <View style={styles.row}>
         <Text style={styles.title}>Content settings</Text>
         <Text style={styles.secondary}>{state.adult ? 'Mature and unrated sources are visible.' :

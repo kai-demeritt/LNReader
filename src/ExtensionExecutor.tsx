@@ -3,8 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { registerExtensionExecutor, type ExtensionCall } from './extension-executor';
-
 import { extensionRequest } from './extension-http';
+import { readExtensionStorage, writeExtensionStorage } from './reader-state';
 
 const worker: string = require('./worker.generated.js');
 const baseUrl = 'https://extension-host.invalid/';
@@ -70,7 +70,8 @@ export function ExtensionExecutor() {
     const job = queue.current[0];
     if (!ready.current || !job || job.start) return;
     job.start = true;
-    inject('start', job.id, job.call);
+    const storage = job.call.id ? readExtensionStorage(job.call.id) : undefined;
+    inject('start', job.id, { ...job.call, storage });
   }
 
   useEffect(() => {
@@ -114,7 +115,16 @@ export function ExtensionExecutor() {
     if (!job || data.length > 2 * 1024 * 1024) return;
     const payload: unknown = JSON.parse(data);
     if (!payload || typeof payload !== 'object' || !('id' in payload) || payload.id !== job.id || !('type' in payload)) return;
-    if (payload.type === 'result' && 'value' in payload) job.finish(undefined, payload.value);
+    if (payload.type === 'result' && 'value' in payload) {
+      if (job.call.id && 'storage' in payload && typeof payload.storage === 'string') {
+        try {
+          writeExtensionStorage(job.call.id, payload.storage);
+        } catch {
+          return job.finish(new Error('Could not save extension settings.'));
+        }
+      }
+      return job.finish(undefined, payload.value);
+    }
     if (payload.type === 'error' && 'error' in payload) job.finish(new Error(String(payload.error)));
     if (payload.type !== 'request' || !('request' in payload) || !('url' in payload) ||
         typeof payload.request !== 'number' || typeof payload.url !== 'string') return;
@@ -146,7 +156,7 @@ export function ExtensionExecutor() {
       sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false} originWhitelist={['*']}
       onShouldStartLoadWithRequest={({ url }) => url === baseUrl || url === 'about:blank'}
       onLoad={() => { ready.current = true; advance(); }}
-      onMessage={(event) => { void message(event).catch(() => {}); }}
+      onMessage={(event) => { void message(event).catch(fail); }}
       onContentProcessDidTerminate={fail} onRenderProcessGone={fail}
     />
   </View>;

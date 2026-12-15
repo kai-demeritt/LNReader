@@ -47,7 +47,7 @@ export function pluginSource(id: string, signal?: AbortSignal): Source {
     if (entry.kind === 'script') {
       if (!development) throw new Error('JavaScript sources require a development build.');
       return development.scriptSource(book, (method, args) =>
-        runExtension({ method, args, code: payload, site: entry.site }, signal));
+        runExtension({ id, method, args, code: payload, site: entry.site }, signal));
     }
     const { books }: Catalog = JSON.parse(payload);
     return {

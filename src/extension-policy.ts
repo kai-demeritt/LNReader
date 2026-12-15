@@ -12,7 +12,7 @@ export type Entry = {
   url: string;
   inline?: string;
 };
-export type Repository = { url: string; name: string; plugins: Entry[] };
+export type Repository = { url: string; name: string; plugins: Entry[]; skipped: number };
 export type Catalog = { books: CatalogBook[] };
 type CatalogBook = {
   id: string; title: string; author?: string; summary?: string; cover?: string;
@@ -95,7 +95,8 @@ export function parseIndex(input: unknown, address?: string): Repository {
   }
   const url = address ? https(address) : 'file:' + encodeURIComponent(field(envelope?.id, 'local repository ID'));
   const name = envelope?.name ? field(envelope.name, 'repository name') : new URL(url).hostname;
-  const plugins: Entry[] = entries.map(raw => {
+  const plugins: Entry[] = [];
+  for (const raw of entries) {
     const entry = record(raw);
     const sourceId = field(direct ? (entry.id ?? 'catalog') : entry.id, 'source ID');
     const inline = direct ? input : entry.catalog;
@@ -103,17 +104,27 @@ export function parseIndex(input: unknown, address?: string): Repository {
     if (!address && inline == null) throw new Error('File imports only support embedded catalogs.');
     const target = inline != null ? url : kind === 'catalog'
       ? sameOrigin(entry.lnreaderCatalog, url) : https(entry.url, url);
-    const site = kind === 'script' ? https(entry.site) : target;
+    let site = target;
+    if (kind === 'script') {
+      // Some LNReader entries expect a user-configured server or only support HTTP.
+      try {
+        site = https(entry.site);
+      } catch {
+        if (Array.isArray(input)) continue;
+        throw new Error('The script needs a fixed HTTPS site.');
+      }
+    }
     const rating = entry.rating === 'general' && entry.isNSFW !== true ? 'general' :
       entry.rating === 'mature' || entry.isNSFW === true ? 'mature' : 'unrated';
-    return {
+    plugins.push({
       id: encodeURIComponent(url) + ':' + encodeURIComponent(sourceId), sourceId, site, kind,
       rating, name: field(entry.name, 'source name'), lang: field(entry.lang ?? 'All languages', 'language'),
       version: field(direct ? String(entry.revision ?? 1) : entry.version, 'source version', 64),
       url: target, inline: inline == null ? undefined : JSON.stringify(parseCatalog(inline, address)),
-    };
-  });
-  return { url, name, plugins: unique(plugins) };
+    });
+  }
+  if (!plugins.length) throw new Error('No sources with a usable HTTPS address.');
+  return { url, name, plugins: unique(plugins), skipped: entries.length - plugins.length };
 }
 
 export function plainChapter(text: string) {

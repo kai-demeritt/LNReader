@@ -26,6 +26,11 @@ function db() {
     CREATE TABLE IF NOT EXISTS extension_packages (
       id TEXT PRIMARY KEY, manifest TEXT NOT NULL, payload TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS extension_storage (
+      id TEXT PRIMARY KEY REFERENCES extension_packages(id) ON DELETE CASCADE, value TEXT NOT NULL
+    );
+    CREATE TRIGGER IF NOT EXISTS clear_extension_storage AFTER UPDATE ON extension_packages
+      BEGIN DELETE FROM extension_storage WHERE id = NEW.id; END;
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS libraries (
       id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE
@@ -448,6 +453,15 @@ export function replaceExtension(id: string, manifest: string, payload: string) 
       ON CONFLICT(id) DO UPDATE SET manifest = excluded.manifest, payload = excluded.payload`,
     id, manifest, payload,
   );
+}
+
+export function readExtensionStorage(id: string) {
+  return db().getFirstSync<{ value: string }>('SELECT value FROM extension_storage WHERE id = ?', id)?.value;
+}
+
+export function writeExtensionStorage(id: string, value: string) {
+  if (value.length > 32768) throw new Error('Extension storage limit reached.');
+  db().runSync('INSERT OR REPLACE INTO extension_storage (id, value) VALUES (?, ?)', id, value);
 }
 
 export function forgetExtension(id: string) {

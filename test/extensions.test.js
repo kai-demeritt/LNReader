@@ -74,7 +74,7 @@ function reader() {
     });
     return { manager, pluginSource };
   }
-  return { start, responses, db };
+  return { start, responses, db, storage };
 }
 
 test('file repository → install → restart → search → offline chapter → block → uninstall', async t => {
@@ -127,4 +127,28 @@ test('updates require approval, fail atomically and cannot enable scripts in rel
   await assert.rejects(manager.enablePlugin(id, base), /restricted/);
   manager.setAdultAccess(false);
   await assert.rejects(pluginSource(id).search(''), /restricted/);
+});
+
+test('extension storage is scoped, bounded and erased when permissions change or a package is removed', t => {
+  const { db, storage: store } = reader();
+  t.after(() => db.close());
+  store.replaceExtension('first', '{}', 'payload');
+  store.replaceExtension('second', '{}', 'payload');
+  store.writeExtensionStorage('first', 'private');
+  assert.equal(store.readExtensionStorage('second'), undefined);
+  assert.throws(() => store.writeExtensionStorage('second', 'x'.repeat(32769)), /limit/);
+  store.replaceExtension('first', '{}', 'update');
+  assert.equal(store.readExtensionStorage('first'), undefined);
+  store.writeExtensionStorage('first', 'new');
+  store.forgetExtension('first');
+  assert.equal(store.readExtensionStorage('first'), undefined);
+});
+
+test('a mixed LNReader index skips scripts without a fixed HTTPS site', () => {
+  const script = { id: 'script', name: 'Remote', version: '1', url: './entry.js', site: base };
+  const result = parseIndex([script, { ...script, id: 'unset', site: '' },
+    { ...script, id: 'insecure', site: 'http://press.example' }], base);
+  assert.equal(result.skipped, 2);
+  assert.equal(result.plugins.length, 1);
+  assert.equal(result.plugins[0].kind, 'script');
 });

@@ -82,6 +82,10 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
     });
   }, [hasKavita, kavitaServer, order, plugins]);
 
+  useEffect(() => {
+    if (sourceId && !orderedSources.some(source => source.id === sourceId)) setSourceId(undefined);
+  }, [sourceId, orderedSources]);
+
   function moveSource(id: string, delta: -1 | 1) {
     const ids = orderedSources.map((entry) => entry.id);
     const index = ids.indexOf(id);
