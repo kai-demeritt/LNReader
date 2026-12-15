@@ -28,7 +28,7 @@ test('the browser bundle can parse HTML in a separate environment and rejects na
 });
 
 test('script chapters are rebuilt with no executable markup, attributes or external media', async () => {
-  const runtime = load('development-plugins', { './ExtensionExecutor': {}, htmlparser2: require('htmlparser2') });
+  const runtime = load('development-plugins', { './ExtensionExecutor': {}, './chapter-markup': load('chapter-markup', { htmlparser2: require('htmlparser2') }) });
   const source = runtime.scriptSource(() => {}, async () =>
     '<p class="a">hello &amp; <b>world</b></p><script>text</script><img src="https://invalid.example/">');
   assert.equal(await source.chapter({}, {}), '<p>hello &amp; <b>world</b></p>');

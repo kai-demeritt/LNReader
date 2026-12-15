@@ -45,7 +45,7 @@ For a single offline source, save a JSON object like the following in a UTF-8 fi
 }
 ```
 
-For an HTTPS catalog, a chapter can have a relative `url` pointing to UTF-8 plain text instead of `text`. A book can include `summary` and a same-origin raster image URL in `cover`. File imports must embed all text and omit remote resources. An installation stores a snapshot of the book list. To publish changes, increment the revision and keep book and chapter IDs stable.
+For an HTTPS catalog, a chapter can have a relative `url` pointing to UTF-8 plain text instead of `text`. To link a chapter from an EPUB source tree, add `"format": "xhtml"` beside the chapter URL. LNReader keeps text and basic formatting, dropping document headers, images, links and executable markup. A book can include `summary` and a same-origin raster image URL in `cover`. File imports must embed all text and omit remote resources. An installation stores a snapshot of the book list. To publish changes, increment the revision and keep book and chapter IDs stable.
 
 For several sources, publish an index like this. The URL on each `lnreaderCatalog` resolves against the index URL. An offline index must replace each `lnreaderCatalog` with a `catalog` object containing `version` and `books`.
 

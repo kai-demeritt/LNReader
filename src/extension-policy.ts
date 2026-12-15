@@ -16,7 +16,7 @@ export type Repository = { url: string; name: string; plugins: Entry[]; skipped:
 export type Catalog = { books: CatalogBook[] };
 type CatalogBook = {
   id: string; title: string; author?: string; summary?: string; cover?: string;
-  chapters: { id: string; title: string; text?: string; url?: string }[];
+  chapters: { id: string; title: string; text?: string; url?: string; format?: 'xhtml' }[];
 };
 
 export function record(input: unknown) {
@@ -68,6 +68,11 @@ export function parseCatalog(data: unknown, base?: string): Catalog {
     const chapters = book.chapters.map(rawChapter => {
       const chapter = record(rawChapter);
       const item = { id: field(chapter.id, 'chapter ID'), title: field(chapter.title, 'chapter title') };
+      if (chapter.format != null && chapter.format !== 'xhtml') throw new Error('Unknown chapter format.');
+      if (chapter.format === 'xhtml') {
+        if (chapter.text != null) throw new Error('Use a URL for XHTML chapters.');
+        return { ...item, url: resource(chapter.url), format: 'xhtml' as const };
+      }
       if (typeof chapter.text === 'string' && chapter.text.trim() && chapter.url == null) {
         return { ...item, text: chapter.text };
       }

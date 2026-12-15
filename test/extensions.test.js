@@ -64,12 +64,14 @@ function reader() {
     './reader-state': storage,
     './extension-http': { sourceText: async url => {
       assert(responses.has(url), 'Unexpected network request');
-      return JSON.stringify(responses.get(url));
+      const body = responses.get(url);
+      return typeof body === 'string' ? body : JSON.stringify(body);
     } },
   };
   function start() {
     const manager = load('plugin-repositories', dependencies);
     const { pluginSource, checkReadingAccess } = load('plugin-runtime', {
+      './chapter-markup': load('chapter-markup', { htmlparser2: require('htmlparser2') }),
       ...dependencies, './plugin-repositories': manager, 'base64-js': require('base64-js'),
     });
     return { manager, pluginSource, checkReadingAccess };
@@ -154,4 +156,27 @@ test('a mixed LNReader index skips scripts without a fixed HTTPS site', () => {
   assert.equal(result.skipped, 2);
   assert.equal(result.plugins.length, 1);
   assert.equal(result.plugins[0].kind, 'script');
+});
+
+test('HTTPS XHTML chapters retain text formatting and discard active content', async t => {
+  const { db, start, responses } = reader();
+  t.after(() => db.close());
+  const { manager, pluginSource } = start();
+  const external = { id: 'one', title: 'I', url: 'one.xhtml', format: 'xhtml' };
+  const data = { version: 1, books: [{ id: 'work', title: 'Work', chapters: [external] }] };
+  responses.set(base, [{ ...entry, rating: 'general' }]);
+  responses.set(new URL('./catalog.json', base).href, data);
+  responses.set(new URL('one.xhtml', base).href,
+    '<html><head><title>Duplicate</title></head><body><p onclick="x">The <i>text</i></p><script>bad()</script></body></html>');
+  const [repo] = (await manager.importPluginRepository(base)).repositories;
+  const id = repo.plugins[0].id;
+  await manager.enablePlugin(id, base);
+  const source = pluginSource(id);
+  const [book] = await source.search('');
+  assert.equal(await source.chapter(book, book.chapters[0]), '<p>The <i>text</i></p>');
+  assert.throws(() => parseCatalog(data), /Local catalogs/);
+  external.url = 'https://other.example/one.xhtml';
+  assert.throws(() => parseCatalog(data, base), /another host/);
+  external.format = 'javascript';
+  assert.throws(() => parseCatalog(data, base), /format/);
 });

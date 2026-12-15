@@ -1,3 +1,4 @@
+import { safeChapter } from './chapter-markup';
 import { fromByteArray } from 'base64-js';
 import { runExtension } from './extension-executor';
 import { extensionRequest, sourceText } from './extension-http';
@@ -70,7 +71,8 @@ export function pluginSource(id: string, signal?: AbortSignal): Source {
       async chapter(novel, chapter) {
         const item = books.find(b => b.id === novel.plugin?.path)?.chapters.find(c => c.id === chapter.id);
         if (!item) throw new Error('Chapter unavailable in the installed catalog.');
-        return plainChapter(item.text ?? await sourceText(item.url!, entry.url, signal));
+        const content = item.text ?? await sourceText(item.url!, entry.url, signal);
+        return item.format === 'xhtml' ? safeChapter(content) : plainChapter(content);
       },
     };
   }
