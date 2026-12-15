@@ -16,6 +16,10 @@ When you add or refresh an HTTPS repository, its server receives your IP address
 
 JavaScript extensions can receive search terms, book and chapter paths, and their own stored preferences. Installing one downloads code from the publisher. The extension can send data to sites disclosed at installation, including via POST when approved. Those sites can see your IP address and requests. Only install trusted extensions. Updating or uninstalling clears the extension’s preferences. Standard builds exclude the JavaScript runner.
 
+## Optional page review
+
+In Community and opt-in development builds, an extension can ask you to open a page. Opening it contacts the site and may load third-party resources or set cookies. Do not sign in or enter personal information. Review page creates a filtered copy on your device. Check the text and filtered HTML, including links, classes and identifiers, for private information. Share with extension gives the extension this copy. It can send the copy to its approved sites. Cancel to withhold the copy. Each new page requires your approval.
+
 ## Reporting a source
 
 Report opens GitHub Issues. Nothing is submitted automatically. Any issue you choose to post may be public. GitHub handles the information you submit under its own privacy policy.
