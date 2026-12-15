@@ -49,5 +49,6 @@
     "@expo/fingerprint": {
       "minimatch": "11.0.13"
     }
-  }
+  },
+  "license": "GPL-3.0-only"
 }
