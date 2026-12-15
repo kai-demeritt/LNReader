@@ -39,7 +39,7 @@ Open **Browse → Extensions** and tap **Kavita** to enter the server address an
 
 This source supports EPUB series and local reading progress. Standalone EPUBs use their internal chapter order. Open a series with multiple EPUBs to choose an individual book. Each book has its own chapters, downloads, and reading progress. If an earlier version saved an entire volume, that offline copy is still available from the series list. Downloaded entries stay available offline after disconnecting the server. Other Kavita media formats and server-side progress sync are outside this integration.
 
-Use an HTTPS server URL. This build also permits HTTP for `kavita.example.org`, the configured Tailscale server.
+Use HTTPS. For a private build that requires HTTP, copy `.env.example` to `.env.local`, set `EXPO_PUBLIC_KAVITA_HTTP_HOST` to one hostname and rebuild from freshly generated native projects. The hostname is visible in the app. HTTP exposes the Auth Key to anyone who can observe unencrypted traffic. Leave this variable empty for shared builds.
 
 ## Royal Road
 

@@ -11,3 +11,17 @@ dist/
 *.p8
 *.p12
 *.mobileprovision
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cer
+*.ipa
+*.apk
+*.aab
+*.log
+credentials.json
+google-services.json
+GoogleService-Info.plist
+/coverage/

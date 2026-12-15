@@ -3,11 +3,13 @@ import * as SecureStore from 'expo-secure-store';
 import { URL } from 'react-native-url-polyfill';
 
 import { maxEpubBytes, openEpub } from './epub';
+import { httpHost, serverAddress } from './kavita-address';
 import { saveSetting, setting } from './reader-state';
 import { type Chapter, type Novel, type Source } from './sources';
 
 const secureKey = 'lnreader.kavita.connection';
-export const defaultKavitaServer = 'http://kavita.example.org';
+const allowedHost = httpHost(process.env.EXPO_PUBLIC_KAVITA_HTTP_HOST);
+export const defaultKavitaServer = allowedHost ? `http://${allowedHost}` : '';
 const epubFormat = 3;
 const pageSize = 80;
 type Connection = { server: string; authKey: string };
@@ -36,16 +38,6 @@ export async function disconnectKavita() {
   archive = undefined;
 }
 
-function serverAddress(value: string) {
-  const trimmed = value.trim();
-  const address = new URL(trimmed === 'kavita.example.org' ? defaultKavitaServer : trimmed);
-  const permitted = address.protocol === 'https:' || address.protocol === 'http:' && address.hostname === 'kavita.example.org';
-  if (!permitted || address.username || address.password || address.search || address.hash) {
-    throw new Error('Enter an HTTPS Kavita server address or use http://kavita.example.org.');
-  }
-  return address.href.replace(/\/+$/, '');
-}
-
 async function request({ server, authKey }: Connection, path: string, options: {
   body?: unknown; signal?: AbortSignal; bytes?: false;
 }): Promise<unknown>;
@@ -55,6 +47,8 @@ async function request({ server, authKey }: Connection, path: string, options: {
 async function request({ server, authKey }: Connection, path: string, { body, signal, bytes = false }: {
   body?: unknown; signal?: AbortSignal; bytes?: boolean;
 }) {
+  // Revalidate stored connections when a build removes a local HTTP exception.
+  server = serverAddress(server, allowedHost, URL);
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal?.aborted) abort();
@@ -113,7 +107,7 @@ async function request({ server, authKey }: Connection, path: string, { body, si
 }
 
 export async function connectKavita(address: string, key: string) {
-  const server = serverAddress(address);
+  const server = serverAddress(address, allowedHost, URL);
   const authKey = key.trim();
   if (!authKey) throw new Error('Enter a Kavita Auth Key.');
   const info = { server, authKey };
