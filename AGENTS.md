@@ -9,6 +9,6 @@
 
 ## Git
 
-- Use `kaidemeritt` as the Git author and committer for new commits. Preserve the repository owner's configured email.
+- Use `kaidemeritt` as the Git author and committer for new commits. Use the repository’s GitHub noreply address. Keep personal email addresses out of commit metadata.
 - Commit frequently in small, coherent changes with descriptive commit messages. Review the staged diff and run the relevant checks before committing.
 - Push each finished block of work to the private GitHub repository before handing it back or waiting for the owner’s input.
