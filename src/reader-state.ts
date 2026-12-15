@@ -44,6 +44,17 @@ function db() {
     CREATE TABLE IF NOT EXISTS online_books (
       id TEXT PRIMARY KEY, novel TEXT NOT NULL, added_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS extension_covers (
+      book_id TEXT PRIMARY KEY REFERENCES online_books(id) ON DELETE CASCADE,
+      source_id TEXT NOT NULL REFERENCES extension_packages(id) ON DELETE CASCADE,
+      reference TEXT NOT NULL, uri TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS extension_cover_lookup ON extension_covers(reference);
+    CREATE TRIGGER IF NOT EXISTS clear_replaced_covers AFTER UPDATE ON extension_packages
+      BEGIN DELETE FROM extension_covers WHERE source_id = NEW.id; END;
+    CREATE TRIGGER IF NOT EXISTS clear_changed_cover AFTER UPDATE OF novel ON online_books
+      BEGIN DELETE FROM extension_covers WHERE book_id = NEW.id
+        AND reference IS NOT json_extract(NEW.novel, '$.cover'); END;
     CREATE TABLE IF NOT EXISTS online_chapters (
       book_id TEXT NOT NULL REFERENCES online_books(id) ON DELETE CASCADE,
       chapter_id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (book_id, chapter_id)
@@ -315,6 +326,21 @@ export function downloadedPluginBooks(query: string) {
 export function saveNovel(novel: Novel) {
   db().runSync('INSERT INTO online_books (id, novel, added_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING',
     novel.id, JSON.stringify(novel), Date.now());
+}
+
+export function savedExtensionCover(reference: string) {
+  return db().getFirstSync<{ bookId: string; uri: string }>(
+    'SELECT book_id AS bookId, uri FROM extension_covers WHERE reference = ? LIMIT 1', reference,
+  );
+}
+
+export function saveExtensionCover(bookId: string, sourceId: string, reference: string, uri: string) {
+  // An image may finish decoding after the book was removed or its cover changed.
+  db().runSync(`INSERT OR IGNORE INTO extension_covers (book_id, source_id, reference, uri)
+    SELECT id, ?, ?, ? FROM online_books WHERE id = ?
+      AND json_extract(novel, '$.plugin.id') = ? AND json_extract(novel, '$.cover') = ?
+      AND EXISTS (SELECT 1 FROM extension_packages WHERE id = ?)`,
+    sourceId, reference, uri, bookId, sourceId, reference, sourceId);
 }
 
 export function refreshScriptChapters(saved: Novel, latest: Novel) {
