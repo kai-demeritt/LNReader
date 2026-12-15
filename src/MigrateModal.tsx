@@ -1,5 +1,5 @@
 import type { FilterSelection } from './browse-filters';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,6 +7,7 @@ import { BookCover } from './BookCover';
 import { EdgeModal, ModalScrollView } from './EdgeModal';
 import { FeedbackPressable } from './FeedbackPressable';
 import { hapticImpact, hapticSelection, hapticSuccess } from './haptics';
+import { kavitaSeriesBooks } from './kavita';
 import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
@@ -23,8 +24,9 @@ export type SearchableSource = {
 
 type SourceSectionState = { loading: boolean; books: Novel[]; error?: string };
 
-export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }: {
+export function MigrateModal({ book, library, sources, reduceMotion, close, onMigrated }: {
   book: Novel;
+  library: Novel[];
   sources: SearchableSource[];
   reduceMotion: boolean;
   close: () => void;
@@ -33,9 +35,11 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
   const colors = usePalette();
   const styles = colors === ePaper ? paperStyles : colors.night ? nightStyles : dayStyles;
   const { top, left, right } = useSafeAreaInsets();
+  const savedBooks = useMemo(() => new Map(library.map(novel => [novel.id, novel])), [library]);
   const [query, setQuery] = useState(book.title);
   const [sections, setSections] = useState<Record<string, SourceSectionState>>({});
   const [focusedSourceId, setFocusedSourceId] = useState<string>();
+  const [series, setSeries] = useState<{ title: string; books: Novel[] }>();
   const [migrating, setMigrating] = useState(false);
   const [selection, setSelection] = useState<{ book: Novel; plan: ReturnType<typeof planMigration> }>();
   const selected = selection?.book;
@@ -47,6 +51,7 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
     if (busy) return;
     setError(undefined);
     if (selection) setSelection(undefined);
+    else if (series) setSeries(undefined);
     else if (focusedSourceId) setFocusedSourceId(undefined);
     else close();
   }
@@ -73,7 +78,8 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
             if (controller.signal.aborted) return;
             setSections((prev) => ({
               ...prev,
-              [source.id]: { loading: false, books: books.filter((item) => item.id !== book.id) },
+              [source.id]: { loading: false, books: books.filter(item =>
+                item.id !== book.id || (item.kavita && item.kavita.bookId === undefined)) },
             }));
           })
           .catch((cause) => {
@@ -102,7 +108,17 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
     setMigrating(true);
     setError(undefined);
     try {
-      const resolved = await resolveNovel(candidate);
+      let target = candidate;
+      if (candidate.kavita && candidate.kavita.bookId === undefined) {
+        const books = await kavitaSeriesBooks(candidate, savedBooks.get(candidate.id));
+        if (books.length > 1) {
+          setSeries({ title: candidate.title, books });
+          return;
+        }
+        target = books[0];
+      }
+      if (savedBooks.has(target.id)) throw new Error('This book is already in your library.');
+      const resolved = await resolveNovel(target);
       setSelection({ book: resolved, plan: planMigration(book.id, resolved) });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load target book details.');
@@ -131,14 +147,19 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
     <EdgeModal presentationStyle="overFullScreen" onRequestClose={back} animationType={reduceMotion ? 'none' : 'fade'}>
       <View accessibilityViewIsModal {...swipe} style={[styles.screen, { paddingTop: top, paddingLeft: left, paddingRight: right }]}>
         <ModalHeader
-          title={focusedSource ? focusedSource.label : `Migrate ${book.title}`}
+          title={series ? 'Choose a book' : focusedSource ? focusedSource.label : `Migrate ${book.title}`}
           close={back}
           disabled={busy}
         />
-        <ModalScrollView contentContainerStyle={styles.content}>
+        <ModalScrollView key={selected ? 'preview' : series ? 'series' : 'search'} contentContainerStyle={styles.content}>
           <Text style={styles.secondary}>
             From {book.source} · {book.chapters.length} chapters
           </Text>
+          {migrating && (
+            reduceMotion ? <Text style={styles.secondary}>Loading target book…</Text>
+              : <ActivityIndicator accessibilityLabel="Loading target book" color={colors.accent} />
+          )}
+          {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           {selected && plan ? (
             <View style={styles.confirmCard}>
               <View style={styles.row}>
@@ -161,7 +182,6 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
               {plan.downloads > 0 && <Text style={styles.error}>
                 This deletes {plan.downloads} downloaded {plan.downloads === 1 ? 'chapter' : 'chapters'}. Download again from the new source to read offline.
               </Text>}
-              {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
               <View style={styles.actions}>
                 <FeedbackPressable accessibilityRole="button" disabled={busy} onPress={confirmMigration}
                   style={[styles.button, styles.primary, busy && styles.disabled]}>
@@ -173,15 +193,25 @@ export function MigrateModal({ book, sources, reduceMotion, close, onMigrated }:
                 </FeedbackPressable>
               </View>
             </View>
-          ) : <>
+          ) : series ? <>
+            <Text style={styles.title}>{series.title}</Text>
+            <Text style={styles.secondary}>Kavita · {series.books.length} books</Text>
+            {series.books.map((volume, index) => {
+              const saved = savedBooks.has(volume.id);
+              return <FeedbackPressable key={volume.id} accessibilityRole="button"
+                accessibilityState={{ disabled: busy || saved }} disabled={busy || saved}
+                onPress={() => void pickCandidate(volume)} style={styles.entry}>
+                <View style={styles.copy}>
+                  <Text style={styles.secondary}>Book {index + 1}{saved ? ' · In library' : ''}</Text>
+                  <Text style={styles.title}>{volume.title}</Text>
+                </View>
+                {!saved && <View style={styles.chevron} />}
+              </FeedbackPressable>;
+            })}
+          </> : <>
             <TextInput accessibilityLabel="Search target sources" value={query} onChangeText={setQuery}
               style={styles.input} placeholder="Search title across enabled sources"
               placeholderTextColor={colors.muted} autoCorrect={false} editable={!busy} />
-            {migrating && (
-              reduceMotion ? <Text style={styles.secondary}>Loading target book…</Text>
-                : <ActivityIndicator accessibilityLabel="Loading target book" color={colors.accent} />
-            )}
-            {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
             {!sources.length && (
               <Text style={styles.secondary}>Enable at least one source in Extensions to migrate.</Text>
             )}

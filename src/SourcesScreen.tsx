@@ -433,6 +433,7 @@ export function SourcesScreen({ close, onSelect, active, reduceMotion }: {
       {migratingBook && (
         <MigrateModal
           book={migratingBook}
+          library={libraryNovels}
           sources={orderedSources}
           reduceMotion={reduceMotion}
           close={() => setMigratingBook(undefined)}

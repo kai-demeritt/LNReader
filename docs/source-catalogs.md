@@ -72,7 +72,7 @@ Publisher indexes accept up to 1,500 entries. Catalogs accept 500 books, 2,000 c
 
 Under **Browse → Extensions → Kavita**, tap **Install** to activate the built-in client. Enter the HTTPS base URL of your server and an Auth Key from [Kavita’s third-party client settings](https://wiki.kavitareader.com/guides/user-settings/3rdpartyclients/). **Connect Kavita** sends the key to that server. Only connect a server you trust.
 
-Browse your EPUB series and open a volume to see its chapters. Reading progress stays on this device. Disconnect in the Kavita settings to remove the saved credential. Revoke a key in Kavita itself.
+Browse your EPUB series and open a volume to see its chapters. To switch a saved online book to Kavita, open **Browse → Migrate**, choose the saved title and select a matching series. If the series contains several EPUBs, choose the volume before reviewing the migration. Books already in your library are unavailable as destinations. Reading progress stays on this device. Disconnect in the Kavita settings to remove the saved credential. Revoke a key in Kavita itself.
 
 ## Community edition
 
