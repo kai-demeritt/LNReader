@@ -78,7 +78,7 @@ export function pluginSource(id: string, signal?: AbortSignal): Source {
         return books.filter(item => (item.title + ' ' + (item.author ?? '')).toLowerCase().includes(term))
           .map(item => ({
             ...book(item.id, item.title, item.cover), author: item.author, summary: item.summary,
-            chapters: item.chapters.map(({ id, title }) => ({ id, title })),
+            chapters: item.chapters.map(({ id, title, volume }) => ({ id, title, volume })),
           }));
       },
       async details(novel) { return novel; },

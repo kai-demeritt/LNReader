@@ -413,3 +413,18 @@ test('a restarted reader uses offline artwork only while the source and host are
   manager.disablePlugin(id);
   await assert.rejects(loadCover(book.cover, signal), /Install/);
 });
+
+test('catalog sources retain named volumes across installation and restart', async t => {
+  const { db, start } = reader();
+  t.after(() => db.close());
+  const { manager } = start();
+  const data = { ...catalog, id: 'press', name: 'Press', rating: 'general',
+    books: [{ ...catalog.books[0], chapters: [{ ...chapter, volume: 'Winter' }] }] };
+  const [repo] = manager.importLocalRepository(JSON.stringify(data)).repositories;
+  const id = repo.plugins[0].id;
+  await manager.enablePlugin(id, repo.url);
+  const [book] = await start().pluginSource(id).search('');
+  assert.equal(book.chapters[0].volume, 'Winter');
+  data.books[0].chapters[0].volume = 'bad\u202e';
+  assert.throws(() => parseIndex(data), /volume name/);
+});

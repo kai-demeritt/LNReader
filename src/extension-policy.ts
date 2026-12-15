@@ -18,7 +18,7 @@ export type Repository = { url: string; name: string; plugins: Entry[]; skipped:
 export type Catalog = { books: CatalogBook[] };
 type CatalogBook = {
   id: string; title: string; author?: string; summary?: string; cover?: string;
-  chapters: { id: string; title: string; text?: string; url?: string; format?: 'xhtml' }[];
+  chapters: { id: string; title: string; volume?: string; text?: string; url?: string; format?: 'xhtml' }[];
 };
 
 export function record(input: unknown) {
@@ -69,7 +69,10 @@ export function parseCatalog(data: unknown, base?: string): Catalog {
         (total += book.chapters.length) > 10000) throw new Error('Invalid catalog chapter count.');
     const chapters = book.chapters.map(rawChapter => {
       const chapter = record(rawChapter);
-      const item = { id: field(chapter.id, 'chapter ID'), title: field(chapter.title, 'chapter title') };
+      const item = {
+        id: field(chapter.id, 'chapter ID'), title: field(chapter.title, 'chapter title'),
+        ...(chapter.volume == null ? {} : { volume: field(chapter.volume, 'volume name', 160) }),
+      };
       if (chapter.format != null && chapter.format !== 'xhtml') throw new Error('Unknown chapter format.');
       if (chapter.format === 'xhtml') {
         if (chapter.text != null) throw new Error('Use a URL for XHTML chapters.');
