@@ -6,4 +6,4 @@ Please keep vulnerability details private. Use GitHub’s **Security → Report 
 
 In private, include the affected commit, operating system, impact and a minimal reproduction using synthetic data. Remove authentication keys, server addresses, device identifiers and private books from attachments.
 
-Release builds include an HTTPS Kavita client. Experimental development plugins run unsandboxed. Test them only in an isolated environment without sensitive data. Never share a build configured with private hostnames or credentials.
+Release builds use built-in readers for Kavita and data-only publisher catalogs. Experimental JavaScript runs in disposable workers in opt-in development builds. The worker and its request bridge have not been independently audited. Test them only in an isolated environment without sensitive data. Never share a build configured with private hostnames or credentials.

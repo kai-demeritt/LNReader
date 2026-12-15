@@ -16,7 +16,7 @@ Import your books, organize them into libraries and pick up where you stopped. N
 - **Bring your own books.** Tap **+** in Library to copy DRM-free EPUBs or PDFs into the app. Search, sort and group books into multiple libraries.
 - **Make it comfortable.** Switch between continuous scrolling and sideways pages. Tap the center to show controls. Set typography per EPUB or choose defaults for new books. Night mode follows the device by default.
 - **Track progress.** Long-press a chapter to mark it read or unread. Open History to return to a recent book. Manage offline chapters under **More → Downloads**.
-- **Connect your library.** Browse EPUBs on your own HTTPS Kavita server. See the [source guide](docs/source-catalogs.md) for connection steps and development-only plugin support.
+- **Connect your library.** In **Browse → Extensions**, connect Kavita or install sources from a publisher’s HTTPS repository or a local JSON file. The [source guide](docs/source-catalogs.md) covers permissions, updates and experimental JavaScript support.
 
 ## Build locally
 

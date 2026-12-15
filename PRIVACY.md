@@ -8,6 +8,14 @@ This policy covers the standard LNReader app for iOS and Android by kaidemeritt.
 
 LNReader copies files you select into app storage. It keeps book metadata, downloaded chapters, library membership, reading activity, progress and preferences there to support offline reading. Other apps and device backups may keep separate copies of files you import.
 
+## Optional repositories
+
+When you add or refresh an HTTPS repository, its server receives your IP address, requested URL and request time. Installed online catalogs can request covers and chapter files from that same origin. Catalog searches run locally. Each server controls its own logs. Offline JSON imports make no network requests. LNReader stores indexes and installed catalogs on your device until you remove the repository and uninstall the source. Saved books and downloaded chapters are managed separately.
+
+## Reporting a source
+
+Report opens GitHub Issues. Nothing is submitted automatically. Any issue you choose to post may be public. GitHub handles the information you submit under its own privacy policy.
+
 ## Optional Kavita connection
 
 If you connect a server, LNReader stores the address and Auth Key in device secure storage. Server addresses also appear in saved book records. The app sends the key over HTTPS to that server to browse, search and retrieve books. The operator can see your IP address, search terms, requested titles or identifiers and request times. Their own retention and privacy practices apply. Only connect servers you trust.

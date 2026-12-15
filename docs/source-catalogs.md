@@ -1,24 +1,85 @@
-# Reading from sources
+# Sources and extensions
 
-Open **Browse → Extensions** to enable a source. Return to **Sources** and tap a book to see its details, open a chapter or add it to a library.
+LNReader uses a repository to list installable sources. Installing a source adds it to **Browse**. Books open in the app’s reader and can be saved for offline use. No repository is preinstalled.
+
+| Source | Standard iOS and Android builds | Opt-in development builds |
+| --- | --- | --- |
+| Built-in Kavita client | Yes | Yes |
+| HTTPS publisher catalogs and offline JSON files | Yes | Yes |
+| Compatible LNReader JavaScript bundles | No | Experimental |
+| Paperback manga extensions | No | No |
+
+## Install and manage sources
+
+1. Open **Browse → Extensions**. Paste an HTTPS repository address and choose **Add URL**, or choose **Import file** for a local JSON repository.
+2. Open a repository to filter by language or search for a title. Tap **Install** beside a source and review its permissions. Installing an index alone never executes source code.
+3. Tap **Browse**, select a book, then choose a chapter or **Start Reading**. Add the book to your library before downloading chapters. Manage downloads from Book Details or **More → Downloads**.
+4. To update, choose **Refresh repository** or import a newer copy of the same file. Review **Update** for each source. **Reinstall** retrieves a catalog again if its version did not change. A failed validation leaves the previous installation intact.
+
+Only general-audience entries are visible by default. The publisher supplies the rating. **Content settings** allows adults to declare their age before viewing mature or unrated sources. **Block** suspends a source and access to its cached chapters. **Report** opens GitHub Issues, where you can describe a problem. Do not include private addresses, keys or copyrighted material in reports.
+
+**Remove repository** forgets the index. Installed sources remain available. **Uninstall** removes the installed package and its preferences. Books, progress and explicitly downloaded chapters remain. An installed source is required for uncached chapters. To remove all copies of an embedded catalog, remove the index, uninstall the source and remove any saved books from All books.
+
+## Publish a catalog
+
+For a single offline source, save a JSON object like the following in a UTF-8 file. Replace the fields with your own authorized content. This format also works at an HTTPS URL.
+
+```json
+{
+  "version": 1,
+  "id": "press",
+  "name": "Publisher",
+  "revision": "1.0",
+  "lang": "English",
+  "rating": "general",
+  "books": [
+    {
+      "id": "book-id",
+      "title": "Book title",
+      "author": "Author",
+      "chapters": [
+        { "id": "chapter-id", "title": "Chapter title", "text": "Chapter body" }
+      ]
+    }
+  ]
+}
+```
+
+For an HTTPS catalog, a chapter can have a relative `url` pointing to UTF-8 plain text instead of `text`. A book can include `summary` and a same-origin raster image URL in `cover`. File imports must embed all text and omit remote resources. An installation stores a snapshot of the book list. To publish changes, increment the revision and keep book and chapter IDs stable.
+
+For several sources, publish an index like this. The URL on each `lnreaderCatalog` resolves against the index URL. An offline index must replace each `lnreaderCatalog` with a `catalog` object containing `version` and `books`.
+
+```json
+{
+  "id": "publisher-index",
+  "name": "Publisher",
+  "sources": [
+    {
+      "id": "fiction",
+      "name": "Fiction",
+      "lang": "English",
+      "version": "1.0",
+      "rating": "general",
+      "lnreaderCatalog": "./fiction.json"
+    }
+  ]
+}
+```
+
+Publisher indexes accept up to 1,500 entries. Catalogs accept 500 books, 2,000 chapters per book and 10,000 chapters in total. Each file or network response is limited to 2 MiB. Redirects and cross-origin catalog resources are rejected. Searches run locally. The repository URL (or local repository ID) and source ID identify an installation. Keep both stable across updates.
 
 ## Connect Kavita
 
-1. Under **Kavita**, tap **Install** to activate the built-in client. Enter the HTTPS base URL of your server and an Auth Key from [Kavita’s third-party client settings](https://wiki.kavitareader.com/guides/user-settings/3rdpartyclients/).
-2. Tap **Connect Kavita**. This sends the key to the specified server. Only connect a server you trust. The key is stored in device secure storage.
-3. Browse your EPUB series. Open a volume to see its chapters. Reading progress stays on this device.
-4. Add the book to your library and use **Downloads** in Book Details to keep chapters for offline reading. **More → Downloads** removes offline copies without losing bookmarks.
+Under **Browse → Extensions → Kavita**, tap **Install** to activate the built-in client. Enter the HTTPS base URL of your server and an Auth Key from [Kavita’s third-party client settings](https://wiki.kavitareader.com/guides/user-settings/3rdpartyclients/). **Connect Kavita** sends the key to that server. Only connect a server you trust.
 
-Disconnect in the Kavita settings to remove the saved credential. Downloaded books remain on the device. To revoke a key, use Kavita itself.
+Browse your EPUB series and open a volume to see its chapters. Reading progress stays on this device. Disconnect in the Kavita settings to remove the saved credential. Revoke a key in Kavita itself.
 
-## Development builds
+## Development-only JavaScript
 
-For a private server that requires HTTP, copy `.env.example` to `.env.local`, set `EXPO_PUBLIC_KAVITA_HTTP_HOST` to one hostname and regenerate native projects from a clean checkout. The hostname is visible in the build. HTTP can expose the key to observers on the network. Use HTTPS wherever possible.
+Use a disposable simulator with no sensitive data. Set `EXPO_PUBLIC_DEV_PLUGINS=1` in `.env.local` and restart Metro. After native configuration changes, regenerate native projects in a clean checkout. For Android over USB, use `adb reverse tcp:8081 tcp:8081` and `npx expo start --dev-client --localhost`. For a private HTTP Kavita server, the optional `EXPO_PUBLIC_KAVITA_HTTP_HOST` takes one hostname. Avoid HTTP on untrusted networks.
 
-For local plugin development, set `EXPO_PUBLIC_DEV_PLUGINS=1` in `.env.local` and restart Metro. In **Browse → Extensions**, enter the HTTPS URL of an LNReader-compatible `plugins.min.json` index. Review the host and the code before enabling or updating a source.
+The **LNReader index** button imports the [upstream index](https://github.com/LNReader/lnreader-plugins). You can also enter your own HTTPS array of entries with `id`, `name`, `lang`, `version`, `site` and `url`. The script URL and fixed site must use HTTPS. Entries without a rating are hidden by default. A valid `lnreaderCatalog` takes precedence over a script.
 
-**Use a disposable simulator with no private data.** External JavaScript runs in the app process and can access data or send network requests. The confirmation prompt does not sandbox code. The standard privacy policy excludes these experimental builds. Disabling a source removes its bundle. Removing a repository alone leaves installed sources enabled.
+The adapter accepts a CommonJS export or default export with `popularNovels(page, options)`, `searchNovels(term, page)`, `parseNovel(path)` and `parseChapter(path)`. Return lists of `{ name, path, cover? }`, details with a `chapters` array of `{ name, path }`, and chapter HTML respectively. The reader rebuilds chapter markup from an allowlist. Browsing requests the first page. Multi-page chapter APIs, interactive verification, custom request headers, POST, secondary domains and protobuf are unsupported.
 
-The runtime implements a subset of the [upstream plugin API](https://github.com/LNReader/lnreader-plugins). Interactive web verification and protobuf requests are unsupported. Repository entries do not establish permission to access or redistribute works. Use content and services you are authorized to access.
-
-Release builds omit the external JavaScript executor, even when the development switch is set. They include the built-in Kavita integration.
+A disposable Web Worker runs each call in a separate WebView. The host permits up to 12 credential-free HTTPS GET requests per call to the approved site, with a 20-second deadline. Use `@libs/fetch` for requests and `@libs/storage` for per-installation JSON preferences (32,768 characters, cleared on update or uninstall). See [worker packages](../worker/packages.ts) for available helpers. The runtime is experimental and unaudited. Only install trusted code. An index listing does not establish permission to access a site or redistribute content.
