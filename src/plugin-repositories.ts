@@ -1,14 +1,51 @@
 import { sourceText } from './extension-http';
 import { https, parseCatalog, parseIndex, type Entry, type Repository } from './extension-policy';
 import { runExtension } from './extension-executor';
-import { extensionManifests, forgetExtension, replaceExtension, saveSetting, setting } from './reader-state';
+import { extensionManifests, forgetExtension, readExtensionStorage, replaceExtension, saveSetting, setting, writeExtensionStorage } from './reader-state';
 
 export const externalPlugins = process.env.EXPO_PUBLIC_LNREADER_EDITION === 'community' ||
   (__DEV__ && process.env.EXPO_PUBLIC_DEV_PLUGINS === '1');
 export type PluginId = string;
 export type RepositoryPlugin = Entry;
 export type PluginRepository = Repository;
-export type Installed = Omit<Entry, 'inline'> & { repositoryUrl: string };
+type PluginSwitch = { key: string; label: string; initial: boolean };
+export type Installed = Omit<Entry, 'inline'> & { repositoryUrl: string; switches?: PluginSwitch[] };
+
+function pluginSwitches(value: unknown) {
+  const switches = new Map<string, PluginSwitch>();
+  if (!Array.isArray(value)) return [];
+  for (const item of value.slice(0, 12)) {
+    const { key, label, initial } = item ?? {};
+    if (typeof key !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$/.test(key) ||
+        typeof label !== 'string' || !label.trim() || label.length > 100 ||
+        /[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(label)) continue;
+    switches.set(key, { key, label: label.trim(), initial: initial === true });
+  }
+  return [...switches.values()];
+}
+
+function preferences(id: string): Record<string, unknown> {
+  try {
+    const stored = JSON.parse(readExtensionStorage(id) ?? '{}');
+    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+  } catch {
+    return {};
+  }
+}
+
+export function switchValue(id: string, option: PluginSwitch) {
+  const value = preferences(id)[option.key];
+  return typeof value === 'boolean' ? value : option.initial;
+}
+
+export function changePluginSwitch(id: string, key: string, value: boolean) {
+  const plugin = pluginSettings().installed[id];
+  if (!plugin || !permitted(plugin) || !plugin.switches?.some(option => option.key === key)) {
+    throw new Error('This option is no longer available.');
+  }
+  writeExtensionStorage(id, JSON.stringify({ ...preferences(id), [key]: value }));
+  return pluginSettings();
+}
 export type PluginSettings = {
   repositories: Repository[];
   enabled: string[];
@@ -95,19 +132,20 @@ export async function enablePlugin(id: string, repositoryUrl: string, post = fal
   const entry = lookup();
   if (!entry || !permitted(entry)) throw new Error('This extension is unavailable or restricted.');
   const { inline, ...manifest } = entry;
+  let switches: PluginSwitch[] | undefined;
   let payload: string;
   if (entry.kind === 'catalog') {
     payload = inline ?? JSON.stringify(parseCatalog(JSON.parse(await sourceText(entry.url, repositoryUrl)), entry.url));
   } else {
     payload = await sourceText(entry.url, entry.url);
-    await runExtension({ code: payload, site: entry.site, method: 'validate', args: [] });
+    switches = pluginSwitches(await runExtension({ code: payload, site: entry.site, method: 'validate', args: [] }));
   }
   // Never replace a working installation until the complete update has passed validation.
   if (JSON.stringify(lookup()) !== JSON.stringify(entry) || !permitted(entry)) {
     throw new Error('The repository changed. Review the source again.');
   }
   if (entry.kind === 'script') manifest.allowPost = post;
-  replaceExtension(id, JSON.stringify({ ...manifest, repositoryUrl }), payload);
+  replaceExtension(id, JSON.stringify({ ...manifest, repositoryUrl, switches }), payload);
   return pluginSettings();
 }
 

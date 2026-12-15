@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { memo, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Keyboard, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Keyboard, Linking, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { URL } from 'react-native-url-polyfill';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,8 +12,8 @@ import { ModalHeader } from './ModalHeader';
 import { useModalSwipe } from './navigation-motion';
 import { day, ePaper, night, usePalette } from './palette';
 import {
-  blockPlugin, classicsRepositoryUrl, externalPlugins, importLocalRepository, importPluginRepository, officialPluginRepositoryUrl,
-  removePluginRepository, setAdultAccess,
+  blockPlugin, changePluginSwitch, classicsRepositoryUrl, externalPlugins, importLocalRepository, importPluginRepository, officialPluginRepositoryUrl,
+  removePluginRepository, setAdultAccess, switchValue,
   type PluginId, type PluginRepository, type PluginSettings, type RepositoryPlugin,
 } from './plugin-repositories';
 
@@ -324,6 +324,20 @@ export function ExtensionsCatalog({
             <Text style={styles.secondary}>
               {blocked ? 'Blocked' : allowed ? `Version ${plugin.version} · ${plugin.lang}` : 'Age restriction'}
             </Text>
+            {allowed && plugin.switches?.map(option => (
+              <View key={option.key} style={styles.preference}>
+                <Text style={[styles.secondary, styles.copy]}>{option.label}</Text>
+                <Switch accessibilityLabel={option.label} disabled={busy}
+                  value={switchValue(plugin.id, option)} onValueChange={value => {
+                    try {
+                      onChange(changePluginSwitch(plugin.id, option.key, value));
+                      hapticSelection();
+                    } catch {
+                      Alert.alert('Could not save source preference', 'Check the source and its available storage.');
+                    }
+                  }} />
+              </View>
+            ))}
             <View style={styles.actions}>
               {allowed && button('Browse', () => onBrowse(plugin.id), true)}
               {available && allowed && available.version !== plugin.version &&
@@ -457,6 +471,7 @@ const makeStyles = (colors: typeof day) => StyleSheet.create({
   spacedHeader: { marginTop: 8 },
   input: { ...control, borderWidth: 1, borderColor: colors.border, borderRadius: 10,
     paddingHorizontal: 14, backgroundColor: colors.surface, color: colors.ink, fontSize: 16 },
+  preference: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 44 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   edgeBleed: { marginHorizontal: -layout.gutter },
   filterRowBleed: { paddingHorizontal: layout.gutter, gap: 6, paddingVertical: 2 },

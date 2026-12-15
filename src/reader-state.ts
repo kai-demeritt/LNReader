@@ -461,6 +461,8 @@ export function readExtensionStorage(id: string) {
 
 export function writeExtensionStorage(id: string, value: string) {
   if (value.length > 32768) throw new Error('Extension storage limit reached.');
+  const parsed = JSON.parse(value);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid extension storage.');
   db().runSync('INSERT OR REPLACE INTO extension_storage (id, value) VALUES (?, ?)', id, value);
 }
 

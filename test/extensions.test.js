@@ -139,12 +139,14 @@ test('extension storage is scoped, bounded and erased when permissions change or
   t.after(() => db.close());
   store.replaceExtension('first', '{}', 'payload');
   store.replaceExtension('second', '{}', 'payload');
-  store.writeExtensionStorage('first', 'private');
+  assert.throws(() => store.writeExtensionStorage('first', 'private'));
+  assert.throws(() => store.writeExtensionStorage('first', '[]'));
+  store.writeExtensionStorage('first', '{"item":"private"}');
   assert.equal(store.readExtensionStorage('second'), undefined);
   assert.throws(() => store.writeExtensionStorage('second', 'x'.repeat(32769)), /limit/);
   store.replaceExtension('first', '{}', 'update');
   assert.equal(store.readExtensionStorage('first'), undefined);
-  store.writeExtensionStorage('first', 'new');
+  store.writeExtensionStorage('first', '{"item":"new"}');
   store.forgetExtension('first');
   assert.equal(store.readExtensionStorage('first'), undefined);
 });
@@ -248,4 +250,35 @@ test('Community POST consent belongs to one installation and resets on reinstall
   assert.equal(both.installed[a.id].allowPost, true);
   assert.equal(both.installed[b.id].allowPost, false);
   assert.equal((await manager.enablePlugin(a.id, base, false)).installed[a.id].allowPost, false);
+});
+
+test('only reviewed switch keys can change a script’s local preferences', async t => {
+  const { db, storage } = reader();
+  t.after(() => db.close());
+  const manager = load('plugin-repositories', {
+    './extension-policy': policy,
+    './extension-executor': { runExtension: async () => [
+      { key: 'showNotes', label: 'Include notes', initial: true },
+      { key: 'bad', label: 'Invisible\u202e' }, { key: '__proto__', label: 'Invalid key' },
+    ] },
+    './extension-http': { sourceText: async url => url === base ? JSON.stringify([
+      { id: 'notes', name: 'Notes', version: '1', site: base, url: 'script.js', rating: 'general' },
+    ]) : 'fixture' },
+    './reader-state': storage,
+  }, { EXPO_PUBLIC_LNREADER_EDITION: 'community' });
+  const [repo] = (await manager.importPluginRepository(base)).repositories;
+  const id = repo.plugins[0].id;
+  const plugin = (await manager.enablePlugin(id, base)).installed[id];
+  assert.equal(plugin.switches.length, 1);
+  const [option] = plugin.switches;
+  assert.equal(manager.switchValue(id, option), true);
+  storage.writeExtensionStorage(id, '{"other":42}');
+  manager.changePluginSwitch(id, option.key, false);
+  assert.deepEqual(JSON.parse(storage.readExtensionStorage(id)), { other: 42, showNotes: false });
+  assert.throws(() => manager.changePluginSwitch(id, 'other', true));
+  manager.blockPlugin(id, true);
+  assert.throws(() => manager.changePluginSwitch(id, option.key, true));
+  manager.blockPlugin(id, false);
+  await manager.enablePlugin(id, base);
+  assert.equal(manager.switchValue(id, option), true);
 });

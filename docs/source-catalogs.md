@@ -103,6 +103,10 @@ Scripts receive GET access to the exact HTTPS site by default. An index entry ca
 
 A disposable Web Worker runs each call in a separate WebView. The host permits up to 12 credential-free HTTPS requests per call to approved sites, with a 20-second deadline. Use `@libs/fetch` for requests and `@libs/storage` for per-installation JSON preferences (32,768 characters, cleared on update or uninstall). See [worker packages](../worker/packages.ts) for available helpers. The runtime is experimental and unaudited. Only install trusted code. An index listing does not establish permission to access a site or redistribute content.
 
+### Source preferences on main
+
+On current `main`, a script can expose up to 12 switches through `pluginSettings`. Install or reinstall the source to see the switches under **Browse → Extensions → Installed**. The script reads each selection by key with `storage.get(key)` from `@libs/storage`. Apply the declared default when the key is unset. Reinstalling, updating or removing a plugin clears its preferences. Text and password inputs are unsupported.
+
 ## Offline compatibility check
 
 The Royal Road test runs the upstream TypeScript source or published CommonJS plugin against synthetic listing, details and chapter pages. It exercises the worker interface and the app adapter. It makes no requests to Royal Road, performs no interactive verification and does not establish access to live chapters.

@@ -81,7 +81,12 @@ serve('message', async ({ data }) => {
     if (data.method === 'parsePage' && typeof plugin.parsePage !== 'function') {
       throw new Error('Missing extension method: parsePage');
     }
-    const value = data.method === 'validate' ? true : await plugin[data.method](...data.args);
+    const value = data.method === 'validate'
+      ? Object.entries(plugin.pluginSettings ?? {})
+        .filter(([, setting]) => setting?.type === 'Switch')
+        .slice(0, 12)
+        .map(([key, setting]) => ({ key, label: setting.label, initial: setting.value === true }))
+      : await plugin[data.method](...data.args);
     const saved = changed ? JSON.stringify(Object.fromEntries(values)) : undefined;
     if (saved && saved.length > 32768) throw new Error('Extension storage limit reached.');
     emit({ type: 'result', value, storage: saved });
