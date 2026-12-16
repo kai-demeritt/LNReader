@@ -3,8 +3,8 @@
 </p>
 <h1 align="center">LNReader</h1>
 <p align="center">
-  <strong>An offline-first light novel reader for iOS and Android</strong><br>
-  Import EPUBs and PDFs, browse your Kavita library, and save chapters for the trip home.
+  <strong>An open-source light novel reader for iOS and Android</strong><br>
+  Discover books through extensions, connect to Kavita, or import your own EPUBs and PDFs.
 </p>
 <p align="center">
   <a href="https://github.com/kai-demeritt/LNReader/actions/workflows/checks.yml"><img alt="Build and test status" src="https://github.com/kai-demeritt/LNReader/actions/workflows/checks.yml/badge.svg"></a>
@@ -31,7 +31,7 @@
 
 **iOS** · [Build with Xcode](#run-locally) on macOS. Installing on a physical iPhone requires signing. There is no App Store or Play Store release.
 
-## Reading offline
+## Library and reading
 
 - **Bring your own books.** Tap **Library → +** to copy DRM-free EPUBs and PDFs into the app. Group books into libraries, each with its own sort order.
 - **Set your reading preferences.** Scroll continuously across EPUB chapters or swipe through pages. Set typography for a single book or change the defaults. Night mode follows the device by default.
@@ -59,7 +59,7 @@ Community prerelease 2 adds [site and POST permissions](docs/source-catalogs.md#
 
 The default build uses data-only extensions. [Build Community](docs/source-catalogs.md#community-edition) to test third-party JavaScript in a separate app.
 
-Build from `main` for current features. [v0.1.0-local](https://github.com/kai-demeritt/LNReader/releases/tag/v0.1.0-local) preserves the earlier offline reader.
+Build from `main` for current features. [v0.1.0-local](https://github.com/kai-demeritt/LNReader/releases/tag/v0.1.0-local) marks the first library and reader milestone.
 
 Use Node.js 24 and npm. For iOS, install Xcode and an iOS simulator on macOS. For Android, install Android Studio with SDK Platform 37, a compatible JDK and an emulator. The PDF viewer requires a native build.
 
